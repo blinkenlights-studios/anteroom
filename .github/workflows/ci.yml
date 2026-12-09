@@ -33,12 +33,6 @@ jobs:
     steps:
       - name: Check out repository
         uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
-      - name: Skip when no workflow files exist
-        run: |
-          if [[ -z "$(git ls-files -- '.github/workflows/*.yml' '.github/workflows/*.yaml')" ]]; then
-            echo "No workflow files yet; nothing for actionlint to check."
-            exit 0
-          fi
       - name: Install actionlint at the pinned version
         run: |
           curl -fsSL --retry 3 -o actionlint.tar.gz \
@@ -55,12 +49,6 @@ jobs:
     steps:
       - name: Check out repository
         uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
-      - name: Skip when no Markdown files exist
-        run: |
-          if [[ -z "$(git ls-files -- '*.md')" ]]; then
-            echo "No Markdown files yet; nothing for markdownlint to check."
-            exit 0
-          fi
       - name: Set up Node.js
         uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5
         with:
