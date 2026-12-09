@@ -32,7 +32,9 @@ Every pull request runs language-neutral checks only:
 
 They run from [.github/workflows/ci.yml](.github/workflows/ci.yml) at pinned versions, downloading the binaries from their GitHub releases and verifying each download's SHA-256 checksum before use.
 
-In addition, OSSF Scorecard analyzes the default branch weekly (see [.github/workflows/scorecard.yml](.github/workflows/scorecard.yml)), Dependabot keeps the pinned GitHub Actions up to date (see [.github/dependabot.yml](.github/dependabot.yml)), and release-please watches `main` for Conventional Commits and maintains a changelog and release pull request (see [.github/workflows/release-please.yml](.github/workflows/release-please.yml)).
+In addition, OSSF Scorecard analyzes the default branch weekly (see [.github/workflows/scorecard.yml](.github/workflows/scorecard.yml)), and Dependabot keeps the pinned GitHub Actions up to date (see [.github/dependabot.yml](.github/dependabot.yml)).
+
+Release automation comes with the first release; how it authenticates gets decided then.
 
 ## Running the checks locally
 

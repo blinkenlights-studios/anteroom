@@ -14,7 +14,7 @@ While the product takes shape, this repository carries the community kit:
 - [Code of conduct](CODE_OF_CONDUCT.md)
 - [Support](SUPPORT.md) — where to ask questions
 - [Security](SECURITY.md) — how to report vulnerabilities privately
-- Issue forms, a pull-request template, and automation: CI checks, Dependabot, release-please, OSSF Scorecard
+- Issue forms, a pull-request template, and automation: CI checks, Dependabot, OSSF Scorecard
 
 ## Questions and ideas
 
