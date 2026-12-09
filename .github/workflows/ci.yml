@@ -83,7 +83,8 @@ jobs:
           tar -xzf typos.tar.gz ./typos
           sudo mv typos /usr/local/bin/typos
       - name: Run typos
-        run: typos --hidden
+        # --hidden walks dotfiles such as .github, but also a checkout's .git, whose binary objects are misread as prose
+        run: typos --hidden --exclude .git
 
   gitleaks:
     name: gitleaks

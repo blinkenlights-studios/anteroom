@@ -54,7 +54,7 @@ npx -y markdownlint-cli2@0.24.2 "**/*.md" "#node_modules"
 curl -fsSL -o typos.tar.gz \
   "https://github.com/crate-ci/typos/releases/download/v1.53.0/typos-v1.53.0-x86_64-unknown-linux-musl.tar.gz"
 sha256sum typos.tar.gz   # e9f7ad767336661a22b4977e929bdb8fef3d3d1ddb630e0cace651058e762681
-tar -xzf typos.tar.gz && ./typos --hidden
+tar -xzf typos.tar.gz && ./typos --hidden --exclude .git
 
 # gitleaks
 curl -fsSL -o gitleaks.tar.gz \
