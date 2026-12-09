@@ -79,7 +79,8 @@ jobs:
           curl -fsSL --retry 3 -o typos.tar.gz \
             "https://github.com/crate-ci/typos/releases/download/v${TYPOS_VERSION}/typos-v${TYPOS_VERSION}-x86_64-unknown-linux-musl.tar.gz"
           printf '%s  %s\n' "${TYPOS_SHA256}" typos.tar.gz | sha256sum --check --strict -
-          tar -xzf typos.tar.gz typos
+          # crate-ci archives store members with a ./ prefix; GNU tar matches member names exactly
+          tar -xzf typos.tar.gz ./typos
           sudo mv typos /usr/local/bin/typos
       - name: Run typos
         run: typos --hidden
