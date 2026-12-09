@@ -1,0 +1,21 @@
+# Codecov configuration (https://codecov.io).
+# There is no coverage to upload yet: no tests exist, and no upload job runs.
+# This file only prepares the defaults so the first upload needs no config
+# change. Both status checks are informational until coverage is real, so a
+# missing report never blocks a pull request.
+codecov:
+  require_ci_to_pass: false
+
+coverage:
+  status:
+    project:
+      default:
+        informational: true
+    patch:
+      default:
+        informational: true
+
+comment:
+  layout: diff, files
+  behavior: default
+  require_changes: true

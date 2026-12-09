@@ -1,0 +1,6 @@
+# Socket for GitHub configuration (https://socket.dev).
+# The free open-source plan reviews new dependencies in pull requests once the
+# Socket app is installed on this repository. Add ignore paths here when
+# package manifests appear.
+version: 2
+projectIgnorePaths: []

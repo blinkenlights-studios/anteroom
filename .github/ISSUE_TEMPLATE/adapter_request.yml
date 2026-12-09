@@ -1,0 +1,29 @@
+name: Adapter request
+description: Ask for support for a new agent, tool, or service that Anteroom should adapt to.
+labels: ["area/adapters"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Adapters connect the agents and tools you already run to Anteroom's one list.
+        Requests here help decide what gets adapted first.
+  - type: input
+    id: name
+    attributes:
+      label: Agent, tool, or service
+      description: What should Anteroom adapt to?
+      placeholder: e.g. a coding agent, a home assistant, a chat bot
+    validations:
+      required: true
+  - type: textarea
+    id: what-it-should-do
+    attributes:
+      label: What it should do
+      description: What would land in the list from this agent, and what would the agent receive back?
+    validations:
+      required: true
+  - type: textarea
+    id: interfaces
+    attributes:
+      label: Interfaces it exposes
+      description: Links to the agent's API docs, CLI docs, or protocol it speaks, if you know them.

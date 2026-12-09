@@ -1,0 +1,5 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Questions and ideas
+    url: https://github.com/blinkenlights-studios/anteroom/discussions
+    about: Ask questions, propose ideas, and show what you are building in Discussions.

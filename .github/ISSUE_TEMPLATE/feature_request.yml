@@ -1,0 +1,28 @@
+name: Feature request
+description: Suggest a capability for Anteroom.
+labels: ["enhancement"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Anteroom is one list for every agent you run. Describe the capability in terms of
+        the problem it solves; implementation comes later, once the stack is chosen.
+  - type: textarea
+    id: problem
+    attributes:
+      label: The problem
+      description: What are you trying to do, and what gets in the way today?
+    validations:
+      required: true
+  - type: textarea
+    id: proposed-solution
+    attributes:
+      label: Proposed solution
+      description: What you imagine instead. Keep it about the outcome, not the internals.
+    validations:
+      required: true
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: Alternatives considered
+      description: Other ways you have tried or considered to solve the same problem.
