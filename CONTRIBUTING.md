@@ -28,7 +28,7 @@ Every pull request runs language-neutral checks only:
 | `typos` | Catches spelling mistakes across the repository |
 | `gitleaks` | Scans the git history for committed secrets |
 | `conventional commit title` | Validates the pull-request title against Conventional Commits |
-| `dco` | Requires a `Signed-off-by` trailer matching the author on every commit |
+| `dco` | Requires a `Signed-off-by` trailer matching the author on every commit (Dependabot's own updates are accepted with their standard sign-off) |
 
 They run from [.github/workflows/ci.yml](.github/workflows/ci.yml) at pinned versions, downloading the binaries from their GitHub releases and verifying each download's SHA-256 checksum before use.
 
