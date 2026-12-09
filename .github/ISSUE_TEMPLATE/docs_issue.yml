@@ -1,0 +1,23 @@
+name: Documentation issue
+description: Something in the docs is wrong, unclear, or missing.
+labels: ["documentation"]
+body:
+  - type: textarea
+    id: where
+    attributes:
+      label: Where?
+      description: The page or file, and the passage that concerns you.
+    validations:
+      required: true
+  - type: textarea
+    id: what-is-wrong
+    attributes:
+      label: What is wrong?
+      description: Incorrect, unclear, or missing — and what a reader would expect instead.
+    validations:
+      required: true
+  - type: textarea
+    id: suggested-fix
+    attributes:
+      label: Suggested fix
+      description: If you have wording in mind, share it.

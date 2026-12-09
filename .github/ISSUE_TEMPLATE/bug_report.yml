@@ -1,0 +1,41 @@
+name: Bug report
+description: Something in this repository or its automation does not work as expected.
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for taking the time to file a bug. Anteroom is early — much of what is
+        here today is documentation and automation, not product code.
+  - type: textarea
+    id: what-happened
+    attributes:
+      label: What happened?
+      description: A clear description of the problem, including what you expected to happen instead.
+    validations:
+      required: true
+  - type: textarea
+    id: steps-to-reproduce
+    attributes:
+      label: Steps to reproduce
+      description: Minimal steps someone else can follow to see the problem.
+    validations:
+      required: true
+  - type: dropdown
+    id: area
+    attributes:
+      label: Area
+      description: Which part does this concern?
+      options:
+        - Documentation
+        - Issue forms and templates
+        - CI checks
+        - Release automation
+        - Something else
+    validations:
+      required: true
+  - type: textarea
+    id: context
+    attributes:
+      label: Context
+      description: Anything else that helps — links, screenshots, logs. Do not paste secrets.

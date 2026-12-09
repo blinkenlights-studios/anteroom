@@ -1,0 +1,46 @@
+# CodeRabbit configuration (https://docs.coderabbit.ai).
+# Tuned for concise reviews on an early repository: summary without ceremony,
+# boilerplate files excluded, and instructions that keep docs honest about what
+# exists. Reviews work once the CodeRabbit app is installed on this repository.
+language: en-US
+early_access: false
+enable_free_tier: true
+tone_instructions: "Be brief and concrete. Skip praise; point only at things that would matter to a reviewer."
+reviews:
+  profile: chill
+  request_changes_workflow: false
+  high_level_summary: true
+  poem: false
+  review_status: true
+  collapse_walkthrough: true
+  changed_files_summary: false
+  sequence_diagrams: false
+  estimated_code_review_effort: false
+  assess_linked_issues: true
+  related_issues: false
+  related_prs: false
+  suggested_labels: false
+  auto_apply_labels: false
+  suggested_reviewers: false
+  auto_assign_reviewers: false
+  path_filters:
+    - "!CODE_OF_CONDUCT.md"
+    - "!**/.github/ISSUE_TEMPLATE/**"
+  path_instructions:
+    - path: "**/*.md"
+      instructions: >
+        This project is early and ships no product code yet. Documentation must
+        describe only what exists today; flag anything that promises features
+        that are not here, and keep wording plain enough for a newcomer.
+    - path: ".github/workflows/**"
+      instructions: >
+        Workflows must pin actions to full commit SHAs, grant least-privilege
+        permissions, download binaries at pinned versions with checksum
+        verification, and stay green on an empty repository.
+  auto_review:
+    enabled: true
+    auto_incremental_review: true
+    drafts: true
+    base_branches: []
+chat:
+  auto_reply: true

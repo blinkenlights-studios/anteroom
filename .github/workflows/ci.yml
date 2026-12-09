@@ -1,0 +1,158 @@
+name: CI
+
+on:
+  pull_request:
+    # edited re-runs the checks when the title or body changes, so a renamed
+    # pull request cannot keep a stale green title result.
+    types: [opened, synchronize, reopened, edited]
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  # Tool versions are pinned, and every download is checksum-verified against
+  # the SHA-256 digest published on the release itself.
+  ACTIONLINT_VERSION: "1.7.12"
+  ACTIONLINT_SHA256: "8aca8db96f1b94770f1b0d72b6dddcb1ebb8123cb3712530b08cc387b349a3d8"
+  TYPOS_VERSION: "1.53.0"
+  TYPOS_SHA256: "e9f7ad767336661a22b4977e929bdb8fef3d3d1ddb630e0cace651058e762681"
+  GITLEAKS_VERSION: "8.30.1"
+  GITLEAKS_SHA256: "551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb"
+  MARKDOWNLINT_CLI2_VERSION: "0.24.2"
+
+jobs:
+  actionlint:
+    name: actionlint
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+      - name: Install actionlint at the pinned version
+        run: |
+          curl -fsSL --retry 3 -o actionlint.tar.gz \
+            "https://github.com/rhysd/actionlint/releases/download/v${ACTIONLINT_VERSION}/actionlint_${ACTIONLINT_VERSION}_linux_amd64.tar.gz"
+          printf '%s  %s\n' "${ACTIONLINT_SHA256}" actionlint.tar.gz | sha256sum --check --strict -
+          tar -xzf actionlint.tar.gz actionlint
+          sudo mv actionlint /usr/local/bin/actionlint
+      - name: Run actionlint
+        run: actionlint -color
+
+  markdownlint:
+    name: markdownlint
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+      - name: Set up Node.js
+        uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5
+        with:
+          node-version: 22
+      - name: Run markdownlint-cli2 at the pinned version
+        run: npx -y "markdownlint-cli2@${MARKDOWNLINT_CLI2_VERSION}" "**/*.md"
+
+  typos:
+    name: typos
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+      - name: Install typos at the pinned version
+        run: |
+          curl -fsSL --retry 3 -o typos.tar.gz \
+            "https://github.com/crate-ci/typos/releases/download/v${TYPOS_VERSION}/typos-v${TYPOS_VERSION}-x86_64-unknown-linux-musl.tar.gz"
+          printf '%s  %s\n' "${TYPOS_SHA256}" typos.tar.gz | sha256sum --check --strict -
+          # crate-ci archives store members with a ./ prefix; GNU tar matches member names exactly
+          tar -xzf typos.tar.gz ./typos
+          sudo mv typos /usr/local/bin/typos
+      - name: Run typos
+        # --hidden walks dotfiles such as .github, but also a checkout's .git, whose binary objects are misread as prose
+        run: typos --hidden --exclude .git
+
+  gitleaks:
+    name: gitleaks
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out full history
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          fetch-depth: 0
+      - name: Install gitleaks at the pinned version
+        run: |
+          curl -fsSL --retry 3 -o gitleaks.tar.gz \
+            "https://github.com/gitleaks/gitleaks/releases/download/v${GITLEAKS_VERSION}/gitleaks_${GITLEAKS_VERSION}_linux_x64.tar.gz"
+          printf '%s  %s\n' "${GITLEAKS_SHA256}" gitleaks.tar.gz | sha256sum --check --strict -
+          tar -xzf gitleaks.tar.gz gitleaks
+          sudo mv gitleaks /usr/local/bin/gitleaks
+      - name: Scan the git history for secrets
+        run: gitleaks detect --no-banner --redact --verbose
+
+  conventional-commit-title:
+    name: conventional commit title
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check the pull-request title
+        env:
+          PR_TITLE: ${{ github.event.pull_request.title }}
+        run: |
+          pattern='^(feat|fix|docs|style|refactor|perf|test|build|ci|chore|revert)(\([a-zA-Z0-9][a-zA-Z0-9._/ -]*\))?!?: [^ ].*$'
+          if [[ ! "${PR_TITLE}" =~ ${pattern} ]]; then
+            echo "The pull-request title must follow Conventional Commits: type(scope): summary"
+            echo "Allowed types: feat fix docs style refactor perf test build ci chore revert"
+            echo "Title was: ${PR_TITLE}"
+            exit 1
+          fi
+          echo "Title follows Conventional Commits."
+
+  dco:
+    name: dco
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out full history
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          fetch-depth: 0
+      - name: Check every commit carries a matching Signed-off-by
+        env:
+          BASE_REF: ${{ github.base_ref }}
+        run: |
+          # One verified identity alias: Dependabot commits as its bot noreply
+          # address but signs its own commits "dependabot[bot] <support@github.com>"
+          # (seen on a real Dependabot commit). That alias counts as a matching
+          # sign-off; unsigned commits, including unsigned bot commits, still fail.
+          signoff_ok() {
+            local signoff="$1" author="$2"
+            [[ "${signoff}" == "${author}" ]] && return 0
+            [[ "${author}" == "dependabot[bot] <49699333+dependabot[bot]@users.noreply.github.com>" \
+              && "${signoff}" == "dependabot[bot] <support@github.com>" ]]
+          }
+          base="$(git merge-base "origin/${BASE_REF}" HEAD)"
+          status=0
+          while IFS= read -r sha; do
+            author="$(git log -1 --format='%an <%ae>' "${sha}")"
+            signoffs="$(git log -1 --format='%(trailers:key=Signed-off-by,valueonly,separator=%n)' "${sha}")"
+            matched=""
+            while IFS= read -r signoff; do
+              if [[ -n "${signoff}" ]] && signoff_ok "${signoff}" "${author}"; then
+                matched="yes"
+                break
+              fi
+            done <<< "${signoffs}"
+            if [[ -z "${matched}" ]]; then
+              echo "Commit ${sha} is authored by ${author} but carries no Signed-off-by trailer matching the author."
+              status=1
+            fi
+          done < <(git rev-list --no-merges "${base}..HEAD")
+          if [[ "${status}" -ne 0 ]]; then
+            echo ""
+            echo "Fix with: git commit -s  (or amend the last commit: git commit --amend --no-edit -s)"
+            exit "${status}"
+          fi
+          echo "Every commit is signed off by its author."

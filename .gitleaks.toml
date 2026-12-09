@@ -1,0 +1,5 @@
+# Gitleaks configuration (https://github.com/gitleaks/gitleaks).
+# The default rule set ships with the binary; extend it here if a future
+# integration needs an allowlist or extra rules.
+[extend]
+useDefault = true

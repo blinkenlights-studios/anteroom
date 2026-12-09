@@ -1,0 +1,13 @@
+// markdownlint configuration for markdownlint-cli2 (https://github.com/DavidAnson/markdownlint-cli2).
+// Community files wrap prose at whatever width reads well and include long tables and URLs,
+// so line length is not enforced.
+{
+  "MD013": false,
+  // The Contributor Covenant and these docs repeat headings in separate sections;
+  // only flag duplicates that sit next to each other.
+  "MD024": { "siblings_only": true },
+  // Bare URLs appear in community boilerplate.
+  "MD034": false,
+  // HTML comments are allowed in pull-request templates.
+  "MD033": { "allowed_elements": ["!--", "--"] }
+}
