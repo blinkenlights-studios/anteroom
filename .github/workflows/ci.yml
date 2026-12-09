@@ -2,6 +2,9 @@ name: CI
 
 on:
   pull_request:
+    # edited re-runs the checks when the title or body changes, so a renamed
+    # pull request cannot keep a stale green title result.
+    types: [opened, synchronize, reopened, edited]
   push:
     branches: [main]
 
@@ -134,12 +137,16 @@ jobs:
           status=0
           while IFS= read -r sha; do
             author="$(git log -1 --format='%an <%ae>' "${sha}")"
-            signoff="$(git log -1 --format='%(trailers:key=Signed-off-by,valueonly,separator=%n)' "${sha}" | tail -n 1)"
-            if [[ -z "${signoff}" ]]; then
-              echo "Commit ${sha} has no Signed-off-by trailer (authored by ${author})."
-              status=1
-            elif [[ "${signoff}" != "${author}" ]]; then
-              echo "Commit ${sha} is signed off as '${signoff}' but authored by '${author}'."
+            signoffs="$(git log -1 --format='%(trailers:key=Signed-off-by,valueonly,separator=%n)' "${sha}")"
+            matched=""
+            while IFS= read -r signoff; do
+              if [[ -n "${signoff}" && "${signoff}" == "${author}" ]]; then
+                matched="yes"
+                break
+              fi
+            done <<< "${signoffs}"
+            if [[ -z "${matched}" ]]; then
+              echo "Commit ${sha} is authored by ${author} but carries no Signed-off-by trailer matching the author."
               status=1
             fi
           done < <(git rev-list --no-merges "${base}..HEAD")

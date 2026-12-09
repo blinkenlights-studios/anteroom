@@ -35,7 +35,7 @@ jobs:
           # results are kept as a workflow artifact below instead of being
           # uploaded to code scanning, which would conflict with the code
           # scanning default setup if it is ever enabled.
-          publish: true
+          publish_results: true
       - name: Keep the results artifact
         uses: actions/upload-artifact@330a01c490aca151604b8cf639adc76d48f6c5d4 # v5
         with:
