@@ -17,7 +17,7 @@ The source defines its reads, change notifications, and receipts. The core owns 
 ## Rules
 
 - One reader per source is started and stopped with the core; it is the only writer of that source's rows.
-- Invoke the configured source command directly, never through a shell. The executable path and arguments are not chosen by a screen, card, or source response.
+- Invoke the configured source command by its absolute executable path with direct arguments, never through a shell. The executable path and arguments are not chosen by a screen, card, source response, project, or search path.
 - Cap and drain output, decode it as structured data, and enforce a deadline. Do not log arguments, responses, message text, or credentials.
 - Reject empty, malformed, duplicate, NUL-bearing, or leading-dash identifiers.
 - Establish a cursor before the first full read. Every change or recovery uses a fresh complete read; a quiet watch is only a heartbeat.
@@ -25,7 +25,7 @@ The source defines its reads, change notifications, and receipts. The core owns 
 - Identify a row by source, object, and occurrence. Grouping and display labels are not authority.
 - An unchanged occurrence adds no event. A revision retires the old occurrence and opens a new one. A closure retires only the exact row.
 - Record an answer only when the source proves it. Otherwise record a non-waiting state.
-- Bind every send to the exact offer, lifecycle, choices, typed answers, review revision, expiry, and canonical hash. Claim it durably before launch.
+- Bind every send to the exact offer, lifecycle, choices, typed answers, review revision, expiry, and canonical hash. Claim it durably before launch. Immediately before launch, read the current source facts and compare them with the reviewed offer, lifecycle, and hash; refuse a changed, missing, or ended target.
 - A repeated operation ID with the same bytes returns its receipt. The same ID with changed bytes is refused. A second screen loses to the first claim.
 - Report only proven delivery levels: recorded, rung, picked up, and reply seen. A timeout after launch is unknown and requires read-only reconciliation.
 - Prefer a source-checked send. Any unchecked send is an experimental opt-in, disabled by default, and cannot be retried blindly.
