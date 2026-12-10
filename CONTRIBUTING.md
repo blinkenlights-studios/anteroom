@@ -23,6 +23,7 @@ Every pull request runs language-neutral checks only:
 
 | Check | What it does |
 | --- | --- |
+| `schema conformance` | Checks draft and operation examples and bindings using AJV |
 | `actionlint` | Validates the workflow YAML and the shell fragments inside it |
 | `markdownlint` | Lints Markdown files against `.markdownlint.jsonc` |
 | `typos` | Catches spelling mistakes across the repository |
@@ -41,6 +42,9 @@ Release automation comes with the first release; how it authenticates gets decid
 The checks run on Linux x86-64 binaries; on macOS or another architecture, substitute the matching asset from each release page. The versions match the pins in the workflow.
 
 ```sh
+# Schema conformance (Node.js 22)
+npm ci --ignore-scripts && npm test
+
 # actionlint
 curl -fsSL -o actionlint.tar.gz \
   "https://github.com/rhysd/actionlint/releases/download/v1.7.12/actionlint_1.7.12_linux_amd64.tar.gz"

@@ -8,6 +8,10 @@
       "type": "integer",
       "const": 1
     },
+    "kind": {
+      "type": "string",
+      "enum": ["reply", "follow-up"]
+    },
     "question": {
       "type": "string",
       "minLength": 1
@@ -49,16 +53,31 @@
   },
   "required": [
     "version",
-    "question",
     "session",
     "recipient",
     "text",
     "revision",
     "hash",
     "expiresAt",
-    "reviewed",
-    "askId",
-    "occurrence"
+    "reviewed"
   ],
-  "additionalProperties": false
+  "additionalProperties": false,
+  "allOf": [
+    {
+      "if": {
+        "properties": { "kind": { "const": "follow-up" } },
+        "required": ["kind"]
+      },
+      "then": {
+        "not": {
+          "anyOf": [
+            { "required": ["question"] },
+            { "required": ["askId"] },
+            { "required": ["occurrence"] }
+          ]
+        }
+      },
+      "else": { "required": ["question", "askId", "occurrence"] }
+    }
+  ]
 }

@@ -25,7 +25,7 @@ The core creates an operation when the owner submits an action. The core, target
 
 ## Machine-readable form
 
-[operation.v1.schema.json](operation.v1.schema.json). The AJV conformance check is `node primitives/check-operation.cjs` with AJV 8 available to Node.
+[operation.v1.schema.json](operation.v1.schema.json). Run `npm ci --ignore-scripts` and `npm test` from the repository root to check the draft and operation schemas with the pinned AJV dependency.
 
 ## Related contracts
 

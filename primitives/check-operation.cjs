@@ -24,6 +24,7 @@ for (const field of ['sourceContext', 'occurrence']) {
   else invalid.target.occurrence = 'ask-1';
   assert.equal(validate(invalid), false, `follow-up with ${field}`);
 }
+const failures = [];
 for (const action of ['reply', 'card act', 'task message', 'steer', 'approval decision']) {
   const operation = structuredClone(source);
   operation.action = action;
@@ -32,13 +33,14 @@ for (const action of ['reply', 'card act', 'task message', 'steer', 'approval de
   for (const field of ['offer', 'lifecycle', 'choices', 'answers', 'reviewRevision', 'expiresAt', 'canonicalHash']) {
     const invalid = structuredClone(operation);
     delete invalid.sourceContext[field];
-    assert.equal(validate(invalid), false, `${action} without ${field}`);
+    if (validate(invalid)) failures.push(`${action} without ${field}`);
   }
   for (const field of ['sourceContext', 'occurrence']) {
     const invalid = structuredClone(operation);
     if (field === 'sourceContext') delete invalid.sourceContext;
     else delete invalid.target.occurrence;
-    assert.equal(validate(invalid), false, `${action} without ${field}`);
+    if (validate(invalid)) failures.push(`${action} without ${field}`);
   }
 }
+assert.deepEqual(failures, [], 'source operations must retain their bindings');
 console.log('Follow-up and all five source action binding cases passed.');

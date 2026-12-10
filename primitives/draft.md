@@ -4,11 +4,11 @@
 
 ## What it is
 
-A reply held as a draft for review before sending. It is bound to the exact question, session, recipient, and expiry, with a revision and hash.
+A reply or follow-up held as a draft for review before sending. It is bound to the exact session, recipient, and expiry, with a revision and hash. A reply is also bound to its question and ask occurrence.
 
 ## Fields in words
 
-The question, session, recipient, exact text, revision, hash, expiry, review state, ask ID, and occurrence ID.
+The kind, session, recipient, exact text, revision, hash, expiry, and review state. A reply also has a question, ask ID, and occurrence ID. A follow-up uses kind `follow-up` and has none of those ask bindings; an omitted kind denotes a reply.
 
 ## Rules
 
@@ -19,7 +19,7 @@ The question, session, recipient, exact text, revision, hash, expiry, review sta
 
 ## Who creates and who reads
 
-A screen creates a draft when the owner starts a reply. The core validates it before the mailbox sends it.
+A screen creates a draft when the owner starts a reply or follow-up. The core validates it before the mailbox sends it.
 
 ## Machine-readable form
 

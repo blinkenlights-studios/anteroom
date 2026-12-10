@@ -1,0 +1,10 @@
+{
+  "name": "anteroom-schema-checks",
+  "private": true,
+  "scripts": {
+    "test": "node primitives/check-draft.cjs && node primitives/check-operation.cjs"
+  },
+  "devDependencies": {
+    "ajv": "8.20.0"
+  }
+}
