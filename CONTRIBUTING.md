@@ -23,6 +23,7 @@ Every pull request runs language-neutral checks only:
 
 | Check | What it does |
 | --- | --- |
+| `schema conformance` | Checks schemas, examples, ordered flows and cross-step bindings using AJV |
 | `actionlint` | Validates the workflow YAML and the shell fragments inside it |
 | `markdownlint` | Lints Markdown files against `.markdownlint.jsonc` |
 | `typos` | Catches spelling mistakes across the repository |

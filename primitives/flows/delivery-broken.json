@@ -1,0 +1,39 @@
+[
+  {
+    "schema": "operation",
+    "message": {
+      "version": 1,
+      "id": "operation-1",
+      "action": "follow-up",
+      "draftHash": "hash-1",
+      "target": {
+        "source": "source-1",
+        "account": "account-1",
+        "object": "session-1",
+        "session": "session-1"
+      },
+      "payload": {
+        "text": "Checking in."
+      },
+      "state": "recorded",
+      "deliveryLevel": "recorded"
+    }
+  },
+  {
+    "schema": "event",
+    "message": {
+      "version": 1,
+      "kind": "receipt",
+      "source": "source-1",
+      "id": "event-2",
+      "revision": 1,
+      "account": "account-1",
+      "object": "session-1",
+      "payload": {
+        "operationId": "operation-2",
+        "deliveryLevel": "picked up",
+        "proof": "The target acknowledged the operation."
+      }
+    }
+  }
+]
