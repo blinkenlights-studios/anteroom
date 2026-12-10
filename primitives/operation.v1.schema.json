@@ -78,6 +78,13 @@
           "type": "string",
           "minLength": 1
         },
+        "choices": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
         "answers": {
           "type": "object",
           "additionalProperties": true
@@ -98,6 +105,7 @@
       "required": [
         "offer",
         "lifecycle",
+        "choices",
         "answers",
         "reviewRevision",
         "expiresAt",
@@ -139,6 +147,7 @@
     "draftHash",
     "target",
     "payload",
+    "sourceContext",
     "state"
   ],
   "additionalProperties": false,
@@ -163,23 +172,6 @@
             ]
           }
         }
-      }
-    },
-    {
-      "if": {
-        "properties": {
-          "action": {
-            "const": "card act"
-          }
-        },
-        "required": [
-          "action"
-        ]
-      },
-      "then": {
-        "required": [
-          "sourceContext"
-        ]
       }
     }
   ]
