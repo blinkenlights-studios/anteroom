@@ -1,6 +1,6 @@
 # Contracts
 
-> Imported 2026-12-10 from internal planning; the Rust core must pass these.
+> The Rust core must pass these.
 
 These language-neutral pages define what crosses a boundary, who owns it, and how failures are refused. Shared nouns are defined in [primitives](../primitives/README.md). Every specification here is design material; this change adds no product implementation.
 

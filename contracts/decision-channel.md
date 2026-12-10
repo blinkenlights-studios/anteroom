@@ -1,6 +1,6 @@
 # Decision channel
 
-> Imported 2026-12-10 from internal planning; the Rust core must pass these.
+> The Rust core must pass these.
 
 ## What crosses
 

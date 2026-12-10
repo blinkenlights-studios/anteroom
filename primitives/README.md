@@ -1,6 +1,6 @@
 # Primitives
 
-> Imported 2026-12-10 from internal planning; the Rust core must pass these.
+> The Rust core must pass these.
 
 These pages define shared language-neutral nouns. Boundary behavior lives in [contracts](../contracts/README.md).
 
