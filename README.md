@@ -35,12 +35,13 @@ On every supported system, the shell provides a C compiler, linker, GNU Make and
 
 ## What lives here today
 
-While the product takes shape, this repository carries the community kit:
+This repository carries the community kit and the product's design foundations:
 
 - [Contributing](CONTRIBUTING.md) — how to propose changes and what the checks expect
 - [Code of conduct](CODE_OF_CONDUCT.md)
 - [Support](SUPPORT.md) — where to ask questions
 - [Security](SECURITY.md) — how to report vulnerabilities privately
+- [Design documents](docs/README.md) — the product vision and an index of current and planned material
 - Issue forms, a pull-request template, and automation: CI checks, Dependabot, OSSF Scorecard
 
 ## Questions and ideas
