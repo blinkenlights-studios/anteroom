@@ -32,6 +32,7 @@ clippy-driver --version
 ```
 
 On every supported system, the shell provides a C compiler, linker, GNU Make and pkg-config. Linux shells also include GNU Binutils. No global Rust or mise setup is needed. CMake and Ninja are omitted until a crate in this repository requires them.
+
 ## What lives here today
 
 While the product takes shape, this repository carries the community kit:
