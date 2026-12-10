@@ -6,7 +6,7 @@ Language linters are not configured yet; they will be added once the technology 
 
 ## Issues first
 
-Open or pick an issue before starting a pull request. Ideas should start in [GitHub Discussions](https://github.com/blinkenlights-studios/anteroom/discussions). The `linked issue` check requires each pull request to reference an open issue in this repository.
+Open or pick an issue before starting a pull request. Ideas should start in [GitHub Discussions](https://github.com/blinkenlights-studios/anteroom/discussions). The `linked issue` check requires a directive line such as `Refs #123` for an open issue in this repository; `dependabot[bot]` and `github-actions[bot]` pull requests are exempt.
 
 ## Asking a question or reporting a problem
 
@@ -28,6 +28,7 @@ Every pull request runs language-neutral checks only:
 | Check | What it does |
 | --- | --- |
 | `actionlint` | Validates the workflow YAML and the shell fragments inside it |
+| `linked issue` | Checks that non-bot pull requests link an open issue with a directive line |
 | `markdownlint` | Lints Markdown files against `.markdownlint.jsonc` |
 | `typos` | Catches spelling mistakes across the repository |
 | `gitleaks` | Scans the git history for committed secrets |
@@ -45,6 +46,9 @@ Release automation comes with the first release; how it authenticates gets decid
 The checks run on Linux x86-64 binaries; on macOS or another architecture, substitute the matching asset from each release page. The versions match the pins in the workflow.
 
 ```sh
+# linked-issue behavior suite (requires bash, jq and Python 3)
+python3 -m unittest discover -s tests -v
+
 # actionlint
 curl -fsSL -o actionlint.tar.gz \
   "https://github.com/rhysd/actionlint/releases/download/v1.7.12/actionlint_1.7.12_linux_amd64.tar.gz"

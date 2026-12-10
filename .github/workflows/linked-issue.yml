@@ -37,28 +37,49 @@ jobs:
           import re
 
           body = os.environ.get("PR_BODY", "")
-          for match in re.finditer(r"\b(?:closes|fixes|resolves|refs)[ \t]+#([0-9]+)\b", body, re.IGNORECASE):
+          pattern = r"^[ \t]*(?:closes|fixes|resolves|refs)[ \t]+#([0-9]+)\b"
+          for match in re.finditer(pattern, body, re.IGNORECASE | re.MULTILINE):
               print(match.group(1))
           PY
           )
 
           if ((${#references[@]} == 0)); then
-            echo "The pull request body must reference an open issue in this repository (for example, Refs #123)." >&2
+            echo "The pull request body must contain a directive line for an open issue (for example, Refs #123)." >&2
             exit 1
           fi
 
           qualifying_issue=""
+          api_failure=0
           for number in "${references[@]}"; do
-            if response="$(gh api "repos/${GITHUB_REPOSITORY}/issues/${number}" 2>/dev/null)"; then
-              if jq -e '.state == "open" and (has("pull_request") | not)' >/dev/null <<<"${response}"; then
-                qualifying_issue="${number}"
-              fi
+            if api_output="$(gh api --include "repos/${GITHUB_REPOSITORY}/issues/${number}" 2>/dev/null)"; then
+              request_status=0
+            else
+              request_status=$?
+            fi
+
+            response_status="$(awk '$1 ~ /^HTTP\// { status = $2 } END { if (status != "") print status }' <<<"${api_output}")"
+            if [[ "${response_status}" == "404" ]]; then
+              continue
+            fi
+            if [[ ${request_status} -ne 0 || "${response_status}" != "200" ]]; then
+              api_failure=1
+              continue
+            fi
+
+            response_without_headers="${api_output//$'\r'/}"
+            response_body="${response_without_headers##*$'\n\n'}"
+            expected_repository_url="https://api.github.com/repos/${GITHUB_REPOSITORY}"
+            if jq -e --arg repository_url "${expected_repository_url}" '.state == "open" and .repository_url == $repository_url and (has("pull_request") | not)' >/dev/null <<<"${response_body}"; then
+              qualifying_issue="${number}"
             fi
           done
 
-          if [[ -z "${qualifying_issue}" ]]; then
+          if [[ -n "${qualifying_issue}" ]]; then
+            echo "Found open issue #${qualifying_issue} in this repository."
+          elif ((api_failure != 0)); then
+            echo "The GitHub API request failed while verifying issue references; retry this check before changing links." >&2
+            exit 1
+          else
             echo "None of the referenced numbers is an open issue in this repository." >&2
             exit 1
           fi
-
-          echo "Found open issue #${qualifying_issue} in this repository."

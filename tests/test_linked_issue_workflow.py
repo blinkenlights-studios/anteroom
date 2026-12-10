@@ -15,6 +15,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 WORKFLOW = ROOT / ".github" / "workflows" / "linked-issue.yml"
 REPOSITORY = "blinkenlights-studios/anteroom"
+REPOSITORY_URL = f"https://api.github.com/repos/{REPOSITORY}"
 
 
 def extract_job_script() -> str:
@@ -58,21 +59,25 @@ class LinkedIssueWorkflowTests(unittest.TestCase):
         body: str,
         issues: dict[str, dict[str, object]] | None = None,
         author: str = "contributor",
+        statuses: dict[str, int] | None = None,
     ) -> tuple[subprocess.CompletedProcess[str], list[str]]:
         with tempfile.TemporaryDirectory() as temporary_directory:
             temporary_path = Path(temporary_directory)
             fixture_path = temporary_path / "issues.json"
             call_log_path = temporary_path / "calls.jsonl"
-            fixture_path.write_text(json.dumps(issues or {}), encoding="utf-8")
+            fixture_path.write_text(
+                json.dumps({"issues": issues or {}, "statuses": statuses or {}}),
+                encoding="utf-8",
+            )
 
             gh_path = temporary_path / "gh"
             gh_path.write_text(
                 "#!/usr/bin/env python3\n"
                 "import json, os, sys\n"
                 "args = sys.argv[1:]\n"
-                "if len(args) != 2 or args[0] != 'api':\n"
+                "if len(args) != 3 or args[:2] != ['api', '--include']:\n"
                 "    raise SystemExit(2)\n"
-                "endpoint = args[1]\n"
+                "endpoint = args[2]\n"
                 "expected_prefix = 'repos/' + os.environ['GITHUB_REPOSITORY'] + '/issues/'\n"
                 "if not endpoint.startswith(expected_prefix):\n"
                 "    raise SystemExit(2)\n"
@@ -80,11 +85,16 @@ class LinkedIssueWorkflowTests(unittest.TestCase):
                 "    log.write(endpoint + '\\n')\n"
                 "number = endpoint.rsplit('/', 1)[1]\n"
                 "with open(os.environ['GH_FIXTURES'], encoding='utf-8') as source:\n"
-                "    record = json.load(source).get(number)\n"
-                "if record is None:\n"
-                "    print('Not Found', file=sys.stderr)\n"
-                "    raise SystemExit(1)\n"
-                "print(json.dumps(record))\n",
+                "    fixtures = json.load(source)\n"
+                "record = fixtures['issues'].get(number)\n"
+                "status = fixtures['statuses'].get(number, 404 if record is None else 200)\n"
+                "reason = {200: 'OK', 403: 'Forbidden', 404: 'Not Found', 503: 'Service Unavailable'}.get(status, 'Error')\n"
+                "print(f'HTTP/2.0 {status} {reason}')\n"
+                "print('content-type: application/json')\n"
+                "print()\n"
+                "print(json.dumps(record if status == 200 else {'message': reason}))\n"
+                "if status != 200:\n"
+                "    raise SystemExit(1)\n",
                 encoding="utf-8",
             )
             gh_path.chmod(0o755)
@@ -117,33 +127,19 @@ class LinkedIssueWorkflowTests(unittest.TestCase):
             return result, calls
 
     @staticmethod
-    def issue(number: int, state: str = "open") -> dict[str, object]:
-        title = (
-            "Repository setup: licence, rules, ADRs, contracts"
-            if number == 66
-            else "Closed issue fixture"
-        )
-        return {"number": number, "state": state, "title": title}
+    def issue(state: str = "open", repository_url: str = REPOSITORY_URL) -> dict[str, object]:
+        return {"state": state, "repository_url": repository_url}
 
     @staticmethod
-    def pull_request(number: int) -> dict[str, object]:
-        return {
-            "number": number,
-            "state": "open",
-            "title": "docs: add contracts and primitives",
-            "pull_request": {
-                "url": f"https://api.github.com/repos/{REPOSITORY}/pulls/{number}"
-            },
-        }
+    def pull_request() -> dict[str, object]:
+        return {"state": "open", "repository_url": REPOSITORY_URL, "pull_request": {}}
 
     @classmethod
     def fixture_records(cls) -> dict[str, dict[str, object]]:
-        # Issue #66 and pull request #10 are current public API records.
-        # The repository has no closed issue, so #900000 models that API response.
         return {
-            "66": cls.issue(66),
-            "10": cls.pull_request(10),
-            "900000": cls.issue(900000, "closed"),
+            "66": cls.issue(),
+            "10": cls.pull_request(),
+            "900000": cls.issue("closed"),
         }
 
     def test_open_issue_reference_passes_case_insensitively(self) -> None:
@@ -154,7 +150,15 @@ class LinkedIssueWorkflowTests(unittest.TestCase):
     def test_missing_reference_fails_without_an_api_request(self) -> None:
         result, calls = self.run_job("A description without an issue link")
         self.assertEqual(1, result.returncode)
-        self.assertIn("must reference an open issue", result.stderr)
+        self.assertIn("must contain a directive line", result.stderr)
+        self.assertEqual([], calls)
+
+    def test_prose_issue_mentions_are_not_directives(self) -> None:
+        result, calls = self.run_job(
+            "This contribution closes #66 in prose.", {"66": self.fixture_records()["66"]}
+        )
+        self.assertEqual(1, result.returncode)
+        self.assertIn("must contain a directive line", result.stderr)
         self.assertEqual([], calls)
 
     def test_closed_issue_reference_fails(self) -> None:
@@ -171,11 +175,25 @@ class LinkedIssueWorkflowTests(unittest.TestCase):
         self.assertIn("None of the referenced numbers", result.stderr)
         self.assertEqual([f"repos/{REPOSITORY}/issues/10"], calls)
 
+    def test_redirected_issue_from_another_repository_is_rejected(self) -> None:
+        foreign_issue = self.issue(repository_url="https://api.github.com/repos/another-org/another-repo")
+        result, calls = self.run_job("Refs #77", {"77": foreign_issue})
+        self.assertEqual(1, result.returncode)
+        self.assertIn("None of the referenced numbers", result.stderr)
+        self.assertEqual([f"repos/{REPOSITORY}/issues/77"], calls)
+
     def test_missing_issue_number_fails(self) -> None:
         result, calls = self.run_job("Resolves #900001")
         self.assertEqual(1, result.returncode)
         self.assertIn("None of the referenced numbers", result.stderr)
         self.assertEqual([f"repos/{REPOSITORY}/issues/900001"], calls)
+
+    def test_api_failure_is_distinguished_from_invalid_links(self) -> None:
+        result, calls = self.run_job("Refs #66", statuses={"66": 503})
+        self.assertEqual(1, result.returncode)
+        self.assertIn("GitHub API request failed", result.stderr)
+        self.assertNotIn("None of the referenced numbers", result.stderr)
+        self.assertEqual([f"repos/{REPOSITORY}/issues/66"], calls)
 
     def test_bots_are_exempt_without_api_requests(self) -> None:
         for author in ("dependabot[bot]", "github-actions[bot]"):
@@ -186,7 +204,8 @@ class LinkedIssueWorkflowTests(unittest.TestCase):
 
     def test_every_reference_is_checked_and_any_open_issue_qualifies(self) -> None:
         issues = self.fixture_records()
-        result, calls = self.run_job("rEfS #66; Closes #900000; FIXES #10", issues)
+        body = "\n".join(("rEfS #66", "Closes #900000", "FIXES #10"))
+        result, calls = self.run_job(body, issues)
         self.assertEqual(0, result.returncode, result.stderr)
         self.assertEqual(
             [
@@ -218,6 +237,7 @@ class LinkedIssueWorkflowTests(unittest.TestCase):
             expected_calls: list[str] = []
             body = [
                 "An unlinked #9000 mention",
+                "This resolves #66 in prose.",
                 "encloses #9001",
                 "refs#9002",
                 "Fixes #66abc",
