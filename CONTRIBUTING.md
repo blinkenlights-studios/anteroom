@@ -65,4 +65,4 @@ tar -xzf gitleaks.tar.gz && ./gitleaks detect --no-banner --redact
 
 ## Licence
 
-No licence has been chosen yet (see the README). Until one is, contributions remain copyright their authors and nothing here is licensed for reuse.
+This repository is licensed under the Apache License, Version 2.0. See [LICENSE](LICENSE) and [NOTICE](NOTICE).

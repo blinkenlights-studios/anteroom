@@ -4,7 +4,7 @@ One list for every agent you run: each agent's asks wait in one place until you 
 
 ## Status
 
-Anteroom is in early development. The application is not ready to install, and no licence has been chosen. Watch the repository or [Discussions](https://github.com/blinkenlights-studios/anteroom/discussions) for progress.
+Anteroom is in early development. The application is not ready to install. Watch the repository or [Discussions](https://github.com/blinkenlights-studios/anteroom/discussions) for progress.
 
 ## Rust development environment
 
@@ -52,3 +52,7 @@ While the product takes shape, this repository carries the community kit:
 ## Contributing
 
 Pull requests are welcome. See [CONTRIBUTING.md](CONTRIBUTING.md) for the pull-request conventions (a Conventional Commits title and a DCO sign-off on every commit) and for the checks this repository runs.
+
+## Licence
+
+This repository is licensed under the Apache License, Version 2.0. See [LICENSE](LICENSE) and [NOTICE](NOTICE).
