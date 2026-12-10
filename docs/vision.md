@@ -1,9 +1,9 @@
 # Vision
 
-*The product name is provisional.*
+*The product name is provisional. Nothing described here is built yet: this page states what we intend to build.*
 
-Build a lightweight chief-of-staff companion for people who run multiple software agents. Put their questions in one place and let the owner review each response before it is sent.
+The aim is a lightweight chief-of-staff companion for people who run several software agents, on one device or across several. It would put the agents' questions in one place and let the owner review each reply before it is sent.
 
-Keep the product local-first: the owner's record remains on their device. Support macOS, Linux, iOS, and Android from the first release through one shared Rust core and thin native screens.
+The plan is local-first: the owner's record stays on their own device. The intended first release covers macOS, Linux, iOS and Android through one shared Rust core and thin native screens.
 
-Start with collecting asks, showing their state, and preparing reviewed replies. Keep the first release narrow; broader capabilities require a separate product decision.
+The first release is meant to stay narrow: collecting asks, showing their state, and preparing reviewed replies. Views of other tools' inboxes, such as Linear, TickTick or Jira, are not part of it. Adding them, or any broader capability, needs a separate product decision.
