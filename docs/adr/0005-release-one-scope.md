@@ -1,6 +1,5 @@
 ---
 id: ADR-0005
-title: Release-one scope
 status: accepted
 date: 2026-12-10
 supersedes: []

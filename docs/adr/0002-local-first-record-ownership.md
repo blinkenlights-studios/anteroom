@@ -1,6 +1,5 @@
 ---
 id: ADR-0002
-title: Local-first records and event ownership
 status: accepted
 date: 2026-12-10
 supersedes: []

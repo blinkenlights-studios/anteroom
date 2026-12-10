@@ -1,6 +1,5 @@
 ---
 id: ADR-0006
-title: Send replies by default, review on request
 status: proposed
 date: 2026-12-11
 supersedes: []

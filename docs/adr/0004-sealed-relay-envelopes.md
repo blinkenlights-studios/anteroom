@@ -1,6 +1,5 @@
 ---
 id: ADR-0004
-title: Sealed, expiring relay envelopes
 status: accepted
 date: 2026-12-10
 supersedes: []

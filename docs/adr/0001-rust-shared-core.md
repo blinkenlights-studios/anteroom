@@ -1,6 +1,5 @@
 ---
 id: ADR-0001
-title: Shared Rust core
 status: accepted
 date: 2026-12-10
 supersedes: []

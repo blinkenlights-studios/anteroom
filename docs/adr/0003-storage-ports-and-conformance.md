@@ -1,6 +1,5 @@
 ---
 id: ADR-0003
-title: Storage ports and conformance
 status: accepted
 date: 2026-12-10
 supersedes: []
