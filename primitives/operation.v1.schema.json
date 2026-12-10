@@ -19,7 +19,8 @@
         "card act",
         "task message",
         "steer",
-        "approval decision"
+        "approval decision",
+        "follow-up"
       ]
     },
     "draftHash": {
@@ -57,8 +58,7 @@
       "required": [
         "source",
         "account",
-        "object",
-        "occurrence"
+        "object"
       ],
       "additionalProperties": false
     },
@@ -147,11 +147,29 @@
     "draftHash",
     "target",
     "payload",
-    "sourceContext",
     "state"
   ],
   "additionalProperties": false,
   "allOf": [
+    {
+      "if": {
+        "properties": { "action": { "const": "follow-up" } },
+        "required": ["action"]
+      },
+      "then": {
+        "not": { "required": ["sourceContext"] },
+        "properties": {
+          "target": {
+            "required": ["session"],
+            "not": { "required": ["occurrence"] }
+          }
+        }
+      },
+      "else": {
+        "required": ["sourceContext"],
+        "properties": { "target": { "required": ["occurrence"] } }
+      }
+    },
     {
       "if": {
         "properties": {

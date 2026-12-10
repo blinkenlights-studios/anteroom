@@ -8,7 +8,7 @@ An outbound action with a unique operation ID. Repeating identical bytes is idem
 
 ## Fields in words
 
-The ID, action, draft hash, exact target, reviewed payload, source context, state, and delivery level. A reply target also includes its session and return path. Every source operation includes its offer, lifecycle, choices, typed answers, review revision, expiry, and canonical hash.
+The ID, action, draft hash, exact target, reviewed payload, state, and delivery level. A reply target also includes its session and return path. Every source operation includes an occurrence and its offer, lifecycle, choices, typed answers, review revision, expiry, and canonical hash. A follow-up targets a session without an ask occurrence or source context.
 
 ## Rules
 
@@ -25,7 +25,7 @@ The core creates an operation when the owner submits an action. The core, target
 
 ## Machine-readable form
 
-[operation.v1.schema.json](operation.v1.schema.json).
+[operation.v1.schema.json](operation.v1.schema.json). The AJV conformance check is `node primitives/check-operation.cjs` with AJV 8 available to Node.
 
 ## Related contracts
 
