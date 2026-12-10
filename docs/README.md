@@ -5,10 +5,10 @@ The product name remains provisional.
 ## Here now
 
 - [Vision](vision.md) — the short product direction and first-release focus.
+- [Architecture decision records](adr/) — the selected foundations and open reply proposal.
 
 ## Planned in follow-on changes
 
-- Architectural decision records will describe the selected foundations.
 - Language-neutral contracts and primitives will define the boundaries and shared data shapes.
 - Later product documents may expand the requirements, roadmap, release-one scope, features, architecture, mockups with fictional text, and project plan.
 
