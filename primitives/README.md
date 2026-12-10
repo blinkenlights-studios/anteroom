@@ -15,7 +15,7 @@ These pages define shared language-neutral nouns. Boundary behavior lives in [co
 |[Ask](ask.md)|A live question with a return path.|[ask.v1.schema.json](ask.v1.schema.json)|
 |[Item](item.md)|One row for one source occurrence.|[item.v1.schema.json](item.v1.schema.json)|
 |[Mailbox](mailbox.md)|A durable operation record and receipt.|—|
-|[Draft](draft.md)|A reply held for review before sending.|[draft.v1.schema.json](draft.v1.schema.json)|
+|[Draft](draft.md)|A reply or follow-up held for review before sending.|[draft.v1.schema.json](draft.v1.schema.json)|
 |[Operation](operation.md)|An outbound action with an ID and state.|[operation.v1.schema.json](operation.v1.schema.json)|
 |[Delivery level](delivery-level.md)|The strongest send result proven so far.|—|
 |[Grant and policy](grant-and-policy.md)|Explicit authority, denied by default.|—|
