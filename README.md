@@ -1,10 +1,37 @@
 # anteroom
 
-One list for every agent you run: each agent's asks wait in one place until you answer. Early; nothing to install yet.
+One list for every agent you run: each agent's asks wait in one place until you answer. Anteroom is early; the application isn't ready to install.
 
 ## Status
 
-Anteroom is in early development. There is nothing to install yet, and no licence has been chosen. Watch the repository or [Discussions](https://github.com/blinkenlights-studios/anteroom/discussions) for progress.
+Anteroom is in early development. The application is not ready to install, and no licence has been chosen. Watch the repository or [Discussions](https://github.com/blinkenlights-studios/anteroom/discussions) for progress.
+
+## Rust development environment
+
+The repository pins Rust in `rust-toolchain.toml` and provides it through a Nix development shell. Nix is the only Rust provider; the shell reads the toolchain file through rust-overlay and `flake.lock` pins the Nix inputs. The shell supports Apple Silicon macOS, x86-64 Linux and ARM64 Linux.
+
+Install Nix with flake support on your machine. On older Nix installations, enable flake commands for this invocation without changing global settings:
+
+```sh
+nix --extra-experimental-features "nix-command flakes" develop
+```
+
+Once flake support is enabled, enter the shell with:
+
+```sh
+nix develop
+```
+
+The first run fetches the locked Nix inputs and the pinned Rust components. Inside the shell, check the selected tools with:
+
+```sh
+rustc --version
+cargo --version
+rustfmt --version
+clippy-driver --version
+```
+
+On every supported system, the shell provides a C compiler, linker, GNU Make and pkg-config. Linux shells also include GNU Binutils. No global Rust or mise setup is needed. CMake and Ninja are omitted until a crate in this repository requires them.
 
 ## What lives here today
 
