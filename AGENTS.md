@@ -8,7 +8,7 @@ This is a public repository. Do not add secrets, private hostnames or IP address
 
 - Update and review the language-neutral contract before changing code that crosses its boundary.
 - Add or update the shared conformance checks before implementing a contract change.
-- Keep the shared core in Rust and support macOS, Linux, iOS, and Android from the first release. Platform-native screens are thin layers over the shared core.
+- Keep the shared core in Rust and support macOS, Linux, iOS, and Android from the first release. Build platform-native screens as thin layers over the shared core.
 - When Rust is added, pin its toolchain in `rust-toolchain.toml` and use the repository's Nix development shell. Never install Rust globally.
 
 ## Contributions
