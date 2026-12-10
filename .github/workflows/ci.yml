@@ -42,6 +42,8 @@ jobs:
           sudo mv actionlint /usr/local/bin/actionlint
       - name: Run actionlint
         run: actionlint -color
+      - name: Exercise the linked-issue check
+        run: python3 -m unittest discover -s tests -v
 
   markdownlint:
     name: markdownlint

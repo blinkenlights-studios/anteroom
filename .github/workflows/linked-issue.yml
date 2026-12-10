@@ -1,0 +1,64 @@
+name: Linked issue
+
+on:
+  pull_request:
+    types: [opened, edited, reopened, synchronize, ready_for_review]
+
+permissions:
+  issues: read
+  pull-requests: read
+
+jobs:
+  linked-issue:
+    name: linked issue
+    runs-on: ubuntu-latest
+    steps:
+      - name: Validate linked issue
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR_AUTHOR: ${{ github.event.pull_request.user.login }}
+          PR_BODY: ${{ github.event.pull_request.body }}
+        run: |
+          set -euo pipefail
+
+          case "${PR_AUTHOR}" in
+            'dependabot[bot]'|'github-actions[bot]')
+              echo "Bot pull requests are exempt from the linked-issue requirement."
+              exit 0
+              ;;
+          esac
+
+          references=()
+          while IFS= read -r number; do
+            [[ -n "${number}" ]] && references+=("${number}")
+          done < <(
+            python3 - <<'PY'
+          import os
+          import re
+
+          body = os.environ.get("PR_BODY", "")
+          for match in re.finditer(r"\b(?:closes|fixes|resolves|refs)[ \t]+#([0-9]+)\b", body, re.IGNORECASE):
+              print(match.group(1))
+          PY
+          )
+
+          if ((${#references[@]} == 0)); then
+            echo "The pull request body must reference an open issue in this repository (for example, Refs #123)." >&2
+            exit 1
+          fi
+
+          qualifying_issue=""
+          for number in "${references[@]}"; do
+            if response="$(gh api "repos/${GITHUB_REPOSITORY}/issues/${number}" 2>/dev/null)"; then
+              if jq -e '.state == "open" and (has("pull_request") | not)' >/dev/null <<<"${response}"; then
+                qualifying_issue="${number}"
+              fi
+            fi
+          done
+
+          if [[ -z "${qualifying_issue}" ]]; then
+            echo "None of the referenced numbers is an open issue in this repository." >&2
+            exit 1
+          fi
+
+          echo "Found open issue #${qualifying_issue} in this repository."

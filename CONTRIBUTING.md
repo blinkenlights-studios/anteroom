@@ -4,6 +4,10 @@ Thanks for wanting to help. This repository is in early development and carries 
 
 Language linters are not configured yet; they will be added once the technology stack is chosen.
 
+## Issues first
+
+Open or pick an issue before starting a pull request. Ideas should start in [GitHub Discussions](https://github.com/blinkenlights-studios/anteroom/discussions). The `linked issue` check requires each pull request to reference an open issue in this repository.
+
 ## Asking a question or reporting a problem
 
 - Questions and ideas: [GitHub Discussions](https://github.com/blinkenlights-studios/anteroom/discussions)
