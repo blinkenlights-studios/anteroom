@@ -1,8 +1,15 @@
-# ADR 0003: Local-first records and event ownership
+---
+id: ADR-0002
+title: Local-first records and event ownership
+status: accepted
+date: 2026-12-10
+supersedes: []
+superseded_by: []
+tags: [records, ownership, sync]
+related: [contracts/core-to-core-sync.md]
+---
 
-Status: Accepted
-
-Date: 2026-12-10
+# ADR 0002: Local-first records and event ownership
 
 ## Context
 

@@ -1,8 +1,15 @@
-# ADR 0004: Storage ports and conformance
+---
+id: ADR-0003
+title: Storage ports and conformance
+status: accepted
+date: 2026-12-10
+supersedes: []
+superseded_by: []
+tags: [storage, conformance]
+related: []
+---
 
-Status: Accepted
-
-Date: 2026-12-10
+# ADR 0003: Storage ports and conformance
 
 ## Context
 

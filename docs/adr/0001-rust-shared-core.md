@@ -1,8 +1,15 @@
+---
+id: ADR-0001
+title: Shared Rust core
+status: accepted
+date: 2026-12-10
+supersedes: []
+superseded_by: []
+tags: [core, platforms]
+related: []
+---
+
 # ADR 0001: Shared Rust core
-
-Status: Accepted
-
-Date: 2026-12-10
 
 ## Context
 

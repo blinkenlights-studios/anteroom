@@ -1,8 +1,15 @@
-# ADR 0005: Sealed, expiring relay envelopes
+---
+id: ADR-0004
+title: Sealed, expiring relay envelopes
+status: accepted
+date: 2026-12-10
+supersedes: []
+superseded_by: []
+tags: [relay, transport, security]
+related: [contracts/relay-envelope.md, contracts/transport.md]
+---
 
-Status: Accepted
-
-Date: 2026-12-10
+# ADR 0004: Sealed, expiring relay envelopes
 
 ## Context
 
