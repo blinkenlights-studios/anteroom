@@ -8,7 +8,7 @@ Where an actor can be reached: a device, account, service instance, session, pan
 
 ## Fields in words
 
-Opaque identifiers for the device and account, service instance, and exact target. Concrete hostnames and personal details do not belong in public fixtures.
+Opaque `deviceId`, `accountId`, `serviceInstanceId`, and exact `targetId` identifiers. Concrete hostnames and personal details do not belong in public fixtures.
 
 ## Rules
 
@@ -19,6 +19,10 @@ Opaque identifiers for the device and account, service instance, and exact targe
 ## Who creates and who reads
 
 An adapter creates an endpoint from a source observation. The core, mailbox, and screens read it.
+
+## Machine-readable form
+
+[endpoint.v1.schema.json](endpoint.v1.schema.json).
 
 ## Related contracts
 

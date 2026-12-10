@@ -1,0 +1,12 @@
+{
+  "version": 1,
+  "adapter": "adapter-1",
+  "runMode": "read-only",
+  "endpoint": {
+    "version": 1,
+    "deviceId": "device-1",
+    "accountId": "account-1",
+    "serviceInstanceId": "service-1",
+    "targetId": "target-1"
+  }
+}

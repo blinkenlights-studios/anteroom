@@ -45,7 +45,7 @@
         "options": {
           "type": "array",
           "items": {
-            "type": "string"
+            "$ref": "./ask.v1.schema.json#/definitions/option"
           }
         },
         "command": {
@@ -65,13 +65,7 @@
           "minLength": 1
         },
         "deliveryLevel": {
-          "type": "string",
-          "enum": [
-            "recorded",
-            "rung",
-            "picked up",
-            "reply seen"
-          ]
+          "$ref": "./delivery-level.v1.schema.json#/definitions/level"
         },
         "proof": {
           "type": "string",

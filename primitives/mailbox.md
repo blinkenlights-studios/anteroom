@@ -8,7 +8,7 @@ A durable operation record, a short wake-up signal, and an acknowledgement that 
 
 ## Fields in words
 
-The durable record, a route-specific wake-up signal, and an acknowledgement tied to the operation ID.
+The durable `record`, an optional route-specific `wakeUp` reference with its route and operation ID, and an optional `acknowledgement` tied to the operation ID.
 
 ## Rules
 
@@ -21,6 +21,10 @@ The durable record, a route-specific wake-up signal, and an acknowledgement tied
 ## Who creates and who reads
 
 The core creates one record per target. The target adapter reads it and reports the strongest evidence it can prove.
+
+## Machine-readable form
+
+[mailbox.v1.schema.json](mailbox.v1.schema.json).
 
 ## Related contracts
 

@@ -12,7 +12,7 @@ Design-only specification. No implementation evidence is included in this change
 
 ## Who defines and implements
 
-The source defines the pending action and owns the result. The core checks authority and records the decision. The screen presents the action and the available choices.
+The source defines the pending action and owns the result. The core checks authority and records the decision. The screen presents the action and the available options.
 
 ## Rules
 

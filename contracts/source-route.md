@@ -25,7 +25,7 @@ The source defines its reads, change notifications, and receipts. The core owns 
 - Identify a row by source, object, and occurrence. Grouping and display labels are not authority.
 - An unchanged occurrence adds no event. A revision retires the old occurrence and opens a new one. A closure retires only the exact row.
 - Record an answer only when the source proves it. Otherwise record a non-waiting state.
-- Bind every send to the exact offer, lifecycle, choices, typed answers, review revision, expiry, and canonical hash. Claim it durably before launch. Immediately before launch, read the current source facts and compare them with the reviewed offer, lifecycle, and hash; refuse a changed, missing, or ended target.
+- Bind every send to the exact offer, lifecycle, options, typed answers, review revision, expiry, and canonical hash. A typed choice answer stores an offered option ID. Claim it durably before launch. Immediately before launch, read the current source facts and compare them with the reviewed offer, lifecycle, and hash; refuse a changed, missing, or ended target.
 - A repeated operation ID with the same bytes returns its receipt. The same ID with changed bytes is refused. A second screen loses to the first claim.
 - Report only proven delivery levels: recorded, rung, picked up, and reply seen. A timeout after launch is unknown and requires read-only reconciliation.
 - Prefer a source-checked send. Any unchecked send is an experimental opt-in, disabled by default, and cannot be retried blindly.

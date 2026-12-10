@@ -1,0 +1,64 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "AdapterV1",
+  "$comment": "The Rust core must validate records against this schema.",
+  "type": "object",
+  "properties": {
+    "version": {
+      "type": "integer",
+      "const": 1
+    },
+    "source": {
+      "type": "string",
+      "minLength": 1
+    },
+    "runMode": {
+      "type": "string",
+      "minLength": 1
+    },
+    "capabilities": {
+      "type": "array",
+      "uniqueItems": true,
+      "items": {
+        "type": "string",
+        "enum": [
+          "signals",
+          "asks",
+          "sends",
+          "control"
+        ]
+      }
+    },
+    "sendRoutes": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "preconditions": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          "maxDeliveryLevel": {
+            "$ref": "./delivery-level.v1.schema.json#/definitions/level"
+          }
+        },
+        "required": [
+          "preconditions",
+          "maxDeliveryLevel"
+        ],
+        "additionalProperties": false
+      }
+    }
+  },
+  "required": [
+    "version",
+    "source",
+    "runMode",
+    "capabilities",
+    "sendRoutes"
+  ],
+  "additionalProperties": false
+}

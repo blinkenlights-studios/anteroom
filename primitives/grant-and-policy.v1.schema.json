@@ -1,0 +1,43 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "GrantAndPolicyV1",
+  "$comment": "The Rust core must validate records against this schema.",
+  "type": "object",
+  "properties": {
+    "version": {
+      "type": "integer",
+      "const": 1
+    },
+    "target": {
+      "type": "string",
+      "minLength": 1
+    },
+    "action": {
+      "type": "string",
+      "enum": [
+        "read",
+        "change"
+      ]
+    },
+    "destination": {
+      "type": "string",
+      "minLength": 1
+    },
+    "expiresAt": {
+      "type": "string",
+      "minLength": 1
+    },
+    "revoked": {
+      "type": "boolean"
+    }
+  },
+  "required": [
+    "version",
+    "target",
+    "action",
+    "destination",
+    "expiresAt",
+    "revoked"
+  ],
+  "additionalProperties": false
+}

@@ -8,7 +8,7 @@ An integration that reads from, writes to, or confirms an action for one source 
 
 ## Fields in words
 
-The source and run mode. Its declared capabilities: signals, asks, sends, and control. For each send route, its preconditions and the strongest delivery level it can prove.
+Its `source` and `runMode`, declared `capabilities` (`signals`, `asks`, `sends`, and `control`), and `sendRoutes`. Each send route has `preconditions` and a `maxDeliveryLevel` it can prove.
 
 ## Rules
 
@@ -20,6 +20,10 @@ The source and run mode. Its declared capabilities: signals, asks, sends, and co
 ## Who creates and who reads
 
 A project maintainer defines an adapter for a supported source. The core reads and enforces its manifest.
+
+## Machine-readable form
+
+[adapter.v1.schema.json](adapter.v1.schema.json).
 
 ## Related contracts
 

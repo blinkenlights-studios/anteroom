@@ -11,7 +11,13 @@
   "title": "Choose a colour",
   "detail": "",
   "options": [
-    "Blue",
-    "Green"
+    {
+      "id": "blue",
+      "label": "Blue"
+    },
+    {
+      "id": "green",
+      "label": "Green"
+    }
   ]
 }

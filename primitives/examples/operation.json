@@ -10,17 +10,23 @@
     "occurrence": "ask-1"
   },
   "payload": {
-    "choice": "Blue"
+    "choice": "blue"
   },
   "sourceContext": {
     "offer": "ask-1",
     "lifecycle": "open",
-    "choices": [
-      "Blue",
-      "Red"
+    "options": [
+      {
+        "id": "blue",
+        "label": "Blue"
+      },
+      {
+        "id": "green",
+        "label": "Green"
+      }
     ],
     "answers": {
-      "choice": "Blue"
+      "choice": "blue"
     },
     "reviewRevision": 1,
     "expiresAt": "2030-01-01T00:00:00Z",

@@ -8,7 +8,7 @@ An enrolled origin of observations. An unenrolled source is ignored.
 
 ## Fields in words
 
-The source's declared adapter and run mode, its endpoint, and the core that owns it.
+Its declared `adapter`, `runMode`, [endpoint](endpoint.md), and owning core `owner`.
 
 ## Rules
 
@@ -20,6 +20,10 @@ The source's declared adapter and run mode, its endpoint, and the core that owns
 ## Who creates and who reads
 
 The owner enrolls a source. The core reads it, records its events, and enforces its policy.
+
+## Machine-readable form
+
+[source.v1.schema.json](source.v1.schema.json).
 
 ## Related contracts
 

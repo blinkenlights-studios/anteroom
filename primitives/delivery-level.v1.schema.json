@@ -1,0 +1,36 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "DeliveryLevelV1",
+  "$comment": "The Rust core must validate records against this schema.",
+  "definitions": {
+    "level": {
+      "type": "string",
+      "enum": [
+        "recorded",
+        "rung",
+        "picked up",
+        "reply seen"
+      ]
+    }
+  },
+  "type": "object",
+  "properties": {
+    "version": {
+      "type": "integer",
+      "const": 1
+    },
+    "level": {
+      "$ref": "#/definitions/level"
+    },
+    "evidence": {
+      "type": "string",
+      "minLength": 1
+    }
+  },
+  "required": [
+    "version",
+    "level",
+    "evidence"
+  ],
+  "additionalProperties": false
+}

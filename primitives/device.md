@@ -8,7 +8,7 @@ An enrolled device with its own identity. Enrollment, expiry, and revocation are
 
 ## Fields in words
 
-Its identity, the owner who enrolled it, its mode, expiry, and revocation state. Devices are read-only first; control requires a separate grant.
+Its `id`, enrolling `owner`, `mode` (`read-only` or `control`), `expiresAt`, and `revoked` state. Devices are read-only first; control requires a separate grant.
 
 ## Rules
 
@@ -20,6 +20,10 @@ Its identity, the owner who enrolled it, its mode, expiry, and revocation state.
 ## Who creates and who reads
 
 The owner enrolls a device through administration. The core checks it on every connection.
+
+## Machine-readable form
+
+[device.v1.schema.json](device.v1.schema.json).
 
 ## Related contracts
 

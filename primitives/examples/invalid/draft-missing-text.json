@@ -1,0 +1,12 @@
+{
+  "version": 1,
+  "session": "session-1",
+  "recipient": "source-1",
+  "revision": 1,
+  "hash": "hash-1",
+  "expiresAt": "2030-01-01T00:00:00Z",
+  "reviewed": true,
+  "askId": "ask-1",
+  "occurrence": "ask-1",
+  "question": "Choose a colour"
+}

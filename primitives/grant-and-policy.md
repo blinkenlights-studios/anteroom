@@ -8,7 +8,7 @@ Authority is denied by default. A grant names the target and action it permits, 
 
 ## Fields in words
 
-The target, whether a request reads or changes data, where it reaches, its expiry, and whether it is revoked.
+The `target`, `action` (`read` or `change`), `destination`, `expiresAt`, and `revoked` state.
 
 ## Rules
 
@@ -21,6 +21,10 @@ The target, whether a request reads or changes data, where it reaches, its expir
 ## Who creates and who reads
 
 The owner creates grants through administration. The core checks each grant immediately before an action.
+
+## Machine-readable form
+
+[grant-and-policy.v1.schema.json](grant-and-policy.v1.schema.json).
 
 ## Related contracts
 

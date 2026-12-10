@@ -15,7 +15,7 @@ The strongest evidence a send has reached so far, in order:
 
 ## Fields in words
 
-The level reached and the adapter's evidence for that level.
+The `level` reached (`recorded`, `rung`, `picked up`, or `reply seen`) and non-empty adapter `evidence` for that level.
 
 ## Rules
 
@@ -24,6 +24,10 @@ Every adapter declares its maximum provable level. The core records the level as
 ## Who creates and who reads
 
 The target adapter supplies evidence. The core records the receipt and every screen reads it.
+
+## Machine-readable form
+
+[delivery-level.v1.schema.json](delivery-level.v1.schema.json).
 
 ## Related contracts
 

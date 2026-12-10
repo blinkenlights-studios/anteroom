@@ -1,8 +1,15 @@
 const assert = require('node:assert/strict');
+const path = require('node:path');
+const { pathToFileURL } = require('node:url');
 const Ajv = require('ajv');
-const schema = require('./operation.v1.schema.json');
 const source = require('./examples/operation.json');
-const validate = new Ajv({ strict: false }).compile(schema);
+const ajv = new Ajv({ strict: false });
+for (const name of ['ask.v1.schema.json', 'delivery-level.v1.schema.json', 'operation.v1.schema.json']) {
+  const filePath = path.resolve(__dirname, name);
+  ajv.addSchema(require(filePath), pathToFileURL(filePath).href);
+}
+const operationUri = pathToFileURL(path.resolve(__dirname, 'operation.v1.schema.json')).href;
+const validate = ajv.getSchema(operationUri);
 
 // The follow-up and source-route contracts require distinct operation bindings.
 const followUp = {
@@ -30,7 +37,7 @@ for (const action of ['reply', 'card act', 'task message', 'steer', 'approval de
   operation.action = action;
   if (action === 'reply') Object.assign(operation.target, { session: 'session-1', returnPath: 'route-1' });
   assert.equal(validate(operation), true, `${action}: ${JSON.stringify(validate.errors)}`);
-  for (const field of ['offer', 'lifecycle', 'choices', 'answers', 'reviewRevision', 'expiresAt', 'canonicalHash']) {
+  for (const field of ['offer', 'lifecycle', 'options', 'answers', 'reviewRevision', 'expiresAt', 'canonicalHash']) {
     const invalid = structuredClone(operation);
     delete invalid.sourceContext[field];
     if (validate(invalid)) failures.push(`${action} without ${field}`);

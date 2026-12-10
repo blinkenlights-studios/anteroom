@@ -78,11 +78,10 @@
           "type": "string",
           "minLength": 1
         },
-        "choices": {
+        "options": {
           "type": "array",
           "items": {
-            "type": "string",
-            "minLength": 1
+            "$ref": "./ask.v1.schema.json#/definitions/option"
           }
         },
         "answers": {
@@ -105,7 +104,7 @@
       "required": [
         "offer",
         "lifecycle",
-        "choices",
+        "options",
         "answers",
         "reviewRevision",
         "expiresAt",
@@ -131,13 +130,7 @@
       ]
     },
     "deliveryLevel": {
-      "type": "string",
-      "enum": [
-        "recorded",
-        "rung",
-        "picked up",
-        "reply seen"
-      ]
+      "$ref": "./delivery-level.v1.schema.json#/definitions/level"
     }
   },
   "required": [

@@ -8,7 +8,7 @@ A live question held open by a source, with its return path and the options the 
 
 ## Fields in words
 
-The version, request ID, source, session ID, owner, revision, expiry, return path, kind, title, detail, and options.
+The version, request ID, source, session ID, owner, revision, expiry, return path, kind, title, detail, and options. Each option has a stable ID, a non-empty label, and optional detail.
 
 ## Rules
 
@@ -16,6 +16,7 @@ The version, request ID, source, session ID, owner, revision, expiry, return pat
 - The first valid answer accepted by the owner wins.
 - Only a live ask can hold a connection. A status event cannot hold it.
 - If the source already owns the question, it is a row without a held request; only the source resolves it.
+- Option IDs are unique within one ask.
 - If the core stops holding an ask, the source's own prompt remains the fallback.
 
 ## Who creates and who reads

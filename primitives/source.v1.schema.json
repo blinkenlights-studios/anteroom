@@ -1,0 +1,35 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "SourceV1",
+  "$comment": "The Rust core must validate records against this schema.",
+  "type": "object",
+  "properties": {
+    "version": {
+      "type": "integer",
+      "const": 1
+    },
+    "adapter": {
+      "type": "string",
+      "minLength": 1
+    },
+    "runMode": {
+      "type": "string",
+      "minLength": 1
+    },
+    "endpoint": {
+      "$ref": "./endpoint.v1.schema.json"
+    },
+    "owner": {
+      "type": "string",
+      "minLength": 1
+    }
+  },
+  "required": [
+    "version",
+    "adapter",
+    "runMode",
+    "endpoint",
+    "owner"
+  ],
+  "additionalProperties": false
+}
