@@ -1,0 +1,27 @@
+{
+  "version": 1,
+  "id": "operation-1",
+  "action": "card act",
+  "draftHash": "draft-hash-1",
+  "target": {
+    "source": "source-1",
+    "account": "account-1",
+    "object": "session-1",
+    "occurrence": "ask-1"
+  },
+  "payload": {
+    "choice": "Blue"
+  },
+  "sourceContext": {
+    "offer": "ask-1",
+    "lifecycle": "open",
+    "answers": {
+      "choice": "Blue"
+    },
+    "reviewRevision": 1,
+    "expiresAt": "2030-01-01T00:00:00Z",
+    "canonicalHash": "operation-hash-1"
+  },
+  "state": "recorded",
+  "deliveryLevel": "recorded"
+}

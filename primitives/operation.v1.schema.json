@@ -1,0 +1,186 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "OperationV1",
+  "$comment": "The Rust core must validate records against this schema.",
+  "type": "object",
+  "properties": {
+    "version": {
+      "type": "integer",
+      "const": 1
+    },
+    "id": {
+      "type": "string",
+      "minLength": 1
+    },
+    "action": {
+      "type": "string",
+      "enum": [
+        "reply",
+        "card act",
+        "task message",
+        "steer",
+        "approval decision"
+      ]
+    },
+    "draftHash": {
+      "type": "string",
+      "minLength": 1
+    },
+    "target": {
+      "type": "object",
+      "properties": {
+        "source": {
+          "type": "string",
+          "minLength": 1
+        },
+        "account": {
+          "type": "string",
+          "minLength": 1
+        },
+        "object": {
+          "type": "string",
+          "minLength": 1
+        },
+        "occurrence": {
+          "type": "string",
+          "minLength": 1
+        },
+        "session": {
+          "type": "string",
+          "minLength": 1
+        },
+        "returnPath": {
+          "type": "string",
+          "minLength": 1
+        }
+      },
+      "required": [
+        "source",
+        "account",
+        "object",
+        "occurrence"
+      ],
+      "additionalProperties": false
+    },
+    "payload": {
+      "type": "object",
+      "minProperties": 1,
+      "additionalProperties": true
+    },
+    "sourceContext": {
+      "type": "object",
+      "properties": {
+        "offer": {
+          "type": "string",
+          "minLength": 1
+        },
+        "lifecycle": {
+          "type": "string",
+          "minLength": 1
+        },
+        "answers": {
+          "type": "object",
+          "additionalProperties": true
+        },
+        "reviewRevision": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "expiresAt": {
+          "type": "string",
+          "minLength": 1
+        },
+        "canonicalHash": {
+          "type": "string",
+          "minLength": 1
+        }
+      },
+      "required": [
+        "offer",
+        "lifecycle",
+        "answers",
+        "reviewRevision",
+        "expiresAt",
+        "canonicalHash"
+      ],
+      "additionalProperties": false
+    },
+    "state": {
+      "type": "string",
+      "enum": [
+        "draft",
+        "reviewed",
+        "recorded",
+        "sending",
+        "refused",
+        "unknown",
+        "submitted",
+        "picked up",
+        "reply seen",
+        "expired",
+        "superseded",
+        "already answered"
+      ]
+    },
+    "deliveryLevel": {
+      "type": "string",
+      "enum": [
+        "recorded",
+        "rung",
+        "picked up",
+        "reply seen"
+      ]
+    }
+  },
+  "required": [
+    "version",
+    "id",
+    "action",
+    "draftHash",
+    "target",
+    "payload",
+    "state"
+  ],
+  "additionalProperties": false,
+  "allOf": [
+    {
+      "if": {
+        "properties": {
+          "action": {
+            "const": "reply"
+          }
+        },
+        "required": [
+          "action"
+        ]
+      },
+      "then": {
+        "properties": {
+          "target": {
+            "required": [
+              "session",
+              "returnPath"
+            ]
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "action": {
+            "const": "card act"
+          }
+        },
+        "required": [
+          "action"
+        ]
+      },
+      "then": {
+        "required": [
+          "sourceContext"
+        ]
+      }
+    }
+  ]
+}

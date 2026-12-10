@@ -1,0 +1,40 @@
+# Event
+
+> Imported 2026-12-10 from internal planning; the Rust core must pass these.
+
+## What it is
+
+One versioned, append-only fact from a source: what happened, not what a screen should show. Views are derived from events.
+
+|Kind|Meaning|
+|---|---|
+|`question`|A source asks the owner a question.|
+|`approval`|A source requests a one-shot decision.|
+|`status`|A source reports a state or observation.|
+|`answered`|The source confirms that an answer was consumed.|
+|`operation`|The core records an outbound action and its operation ID.|
+|`receipt`|Evidence changes the delivery level of an operation.|
+|`seen`, `opened`, `snoozed`|Display-level attention facts for a row.|
+
+## Fields in words
+
+Version, kind, source, identifiers, revision, and a typed payload. An event has exactly one authoritative owner.
+
+## Rules
+
+- Source adapters report observations; they do not infer questions from transcript text.
+- Unavailable input is stale, never empty, and cannot resolve a row.
+- Display-level events are durable so screens agree after a restart.
+- Record an answer only when the source proves it; otherwise record a non-waiting state.
+
+## Who creates and who reads
+
+Source adapters emit observations. The core records observations and outbound actions; its projections read events.
+
+## Machine-readable form
+
+[event.v1.schema.json](event.v1.schema.json).
+
+## Related contracts
+
+[Intake and journal](../contracts/intake-and-journal.md), [snapshot and cursor](../contracts/snapshot-and-cursor.md).
