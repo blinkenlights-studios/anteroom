@@ -209,6 +209,15 @@ class LinkedIssueWorkflowTests(unittest.TestCase):
         self.assertEqual(0, result.returncode, result.stderr)
         self.assertEqual([f"repos/{REPOSITORY}/issues/66"], calls)
 
+    def test_review_block_boundaries_end_backtick_lookahead(self) -> None:
+        for indentation in range(4):
+            for boundary in ("# Heading", "> quote"):
+                with self.subTest(indentation=indentation, boundary=boundary):
+                    body = f"A literal ` here\n{' ' * indentation}{boundary}\nRefs #66\n`"
+                    result, calls = self.run_job(body, {"66": self.fixture_records()["66"]})
+                    self.assertEqual(0, result.returncode, result.stderr)
+                    self.assertEqual([f"repos/{REPOSITORY}/issues/66"], calls)
+
     def test_unmatched_backtick_in_same_paragraph_does_not_hide_directive(self) -> None:
         body = "A literal ` character.\nRefs #66"
         result, calls = self.run_job(body, {"66": self.fixture_records()["66"]})

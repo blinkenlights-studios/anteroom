@@ -44,13 +44,18 @@ jobs:
           )
           fence_opener = re.compile(r"^ {0,3}(?:(`{3,})[^`]*$|(~{3,}).*$)")
           fence_closer = re.compile(r"^ {0,3}(`+|~+)[ \t]*$")
+          block_boundary = re.compile(r"^ {0,3}(?:#{1,6}(?:[ \t]|$)|>)")
           ascii_punctuation = set(string.punctuation)
 
           def find_code_span_end(lines, start_line, start_col, length):
               for line_idx in range(start_line, len(lines)):
                   current = lines[line_idx]
                   if line_idx > start_line:
-                      if not current.strip() or fence_opener.match(current) is not None:
+                      if (
+                          not current.strip()
+                          or fence_opener.match(current) is not None
+                          or block_boundary.match(current) is not None
+                      ):
                           return None
                   col = start_col if line_idx == start_line else 0
                   while col < len(current):
