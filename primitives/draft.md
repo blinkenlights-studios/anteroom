@@ -12,7 +12,7 @@ A reply or follow-up held as a draft for review before sending. It is bound to t
 
 ## Fields in words
 
-The kind, session, recipient, exact text, revision, hash, expiry, and review state. A reply also has a question, ask ID, and occurrence ID, and may carry the selected option ID in `choice`. A follow-up uses kind `follow-up` and has none of those ask bindings or a choice; an omitted kind denotes a reply.
+The kind, session, recipient, exact text, revision, hash, expiry, and review state. A draft targeted by voice input also carries its destination `fieldId`. A reply also has a question, ask ID, and occurrence ID, and may carry the selected option ID in `choice`. A follow-up uses kind `follow-up` and has none of those ask bindings or a choice; an omitted kind denotes a reply.
 
 ## Rules
 

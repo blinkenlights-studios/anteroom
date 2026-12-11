@@ -8,7 +8,7 @@ An approved device identity and scoped, sealed envelope enter a bounded encrypte
 
 ## Status and evidence
 
-Design-only specification. No implementation evidence is included in this change.
+Design-only specification. The version 1 schema and example are validated by `npm test`; no runtime implementation is included in this change.
 
 ## Who defines and implements
 
@@ -27,7 +27,7 @@ Expired content is purged. A response that arrives after its ask expires is repo
 
 ## Versions
 
-The envelope version is independent of the transport.
+The version 1 relay envelope is defined by [relay-envelope.v1.schema.json](relay-envelope.v1.schema.json), with `version`, `envelopeId`, `deviceId`, `scope`, `state` (`stored`, `displayed`, `collected`, or `expired`), nonnegative `cursor`, `expiresAt`, opaque `sealedPayload`, `receiptId`, and optional `askId`. `cursor` is an integer from zero through 9007199254740991. `expiresAt` is an RFC 3339 date-time using `T` or `t` as the separator. Collection preserves the stored `sealedPayload`, `expiresAt`, and optional `askId`. The envelope version is independent of the transport.
 
 ## Checks
 

@@ -1,0 +1,12 @@
+{
+  "version": 1,
+  "envelopeId": "env-1",
+  "deviceId": "device-1",
+  "scope": "ask-pickup",
+  "state": "stored",
+  "cursor": 1,
+  "expiresAt": "2030-01-01T00:00:00Z",
+  "sealedPayload": "sealed-bytes-1",
+  "receiptId": "receipt-1",
+  "command": "approve"
+}

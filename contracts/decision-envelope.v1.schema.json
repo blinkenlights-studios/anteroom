@@ -1,0 +1,73 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "DecisionEnvelopeV1",
+  "$comment": "The Rust core must validate records against this schema.",
+  "type": "object",
+  "properties": {
+    "version": {
+      "type": "integer",
+      "const": 1
+    },
+    "channel": {
+      "type": "string",
+      "const": "decision"
+    },
+    "operationId": {
+      "type": "string",
+      "minLength": 1
+    },
+    "caller": {
+      "type": "object",
+      "properties": {
+        "kind": {
+          "type": "string",
+          "const": "screen"
+        },
+        "deviceId": {
+          "type": "string",
+          "minLength": 1
+        }
+      },
+      "required": ["kind", "deviceId"],
+      "additionalProperties": false
+    },
+    "target": {
+      "type": "object",
+      "properties": {
+        "key": {
+          "$ref": "../primitives/item.v1.schema.json#/properties/key"
+        },
+        "askId": {
+          "type": "string",
+          "minLength": 1
+        },
+        "revision": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "expiresAt": {
+          "type": "string",
+          "minLength": 1
+        }
+      },
+      "required": ["key", "askId", "revision", "expiresAt"],
+      "additionalProperties": false
+    },
+    "decision": {
+      "type": "object",
+      "properties": {
+        "scope": {
+          "type": "string",
+          "const": "one-shot"
+        },
+        "choice": {
+          "$ref": "../primitives/ask.v1.schema.json#/definitions/option/properties/id"
+        }
+      },
+      "required": ["scope", "choice"],
+      "additionalProperties": false
+    }
+  },
+  "required": ["version", "channel", "operationId", "caller", "target", "decision"],
+  "additionalProperties": false
+}

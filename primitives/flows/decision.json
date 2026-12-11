@@ -1,0 +1,63 @@
+[
+  {
+    "schema": "ask",
+    "message": {
+      "version": 1,
+      "id": "ask-1",
+      "source": "source-1",
+      "sessionId": "session-1",
+      "owner": "core-1",
+      "revision": 1,
+      "expiresAt": "2030-01-01T00:00:00Z",
+      "returnPath": "request-1",
+      "kind": "question",
+      "title": "Choose a colour",
+      "detail": "",
+      "options": [
+        { "id": "blue", "label": "Blue" },
+        { "id": "green", "label": "Green" }
+      ]
+    }
+  },
+  {
+    "schema": "decision-envelope",
+    "message": {
+      "version": 1,
+      "channel": "decision",
+      "operationId": "operation-1",
+      "caller": { "kind": "screen", "deviceId": "device-1" },
+      "target": {
+        "key": { "source": "source-1", "account": "account-1", "object": "session-1", "occurrence": "ask-1" },
+        "askId": "ask-1",
+        "revision": 1,
+        "expiresAt": "2030-01-01T00:00:00Z"
+      },
+      "decision": { "scope": "one-shot", "choice": "blue" }
+    }
+  },
+  {
+    "schema": "operation",
+    "message": {
+      "version": 1,
+      "id": "operation-1",
+      "action": "card act",
+      "draftHash": "hash-1",
+      "target": { "source": "source-1", "account": "account-1", "object": "session-1", "occurrence": "ask-1" },
+      "payload": { "choice": "blue" },
+      "sourceContext": {
+        "offer": "ask-1",
+        "lifecycle": "open",
+        "options": [
+          { "id": "blue", "label": "Blue" },
+          { "id": "green", "label": "Green" }
+        ],
+        "answers": { "choice": "blue" },
+        "reviewRevision": 1,
+        "expiresAt": "2030-01-01T00:00:00Z",
+        "canonicalHash": "operation-hash-1"
+      },
+      "state": "recorded",
+      "deliveryLevel": "recorded"
+    }
+  }
+]
