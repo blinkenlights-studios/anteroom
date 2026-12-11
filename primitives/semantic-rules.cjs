@@ -43,7 +43,7 @@ function validateOperation(operation, location, errors) {
   }
 }
 
-function validateSyncMessage(message, errors) {
+function validateSyncMessage(message, errors, context) {
   const events = Array.isArray(message.events) ? message.events : [];
   let previousSequence = -1;
   const ids = new Set();
@@ -64,6 +64,9 @@ function validateSyncMessage(message, errors) {
   });
   if (events.length > 0 && message.cursor !== previousSequence) {
     errors.push('cursor must match the last carried ownerSequence');
+  } else if (events.length === 0 && (!context || !Number.isInteger(context.previousCursor)
+    || context.previousCursor < 0 || message.cursor !== context.previousCursor)) {
+    errors.push('empty message cursor must match the previously validated position');
   }
   for (const [index, item] of (Array.isArray(message.items) ? message.items : []).entries()) {
     if (!item || !item.key || !events.some((event) => event && event.revision === item.revision
@@ -73,7 +76,7 @@ function validateSyncMessage(message, errors) {
   }
 }
 
-function semanticErrors(document, schemaStem) {
+function semanticErrors(document, schemaStem, context) {
   const errors = [];
   if (!document || typeof document !== 'object') return errors;
 
@@ -95,7 +98,7 @@ function semanticErrors(document, schemaStem) {
       }
     }
   } else if (schemaStem === 'sync-message') {
-    validateSyncMessage(document, errors);
+    validateSyncMessage(document, errors, context);
   }
 
   return errors;

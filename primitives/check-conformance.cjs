@@ -381,6 +381,20 @@ function runSemanticProperties() {
     assert.equal(validateSyncMessage(message), true, `${fixture} must pass schema`);
     assert.ok(semanticErrors(message, 'sync-message').some((value) => value.startsWith(error)), `${fixture} must fail its intended rule`);
   }
+  // Issue 73: an empty message preserves the previously validated owner position.
+  const keepAlive = cloneJson(syncExample);
+  keepAlive.events = [];
+  keepAlive.items = [];
+  for (let previousCursor = 0; previousCursor <= 3; previousCursor += 1) {
+    for (let cursor = 0; cursor <= 3; cursor += 1) {
+      keepAlive.cursor = cursor;
+      const errors = semanticErrors(keepAlive, 'sync-message', { previousCursor });
+      assert.equal(errors.length === 0, cursor === previousCursor);
+    }
+  }
+  keepAlive.cursor = 999;
+  assert.ok(semanticErrors(keepAlive, 'sync-message', { previousCursor: 1 }).length > 0);
+  assert.ok(semanticErrors(keepAlive, 'sync-message').length > 0);
   const distinctEvents = readJson(path.join(invalidDir, 'sync-message-semantic-duplicate-event-id.json'));
   distinctEvents.events[1].id = 'event-2';
   assert.deepEqual(semanticErrors(distinctEvents, 'sync-message'), [], 'Issue 73: distinct event IDs are accepted');
@@ -449,7 +463,7 @@ function runSemanticProperties() {
         if (eventSpecs.length > 0 && cursor !== lastSequence) {
           expectedErrors.push('cursor must match the last carried ownerSequence');
         }
-        return JSON.stringify(semanticErrors(message, 'sync-message').sort())
+        return JSON.stringify(semanticErrors(message, 'sync-message', { previousCursor: cursor }).sort())
           === JSON.stringify(expectedErrors.sort());
       },
     ),

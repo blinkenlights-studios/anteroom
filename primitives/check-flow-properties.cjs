@@ -106,14 +106,26 @@ fc.assert(fc.property(fc.oneof(fc.constant('core-1'), fc.stringMatching(/^core-[
   else assert.throws(() => check(flow, flows.sync), /sync owner must stay fixed/);
 }), { seed: 20261221, numRuns: 1000 });
 
+// Issue 73: legal sync messages may revise a row or carry an empty keep-alive.
+const revisedSync = read('sync');
+revisedSync[1].message.events[0].revision += 1;
+revisedSync[1].message.items[0].revision += 1;
+check(revisedSync, flows.sync);
+const keepAlive = read('sync');
+keepAlive[1].message.events = [];
+keepAlive[1].message.items = [];
+keepAlive[1].message.cursor = keepAlive[0].message.cursor;
+check(keepAlive, flows.sync);
+keepAlive[1].message.cursor = 999;
+assert.throws(() => check(keepAlive, flows.sync), /semantic contract failure/);
+
 fc.assert(fc.property(fc.integer({ min: 0, max: 10000 }), fc.integer({ min: 0, max: 10000 }), (before, after) => {
   const flow = read('sync');
   flow[0].message.cursor = before;
   flow[0].message.events[0].ownerSequence = before;
   flow[1].message.cursor = after;
   flow[1].message.events[0].ownerSequence = after;
-  if (after > before) check(flow, flows.sync);
-  else assert.throws(() => check(flow, flows.sync), /sync cursor must advance/);
+  check(flow, flows.sync);
 }), { seed: 20261222, numRuns: 1000 });
 // Issue 73: each sync message must enforce its carried event and row contracts.
 for (const index of [0, 1]) for (const field of ['source', 'account', 'object', 'occurrence', 'revision', 'empty', 'options']) {

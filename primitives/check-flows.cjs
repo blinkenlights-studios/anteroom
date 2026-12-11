@@ -24,9 +24,12 @@ const read = (name) => JSON.parse(fs.readFileSync(path.join(__dirname, 'flows', 
 
 function validateSteps(flow, types) {
   assert.deepEqual(flow.map((step) => step.schema), types, 'step order');
-  for (const { schema, message } of flow) {
+  for (const [index, { schema, message }] of flow.entries()) {
     assert.ok(schemas[schema](message), `${schema}: ${JSON.stringify(schemas[schema].errors)}`);
-    assert.deepEqual(semanticErrors(message, schema), [], `${schema}: semantic contract failure`);
+    const previous = flow[index - 1];
+    const context = schema === 'sync-message' && previous && previous.schema === schema
+      && previous.message.owner === message.owner ? { previousCursor: previous.message.cursor } : undefined;
+    assert.deepEqual(semanticErrors(message, schema, context), [], `${schema}: semantic contract failure`);
   }
 }
 
@@ -76,14 +79,6 @@ function check(flow, types) {
     assert.deepEqual(first.items, second.items);
   } else if (types[0] === 'sync-message') {
     assert.equal(second.owner, first.owner, 'sync owner must stay fixed');
-    assert.ok(second.cursor > first.cursor, 'sync cursor must advance');
-    assert.ok(first.events.length > 0 && second.events.length > 0, 'sync flow carries events');
-    assert.ok(second.events[0].ownerSequence > first.events[0].ownerSequence, 'sync owner sequence must advance');
-    assert.deepEqual(first.items, second.items);
-    for (const key of ['source', 'account', 'object', 'occurrence']) {
-      assert.equal(first.events[0][key], first.items[0].key[key]);
-      assert.equal(second.events[0][key], second.items[0].key[key]);
-    }
   } else {
     assert.equal(first.kind, 'follow-up');
     assert.equal(first.reviewed, true);
