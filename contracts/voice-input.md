@@ -8,7 +8,7 @@ A voice adapter sends `begin`, `final`, `cancel`, or `error` with an utterance i
 
 ## Status and evidence
 
-Design-only specification. No implementation evidence is included in this change.
+Design-only specification. The version 1 schema, examples, and flow check are validated by `npm test`; no runtime implementation evidence is included.
 
 ## Who defines and implements
 
@@ -19,6 +19,7 @@ The host screen defines the field binding and destination. The voice adapter imp
 - The host owns the destination; the adapter owns recognition.
 - A final result is editable text, never a send or approval.
 - A stale binding leaves the existing draft untouched.
+- A voice flow's destination draft carries the matching field ID, session, and recipient; its `revision` carries the bound `fieldVersion`. Its ask ID and occurrence match the binding for a reply; both are absent for a follow-up.
 
 ## Refusals and failure
 
@@ -26,7 +27,7 @@ An unknown or stale binding is refused without changing the draft. Cancellation 
 
 ## Versions
 
-The voice message is versioned independently from the target field.
+The voice message is versioned independently from the target field. Version 1 is defined by [voice-message.v1.schema.json](voice-message.v1.schema.json) (`VoiceMessageV1`), requiring `version` (`1`), `kind` (`begin`, `final`, `cancel`, or `error`), `utteranceId`, and `binding` (`fieldId`, `fieldVersion`, `session`, `recipient`, and optional paired `askId` and `occurrence`). Only `final` carries `text`, only `error` carries `error`, and `begin` and `cancel` carry neither.
 
 ## Checks
 

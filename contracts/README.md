@@ -21,7 +21,7 @@ These language-neutral pages define what crosses a boundary, who owns it, and ho
 |[Snapshot and cursor](snapshot-and-cursor.md) ([v1 schema](snapshot.v1.schema.json))|A consistent read view and its position.|
 |[Source route](source-route.md)|A core-owned reader and reviewed operation path.|
 |[Transport](transport.md)|How a screen or core reaches another core.|
-|[Voice input](voice-input.md)|Editable text supplied to a bound field.|
+|[Voice input](voice-input.md) ([v1 schema](voice-message.v1.schema.json))|Editable text supplied to a bound field.|
 
 ## Shared rules
 

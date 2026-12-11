@@ -20,5 +20,6 @@ These examples are synthetic fixtures for the version 1 schemas. Identifiers and
 |[operation.json](operation.json)|[operation.v1.schema.json](../operation.v1.schema.json)|
 |[snapshot.json](snapshot.json)|[snapshot.v1.schema.json](../../contracts/snapshot.v1.schema.json)|
 |[source.json](source.json)|[source.v1.schema.json](../source.v1.schema.json)|
+|[voice-message.json](voice-message.json)|[voice-message.v1.schema.json](../../contracts/voice-message.v1.schema.json)|
 
 The `invalid/` directory contains schema-rejection fixtures for every schema and semantic choice-rejection fixtures. `bindings/` contains paired draft-operation choice fixtures checked by `check-operation.cjs`. `npm test` runs all of them through the shared conformance runner.
