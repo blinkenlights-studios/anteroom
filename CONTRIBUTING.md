@@ -1,8 +1,8 @@
 # Contributing to anteroom
 
-Thanks for wanting to help. This repository is in early development and carries the community kit only — there is no product code yet, so most contributions today are documentation, workflows, and issue reports.
+Thanks for wanting to help. This repository is in early development and carries the community kit, the contracts, and an early Rust core. Most contributions today are documentation, workflows, and issue reports.
 
-Language linters are not configured yet; they will be added once the technology stack is chosen.
+Rust formatting, linting, and tests run in CI and inside the repository's Nix development shell.
 
 ## Issues first
 
@@ -23,11 +23,12 @@ Open or pick an issue before starting a pull request. Ideas should start in [Git
 
 ## Checks this repository runs
 
-Every pull request runs language-neutral checks only:
+Every pull request runs these checks:
 
 | Check | What it does |
 | --- | --- |
 | `schema conformance` | Checks schemas, examples, ordered flows and cross-step bindings using AJV |
+| `rust` | Checks the pinned Rust toolchain, `cargo fmt`, `cargo clippy`, and `cargo test` on Linux and macOS |
 | `actionlint` | Validates the workflow YAML and the shell fragments inside it |
 | `linked issue` | Requires an open-issue directive except for `dependabot[bot]` and `github-actions[bot]`; other bots must also link an issue |
 | `markdownlint` | Lints Markdown files against `.markdownlint.jsonc` |
@@ -38,7 +39,7 @@ Every pull request runs language-neutral checks only:
 
 The `linked issue` job runs from [.github/workflows/linked-issue.yml](.github/workflows/linked-issue.yml) on pull-request events. All other checks run from [.github/workflows/ci.yml](.github/workflows/ci.yml) at pinned versions, downloading the binaries from their GitHub releases and verifying each download's SHA-256 checksum before use.
 
-In addition, OSSF Scorecard analyzes the default branch weekly (see [.github/workflows/scorecard.yml](.github/workflows/scorecard.yml)), and Dependabot keeps the pinned GitHub Actions up to date (see [.github/dependabot.yml](.github/dependabot.yml)).
+In addition, OSSF Scorecard analyzes the default branch weekly (see [.github/workflows/scorecard.yml](.github/workflows/scorecard.yml)), and Dependabot keeps the pinned GitHub Actions and Cargo dependencies up to date (see [.github/dependabot.yml](.github/dependabot.yml)).
 
 Release automation comes with the first release; how it authenticates gets decided then.
 
@@ -70,6 +71,14 @@ curl -fsSL -o gitleaks.tar.gz \
   "https://github.com/gitleaks/gitleaks/releases/download/v8.30.1/gitleaks_8.30.1_linux_x64.tar.gz"
 sha256sum gitleaks.tar.gz   # 551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb
 tar -xzf gitleaks.tar.gz && ./gitleaks detect --no-banner --redact
+
+# rust checks (inside the pinned Nix development shell)
+nix develop --command sh -c '
+  rustc --version
+  cargo fmt --check
+  cargo clippy --locked --all-targets -- -D warnings
+  cargo test --locked
+'
 ```
 
 ## Licence
