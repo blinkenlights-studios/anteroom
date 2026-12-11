@@ -10,7 +10,7 @@
     "scope": { "type": "string", "minLength": 1 },
     "state": { "type": "string", "enum": ["stored", "displayed", "collected", "expired"] },
     "cursor": { "type": "integer", "minimum": 0 },
-    "expiresAt": { "type": "string", "minLength": 1 },
+    "expiresAt": { "type": "string", "format": "date-time" },
     "sealedPayload": { "type": "string", "minLength": 1 },
     "receiptId": { "type": "string", "minLength": 1 },
     "askId": { "type": "string", "minLength": 1 }

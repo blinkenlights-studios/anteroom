@@ -8,6 +8,7 @@ const { draftChoiceBindingErrors } = require('./draft-choice-binding.cjs');
 
 const root = path.resolve(__dirname, '..');
 const ajv = new Ajv({ allErrors: true, strict: false });
+require('ajv-formats')(ajv);
 for (const dir of ['primitives', 'contracts']) {
   for (const name of fs.readdirSync(path.join(root, dir))) {
     if (!name.endsWith('.v1.schema.json')) continue;
@@ -86,6 +87,7 @@ function check(flow, types) {
     assert.equal(fourth.envelopeId, second.envelopeId, 'collected envelope');
     assert.equal(fourth.receiptId, second.receiptId, 'relay receipt');
     assert.equal(fourth.scope, second.scope, 'relay scope');
+    for (const key of ['sealedPayload', 'expiresAt', 'askId']) assert.equal(fourth[key], second[key], `relay ${key}`);
     assert.equal(fourth.state, 'collected');
     assert.ok(fourth.cursor > second.cursor, 'relay cursor must advance');
   } else {

@@ -34,7 +34,13 @@
   "allOf": [
     {
       "if": { "properties": { "transportKind": { "const": "relay" } }, "required": ["transportKind"] },
-      "then": { "required": ["envelopeId", "envelopeVersion"] }
+      "then": {
+        "required": ["envelopeId", "envelopeVersion"],
+        "properties": {
+          "action": { "const": "read" },
+          "payload": { "properties": { "cursor": { "type": "integer", "minimum": 0 } }, "required": ["cursor"], "additionalProperties": false }
+        }
+      }
     }
   ],
   "additionalProperties": false

@@ -112,7 +112,7 @@ fc.assert(fc.property(
     flow[2].message.revocationChecked = revocationChecked;
     flow[2].message.mode = mode;
     flow[2].message.action = action;
-    const ok = !revoked && (transportKind === 'local' || revocationChecked) && !(mode === 'read-only' && action === 'change');
+    const ok = !revoked && (transportKind === 'local' || revocationChecked) && !(mode === 'read-only' && action === 'change') && !(transportKind === 'relay' && action === 'change');
     if (ok) check(flow, flows['relay-transport']);
     else assert.throws(() => check(flow, flows['relay-transport']));
   },
@@ -151,3 +151,35 @@ fc.assert(fc.property(
 ), { seed: 20261225, numRuns: 1000 });
 
 console.log('Flow identity, choice, owner, sequence, cursor and relay-transport properties passed 1000 cases each.');
+
+// PR 76 review: relay payloads contain only a cursor, collected fields remain unchanged, and expiry is a timestamp.
+const relayCase = process.env.RELAY_CASE;
+if (!relayCase || relayCase === 'command') {
+  const flow = read('relay-transport');
+  flow[2].message.payload = { command: 'approve' };
+  assert.throws(() => check(flow, flows['relay-transport']), /transport:/);
+}
+if (!relayCase || relayCase === 'binding') {
+  for (const [key, value] of Object.entries({ sealedPayload: 'other-sealed-bytes', expiresAt: '2999-01-01T00:00:00Z', askId: 'another-ask' })) {
+    if (process.env.RELAY_FIELD && process.env.RELAY_FIELD !== key) continue;
+    const flow = read('relay-transport');
+    flow[3].message[key] = value;
+    assert.throws(() => check(flow, flows['relay-transport']), new RegExp(`relay ${key}`));
+  }
+}
+if (!relayCase || relayCase === 'expiry') {
+  const flow = read('relay-transport');
+  flow[1].message.expiresAt = flow[3].message.expiresAt = 'not-a-date';
+  assert.throws(() => check(flow, flows['relay-transport']), /relay-envelope:/);
+}
+fc.assert(fc.property(fc.stringMatching(/^[a-z]{1,12}$/).filter((key) => key !== 'cursor'), (key) => {
+  const message = read('relay-transport')[2].message; message.payload = { cursor: 1, [key]: 'approve' };
+  assert.equal(schemas.transport(message), false);
+}), { seed: 20261226, numRuns: 1000 });
+fc.assert(fc.property(fc.constantFrom('sealedPayload', 'expiresAt', 'askId'), fc.boolean(), (key, changed) => {
+  const flow = read('relay-transport'); if (changed) flow[3].message[key] = key === 'expiresAt' ? '2999-01-01T00:00:00Z' : 'other';
+  if (changed) assert.throws(() => check(flow, flows['relay-transport'])); else check(flow, flows['relay-transport']);
+}), { seed: 20261227, numRuns: 1000 });
+fc.assert(fc.property(fc.stringMatching(/^[a-z]{1,12}$/), (expiry) => {
+  const envelope = read('relay-transport')[1].message; envelope.expiresAt = expiry; assert.equal(schemas['relay-envelope'](envelope), false);
+}), { seed: 20261228, numRuns: 1000 });
