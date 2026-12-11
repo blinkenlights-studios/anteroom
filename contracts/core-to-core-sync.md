@@ -30,8 +30,8 @@ The receiving core marks an unavailable or incomplete copy stale. It refuses an 
 
 The sync protocol and event formats are versioned separately. The version 1 sync message must pass [sync-message.v1.schema.json](sync-message.v1.schema.json) and the following semantic checks; schema validation alone does not enforce these relationships:
 
-- Every event has the message `owner`. Event `ownerSequence` values strictly increase, and the last equals `cursor` when events are present.
-- Each item must match a carried event on `source`, `account`, `object`, `occurrence`, and `revision`. An item without such an event is invalid, including when the event list is empty.
+- Every event has the message `owner` and a distinct `id` within the message. Event `ownerSequence` values strictly increase, and the last equals `cursor` when events are present.
+- Each item must match a carried event on `source`, `account`, `object`, `occurrence`, and `revision`. An item without such an event is invalid, including when the event list is empty. Any event kind may match; this identity match does not prove the row's contents or assert that `askId` equals `occurrence`. Revision equality is required for the match, not a shared global counter.
 - An empty event list may carry no items; its cursor is the previously validated position for that owner.
 
 Implementations must reject messages that fail either the schema or these semantic checks. The shared conformance fixtures include schema-valid messages that must be rejected by the semantic checks.

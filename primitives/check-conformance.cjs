@@ -373,6 +373,17 @@ function runSemanticProperties() {
   const syncSchema = schemas.find((schema) => schema.stem === 'sync-message');
   assert.ok(syncSchema, 'The SyncMessageV1 schema must be registered');
   const validateSyncMessage = ajv.getSchema(syncSchema.uri);
+  for (const [fixture, error] of Object.entries({
+    'unbound-item': 'items[0]', 'empty-events-with-item': 'items[0]',
+    'wrong-item-revision': 'items[0]', 'duplicate-event-id': 'events[1].id',
+  })) {
+    const message = readJson(path.join(invalidDir, `sync-message-semantic-${fixture}.json`));
+    assert.equal(validateSyncMessage(message), true, `${fixture} must pass schema`);
+    assert.ok(semanticErrors(message, 'sync-message').some((value) => value.startsWith(error)), `${fixture} must fail its intended rule`);
+  }
+  const distinctEvents = readJson(path.join(invalidDir, 'sync-message-semantic-duplicate-event-id.json'));
+  distinctEvents.events[1].id = 'event-2';
+  assert.deepEqual(semanticErrors(distinctEvents, 'sync-message'), [], 'Issue 73: distinct event IDs are accepted');
   const inconsistentSync = cloneJson(syncExample);
   inconsistentSync.events[0].owner = 'core-2';
   inconsistentSync.cursor = 999;
@@ -399,6 +410,13 @@ function runSemanticProperties() {
     { numRuns: runs, seed: 20261223 },
     'every sync message has a nonempty authoritative owner and a nonnegative integer cursor',
   );
+
+  assertProperty(fc.property(fc.constantFrom('source', 'account', 'object', 'occurrence', 'revision'), fc.boolean(), (field, matches) => {
+    const message = cloneJson(syncExample);
+    if (!matches && field === 'revision') message.items[0].revision += 1;
+    else if (!matches) message.items[0].key[field] += '-other';
+    return (semanticErrors(message, 'sync-message').length === 0) === matches;
+  }), { numRuns: runs, seed: 20261225 }, 'Issue 73: each carried row matches an event identity and revision');
 
   const syncEventSpecArb = fc.record({
     owner: fc.constantFrom('core-1', 'core-2', 'core-3'),
@@ -511,4 +529,4 @@ assert.deepEqual([...allInvalidFiles].sort(), [...consumedInvalids].sort(), 'Eve
 require('./check-draft.cjs');
 require('./check-operation.cjs');
 console.log(`Validated ${schemas.length} schemas, ${exampleCount} examples and ${invalidFixtureCount} rejection fixtures.`);
-console.log(`Choice, journal ownership, mailbox and sync semantics passed ${propertyRuns} generated cases in each of fourteen seeded property runs.`);
+console.log(`Choice, journal ownership, mailbox and sync semantics passed ${propertyRuns} generated cases in each of fifteen seeded property runs.`);
