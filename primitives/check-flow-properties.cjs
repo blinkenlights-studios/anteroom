@@ -107,6 +107,18 @@ for (const field of ['fieldId', 'askId', 'occurrence']) {
   flow[2].message[field] = `other-${field}`;
   assert.throws(() => check(flow, flows.voice), /voice bound/, `voice must reject a different ${field}`);
 }
+// PR 77 re-review: each voice assertion must reject its own mismatch.
+for (const [index, field, value, reason] of [
+  [1, 'utteranceId', 'utterance-2', /voice utterance ID/],
+  [2, 'session', 'session-2', /voice bound session/],
+  [2, 'recipient', 'source-2', /voice bound recipient/],
+  [2, 'text', 'Different text.', /voice recognized text/],
+  [2, 'reviewed', true, /voice result stays unreviewed/],
+]) {
+  const flow = read('voice');
+  flow[index].message[field] = value;
+  assert.throws(() => check(flow, flows.voice), reason);
+}
 const missingVoiceField = read('voice');
 delete missingVoiceField[2].message.fieldId;
 assert.throws(() => check(missingVoiceField, flows.voice), /voice bound field ID required/);
