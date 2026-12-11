@@ -1,0 +1,16 @@
+{
+  "version": 1,
+  "name": "Wrong port",
+  "port": "journal",
+  "steps": [
+    {
+      "operation": "wake",
+      "arguments": {
+        "operationId": "operation-2"
+      },
+      "expected": {
+        "outcome": "ok"
+      }
+    }
+  ]
+}

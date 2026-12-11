@@ -1,0 +1,14 @@
+{
+  "version": 1,
+  "name": "Missing crash point",
+  "steps": [
+    {
+      "operation": "inspect",
+      "arguments": {},
+      "expected": {
+        "outcome": "crash"
+      }
+    }
+  ],
+  "port": "journal"
+}

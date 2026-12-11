@@ -1,0 +1,14 @@
+{
+  "version": 1,
+  "name": "Unknown outcome",
+  "steps": [
+    {
+      "operation": "inspect",
+      "arguments": {},
+      "expected": {
+        "outcome": "success"
+      }
+    }
+  ],
+  "port": "journal"
+}
