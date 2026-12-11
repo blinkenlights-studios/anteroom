@@ -1,0 +1,15 @@
+{
+  "version": 1,
+  "name": "Invalid failpoint",
+  "steps": [
+    {
+      "operation": "inspect",
+      "arguments": {},
+      "expected": {
+        "outcome": "ok"
+      },
+      "failpoint": "sometime"
+    }
+  ],
+  "port": "journal"
+}

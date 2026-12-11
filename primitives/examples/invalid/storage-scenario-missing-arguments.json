@@ -1,0 +1,13 @@
+{
+  "version": 1,
+  "name": "Missing arguments",
+  "steps": [
+    {
+      "operation": "inspect",
+      "expected": {
+        "outcome": "ok"
+      }
+    }
+  ],
+  "port": "journal"
+}
