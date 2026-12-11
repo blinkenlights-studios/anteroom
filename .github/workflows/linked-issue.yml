@@ -44,7 +44,12 @@ jobs:
           )
           fence_opener = re.compile(r"^ {0,3}(?:(`{3,})[^`]*$|(~{3,}).*$)")
           fence_closer = re.compile(r"^ {0,3}(`+|~+)[ \t]*$")
-          block_boundary = re.compile(r"^ {0,3}(?:#{1,6}(?:[ \t]|$)|>)")
+          block_boundary = re.compile(
+              r"^ {0,3}(?:#{1,6}(?:[ \t]|$)|>|"
+              r"(?:[-+*]|0{0,8}1[.)])[ \t]+\S|"
+              r"(?:=+|-+)[ \t]*$|"
+              r"(?:\*[ \t]*){3,}$|(?:_[ \t]*){3,}$|(?:-[ \t]*){3,}$)"
+          )
           ascii_punctuation = set(string.punctuation)
 
           def find_code_span_end(lines, start_line, start_col, length):

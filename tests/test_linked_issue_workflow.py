@@ -218,6 +218,25 @@ class LinkedIssueWorkflowTests(unittest.TestCase):
                     self.assertEqual(0, result.returncode, result.stderr)
                     self.assertEqual([f"repos/{REPOSITORY}/issues/66"], calls)
 
+    def test_review_list_and_setext_boundaries_end_backtick_lookahead(self) -> None:
+        boundaries = ("- item", "+ item", "* item", "1. item", "1) item", "---", "===", "* * *", "___")
+        for indentation in range(4):
+            for boundary in boundaries:
+                with self.subTest(indentation=indentation, boundary=boundary):
+                    body = f"A literal ` here\n{' ' * indentation}{boundary}\nRefs #66\n`"
+                    result, calls = self.run_job(body, {"66": self.fixture_records()["66"]})
+                    self.assertEqual(0, result.returncode, result.stderr)
+                    self.assertEqual([f"repos/{REPOSITORY}/issues/66"], calls)
+
+    def test_non_interrupting_lines_preserve_matched_code_span(self) -> None:
+        for line in ("#not-a-heading", "2. item", "-not-a-list", "==x"):
+            with self.subTest(line=line):
+                body = f"A matched ` span\n{line}\nRefs #66\n`"
+                result, calls = self.run_job(body, self.fixture_records())
+                self.assertEqual(1, result.returncode)
+                self.assertIn("must contain a directive line", result.stderr)
+                self.assertEqual([], calls)
+
     def test_unmatched_backtick_in_same_paragraph_does_not_hide_directive(self) -> None:
         body = "A literal ` character.\nRefs #66"
         result, calls = self.run_job(body, {"66": self.fixture_records()["66"]})
