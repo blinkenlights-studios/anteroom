@@ -45,6 +45,10 @@
     "reviewed": {
       "type": "boolean"
     },
+    "fieldId": {
+      "type": "string",
+      "minLength": 1
+    },
     "askId": {
       "type": "string",
       "minLength": 1

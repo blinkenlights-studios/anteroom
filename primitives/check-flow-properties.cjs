@@ -98,6 +98,30 @@ for (const index of [0, 1, 4]) {
   assert.throws(() => check(flow, flows.intake), /semantic contract failure/);
 }
 
+// PR 77 review: voice must not reach a different reply occurrence or field.
+for (const field of ['fieldId', 'askId', 'occurrence']) {
+  const flow = read('voice');
+  for (const step of flow.slice(0, 2)) Object.assign(step.message.binding, { askId: 'ask-1', occurrence: 'occurrence-1' });
+  Object.assign(flow[2].message, { kind: 'reply', question: 'Which option?', askId: 'ask-1', occurrence: 'occurrence-1' });
+  check(flow, flows.voice);
+  flow[2].message[field] = `other-${field}`;
+  assert.throws(() => check(flow, flows.voice), /voice bound/, `voice must reject a different ${field}`);
+}
+const missingVoiceField = read('voice');
+delete missingVoiceField[2].message.fieldId;
+assert.throws(() => check(missingVoiceField, flows.voice), /voice bound field ID required/);
+const followUpWithAsk = read('voice');
+for (const step of followUpWithAsk.slice(0, 2)) Object.assign(step.message.binding, { askId: 'ask-1', occurrence: 'occurrence-1' });
+assert.throws(() => check(followUpWithAsk, flows.voice), /voice bound askId/);
+fc.assert(fc.property(fc.stringMatching(/^[a-z0-9]{1,12}$/), fc.constantFrom('fieldId', 'askId', 'occurrence'), (id, field) => {
+  const flow = read('voice');
+  for (const step of flow.slice(0, 2)) Object.assign(step.message.binding, { askId: 'ask-1', occurrence: 'occurrence-1' });
+  Object.assign(flow[2].message, { kind: 'reply', question: 'Which option?', askId: 'ask-1', occurrence: 'occurrence-1' });
+  flow[2].message[field] = id;
+  if (id === flow[1].message.binding[field]) check(flow, flows.voice);
+  else assert.throws(() => check(flow, flows.voice), /voice bound/);
+}), { seed: 20261225, numRuns: 1000 });
+
 const voiceBindingArb = fc.record({
   u1: fc.constantFrom('utterance-1', 'utterance-2'),
   u2: fc.constantFrom('utterance-1', 'utterance-2'),
@@ -122,6 +146,7 @@ fc.assert(fc.property(voiceBindingArb, (input) => {
   flow[1].message.utteranceId = input.u2;
   flow[0].message.binding.fieldId = input.f1;
   flow[1].message.binding.fieldId = input.f2;
+  flow[2].message.fieldId = input.f2;
   flow[0].message.binding.fieldVersion = input.v1;
   flow[1].message.binding.fieldVersion = input.v2;
   flow[2].message.revision = input.rev;

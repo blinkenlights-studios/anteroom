@@ -78,6 +78,10 @@ function check(flow, types) {
     assert.equal(second.kind, 'final', 'voice flow must finalize utterance');
     assert.equal(second.utteranceId, first.utteranceId, 'voice utterance ID');
     assert.deepEqual(second.binding, first.binding, 'voice field binding');
+    assert.ok(third.fieldId, 'voice bound field ID required');
+    for (const key of ['fieldId', 'askId', 'occurrence']) {
+      assert.equal(third[key], second.binding[key], `voice bound ${key}`);
+    }
     assert.equal(third.session, second.binding.session, 'voice bound session');
     assert.equal(third.recipient, second.binding.recipient, 'voice bound recipient');
     assert.equal(third.revision, second.binding.fieldVersion, 'voice bound field version');

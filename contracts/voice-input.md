@@ -19,6 +19,7 @@ The host screen defines the field binding and destination. The voice adapter imp
 - The host owns the destination; the adapter owns recognition.
 - A final result is editable text, never a send or approval.
 - A stale binding leaves the existing draft untouched.
+- A voice flow's destination draft carries the matching field ID, session, recipient, and field version. Its ask ID and occurrence match the binding for a reply; both are absent for a follow-up.
 
 ## Refusals and failure
 

@@ -39,7 +39,8 @@
       "revision": 1,
       "hash": "hash-1",
       "expiresAt": "2030-01-01T00:00:00Z",
-      "reviewed": false
+      "reviewed": false,
+      "fieldId": "follow-up-text"
     }
   }
 ]
