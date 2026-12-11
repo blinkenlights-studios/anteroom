@@ -203,6 +203,164 @@ class LinkedIssueWorkflowTests(unittest.TestCase):
         self.assertIn("must contain a directive line", result.stderr)
         self.assertEqual([], calls)
 
+    def test_unmatched_backtick_in_earlier_paragraph_does_not_hide_directive(self) -> None:
+        body = "A literal ` character.\n\nRefs #66"
+        result, calls = self.run_job(body, {"66": self.fixture_records()["66"]})
+        self.assertEqual(0, result.returncode, result.stderr)
+        self.assertEqual([f"repos/{REPOSITORY}/issues/66"], calls)
+
+    def test_review_block_boundaries_end_backtick_lookahead(self) -> None:
+        for indentation in range(4):
+            for boundary in ("# Heading", "> quote"):
+                with self.subTest(indentation=indentation, boundary=boundary):
+                    body = f"A literal ` here\n{' ' * indentation}{boundary}\nRefs #66\n`"
+                    result, calls = self.run_job(body, {"66": self.fixture_records()["66"]})
+                    self.assertEqual(0, result.returncode, result.stderr)
+                    self.assertEqual([f"repos/{REPOSITORY}/issues/66"], calls)
+
+    def test_review_list_and_setext_boundaries_end_backtick_lookahead(self) -> None:
+        boundaries = ("- item", "+ item", "* item", "1. item", "1) item", "---", "===", "* * *", "___")
+        for indentation in range(4):
+            for boundary in boundaries:
+                with self.subTest(indentation=indentation, boundary=boundary):
+                    body = f"A literal ` here\n{' ' * indentation}{boundary}\nRefs #66\n`"
+                    result, calls = self.run_job(body, {"66": self.fixture_records()["66"]})
+                    self.assertEqual(0, result.returncode, result.stderr)
+                    self.assertEqual([f"repos/{REPOSITORY}/issues/66"], calls)
+
+    def test_non_interrupting_lines_preserve_matched_code_span(self) -> None:
+        for line in ("#not-a-heading", "2. item", "-not-a-list", "==x"):
+            with self.subTest(line=line):
+                body = f"A matched ` span\n{line}\nRefs #66\n`"
+                result, calls = self.run_job(body, self.fixture_records())
+                self.assertEqual(1, result.returncode)
+                self.assertIn("must contain a directive line", result.stderr)
+                self.assertEqual([], calls)
+
+    def test_review_indented_code_after_non_paragraph_block_is_ignored(self) -> None:
+        for boundary in ("# Heading", "## Heading", "---", "***", "___"):
+            for indent in ("    ", "\t"):
+                with self.subTest(boundary=boundary, indent=repr(indent)):
+                    body = f"{boundary}\n{indent}`\nRefs #66\n`"
+                    result, calls = self.run_job(body, {"66": self.fixture_records()["66"]})
+                    self.assertEqual(0, result.returncode, result.stderr)
+                    self.assertEqual([f"repos/{REPOSITORY}/issues/66"], calls)
+
+    def test_unmatched_backtick_in_same_paragraph_does_not_hide_directive(self) -> None:
+        body = "A literal ` character.\nRefs #66"
+        result, calls = self.run_job(body, {"66": self.fixture_records()["66"]})
+        self.assertEqual(0, result.returncode, result.stderr)
+        self.assertEqual([f"repos/{REPOSITORY}/issues/66"], calls)
+
+    def test_unmatched_backticks_preserve_later_matched_code_span_exclusions(self) -> None:
+        body = "\n".join(
+            (
+                "Two unmatched `` backticks before an inline `Fixes #900000` span.",
+                "Refs #66",
+                "",
+                "A literal ` character in an earlier paragraph.",
+                "",
+                "`Closes #900000`",
+            )
+        )
+        result, calls = self.run_job(body, self.fixture_records())
+        self.assertEqual(0, result.returncode, result.stderr)
+        self.assertEqual([f"repos/{REPOSITORY}/issues/66"], calls)
+
+    def test_escaped_backtick_does_not_open_a_code_span(self) -> None:
+        body = "An escaped \\` backtick.\nRefs #66\nAnd an unmatched ` later."
+        result, calls = self.run_job(body, {"66": self.fixture_records()["66"]})
+        self.assertEqual(0, result.returncode, result.stderr)
+        self.assertEqual([f"repos/{REPOSITORY}/issues/66"], calls)
+
+    def test_unmatched_backtick_does_not_invert_later_inline_code_span(self) -> None:
+        rejected_body = "A literal ` character.\n\n`Fixes #66`"
+        result, calls = self.run_job(rejected_body, self.fixture_records())
+        self.assertEqual(1, result.returncode)
+        self.assertIn("must contain a directive line", result.stderr)
+        self.assertEqual([], calls)
+
+        accepted_body = "A literal ` character.\n\n`inline`\nRefs #66"
+        result, calls = self.run_job(accepted_body, {"66": self.fixture_records()["66"]})
+        self.assertEqual(0, result.returncode, result.stderr)
+        self.assertEqual([f"repos/{REPOSITORY}/issues/66"], calls)
+
+    def test_multiline_double_backtick_code_span_hides_directive_with_single_backtick(self) -> None:
+        body = "\n".join(
+            (
+                "``",
+                "single ` inside",
+                "Refs #66",
+                "``",
+            )
+        )
+        result, calls = self.run_job(body, self.fixture_records())
+        self.assertEqual(1, result.returncode)
+        self.assertIn("must contain a directive line", result.stderr)
+        self.assertEqual([], calls)
+
+    def test_seeded_unmatched_backtick_property(self) -> None:
+        seed = 20261212
+        cases = 64
+        random_source = random.Random(seed)
+        keywords = ("closes", "fixes", "resolves", "refs")
+        reference_records = self.fixture_records()
+        record_numbers = ("66", "900000", "10", "900001")
+        unmatched_snippets = (
+            "A literal ` character.",
+            "Two unmatched `` backticks.",
+            "Three unmatched ``` backticks with `inline` inside.",
+            "An escaped \\` backtick.",
+            "<!-- comment with ` inside -->",
+        )
+        matched_code_snippets = (
+            "`Fixes #900000`",
+            "``\nRefs #66\n``",
+            "`\nCloses #10\n`",
+            "```markdown\nResolves #66\n```",
+            "The marker is `<!--`.",
+        )
+
+        for case_number in range(cases):
+            body: list[str] = []
+            for _ in range(random_source.randint(1, 3)):
+                body.append(random_source.choice(unmatched_snippets))
+                body.append("")
+                if random_source.random() < 0.5:
+                    body.append(random_source.choice(matched_code_snippets))
+                    body.append("")
+            body.append("")
+
+            references: list[str] = []
+            expected_calls: list[str] = []
+            for _ in range(random_source.randint(0, 3)):
+                if random_source.random() < 0.5:
+                    body.append(random_source.choice(unmatched_snippets))
+                number = random_source.choice(record_numbers)
+                keyword = random_source.choice(keywords)
+                body.append(f"{keyword} #{number}")
+                references.append(number)
+                expected_calls.append(f"repos/{REPOSITORY}/issues/{number}")
+                body.append("")
+
+            issues = {
+                number: reference_records[number]
+                for number in references
+                if number in reference_records
+            }
+            result, calls = self.run_job("\n".join(body), issues)
+            expected_pass = "66" in references
+            self.assertEqual(
+                expected_pass,
+                result.returncode == 0,
+                f"case {case_number} with seed {seed}: {result.stderr}",
+            )
+            self.assertEqual(
+                expected_calls,
+                calls,
+                f"case {case_number} with seed {seed} mismatched API calls",
+            )
+
     def test_closed_issue_reference_fails(self) -> None:
         result, calls = self.run_job(
             "Closes #900000", {"900000": self.fixture_records()["900000"]}

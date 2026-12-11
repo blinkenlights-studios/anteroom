@@ -35,49 +35,89 @@ jobs:
             python3 - <<'PY'
           import os
           import re
+          import string
 
           body = os.environ.get("PR_BODY", "")
           directive = re.compile(
               r"^ {0,3}(?:closes|fixes|resolves|refs)[ \t]+#([0-9]+)\b",
               re.IGNORECASE,
           )
+          fence_opener = re.compile(r"^ {0,3}(?:(`{3,})[^`]*$|(~{3,}).*$)")
+          fence_closer = re.compile(r"^ {0,3}(`+|~+)[ \t]*$")
+          non_paragraph_block = re.compile(
+              r"^ {0,3}(?:#{1,6}(?:[ \t]|$)|(?:=+|-+)[ \t]*$|"
+              r"(?:\*[ \t]*){3,}$|(?:_[ \t]*){3,}$|(?:-[ \t]*){3,}$)"
+          )
+          block_boundary = re.compile(r"^ {0,3}(?:>|(?:[-+*]|0{0,8}1[.)])[ \t]+\S)")
+          ascii_punctuation = set(string.punctuation)
+
+          def find_code_span_end(lines, start_line, start_col, length):
+              for line_idx in range(start_line, len(lines)):
+                  current = lines[line_idx]
+                  if line_idx > start_line:
+                      if (
+                          not current.strip()
+                          or fence_opener.match(current) is not None
+                          or non_paragraph_block.match(current) is not None
+                          or block_boundary.match(current) is not None
+                      ):
+                          return None
+                  col = start_col if line_idx == start_line else 0
+                  while col < len(current):
+                      if current[col] == "`":
+                          run_end = col
+                          while run_end < len(current) and current[run_end] == "`":
+                              run_end += 1
+                          if run_end - col == length:
+                              return (line_idx, run_end)
+                          col = run_end
+                      else:
+                          col += 1
+              return None
+
+          lines = body.splitlines()
           references = []
           fence = None
           in_html_comment = False
-          inline_code_length = None
-          for line in body.splitlines():
+          code_span_end = None
+          in_paragraph = False
+          for line_idx, line in enumerate(lines):
               if fence is not None:
-                  closing = re.match(r"^ {0,3}(`+|~+)[ \t]*$", line)
+                  closing = fence_closer.match(line)
                   if (
                       closing is not None
                       and closing.group(1)[0] == fence[0]
                       and len(closing.group(1)) >= fence[1]
                   ):
                       fence = None
+                  in_paragraph = False
                   continue
 
               line_started_in_comment = in_html_comment
-              line_started_in_code = inline_code_length is not None
-              opening = re.match(r"^ {0,3}(`{3,}|~{3,})", line)
-              if (
-                  not line_started_in_comment
-                  and not line_started_in_code
-                  and opening is not None
-              ):
-                  marker = opening.group(1)
-                  fence = (marker[0], len(marker))
-                  inline_code_length = None
-                  continue
-              if (
-                  not line_started_in_comment
-                  and not line_started_in_code
-                  and (line.startswith("    ") or line.startswith("\t"))
-              ):
-                  continue
+              line_started_in_code = code_span_end is not None
+              if not line_started_in_comment and not line_started_in_code:
+                  if not line.strip():
+                      in_paragraph = False
+                      continue
+                  opening = fence_opener.match(line)
+                  if opening is not None:
+                      marker = opening.group(1) or opening.group(2)
+                      fence = (marker[0], len(marker))
+                      in_paragraph = False
+                      continue
+                  if not in_paragraph and (line.startswith("    ") or line.startswith("\t")):
+                      continue
 
               comment_start = None
               index = 0
               while index < len(line):
+                  if code_span_end is not None:
+                      end_line, end_col = code_span_end
+                      if line_idx < end_line:
+                          break
+                      index = end_col
+                      code_span_end = None
+                      continue
                   if in_html_comment:
                       comment_end = line.find("-->", index)
                       if comment_end < 0:
@@ -85,24 +125,44 @@ jobs:
                       in_html_comment = False
                       index = comment_end + 3
                       continue
-                  if line.startswith("<!--", index) and inline_code_length is None:
+                  if (
+                      line[index] == "\\"
+                      and index + 1 < len(line)
+                      and line[index + 1] in ascii_punctuation
+                  ):
+                      index += 2
+                      continue
+                  if line.startswith("<!--", index):
                       if comment_start is None:
                           comment_start = index
                       in_html_comment = True
                       index += 4
                       continue
                   if line[index] == "`":
-                      marker = re.match(r"`+", line[index:])
-                      marker_length = len(marker.group())
-                      if inline_code_length is None:
-                          inline_code_length = marker_length
-                      elif marker_length == inline_code_length:
-                          inline_code_length = None
-                      index += marker_length
+                      run_end = index
+                      while run_end < len(line) and line[run_end] == "`":
+                          run_end += 1
+                      marker_length = run_end - index
+                      span_end = find_code_span_end(lines, line_idx, run_end, marker_length)
+                      if span_end is not None:
+                          code_span_end = span_end
+                          if span_end[0] > line_idx:
+                              break
+                          index = span_end[1]
+                          code_span_end = None
+                          continue
+                      index = run_end
                       continue
                   index += 1
 
               visible = line[:comment_start] if comment_start is not None else line
+              in_paragraph = (
+                  bool(line.strip())
+                  and not in_html_comment
+                  and non_paragraph_block.match(line) is None
+                  and (not line_started_in_comment or comment_start is not None)
+                  and (comment_start is None or bool(visible.strip()))
+              )
               if line_started_in_comment or line_started_in_code:
                   continue
               match = directive.match(visible)
