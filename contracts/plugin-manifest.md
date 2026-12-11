@@ -31,4 +31,4 @@ The manifest and message protocol are versioned explicitly.
 
 ## Checks
 
-The conformance suite verifies that each capability is denied unless declared and that a plug-in cannot exceed its manifest.
+A future behavioral suite must verify that each capability is denied unless declared and that a plug-in cannot exceed its manifest.

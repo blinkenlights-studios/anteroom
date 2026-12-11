@@ -32,7 +32,7 @@ Each transport protocol is versioned independently from core events.
 
 ## Checks
 
-The conformance suite verifies identity, grant checks, revocation, stale-state reporting, and refusal of writes through a read-only connection.
+A future behavioral suite must verify identity, grant checks, revocation, stale-state reporting, and refusal of writes through a read-only connection.
 
 ## Related primitives
 

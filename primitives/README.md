@@ -1,8 +1,8 @@
 # Primitives
 
-> The Rust core must pass these.
+> Design-only: these are requirements for future product code, not current runtime behavior.
 
-These pages define shared language-neutral nouns. Boundary behavior lives in [contracts](../contracts/README.md).
+These pages define shared language-neutral nouns. Boundary behavior lives in [contracts](../contracts/README.md). This change adds schemas, examples, and validation only; it does not implement the responsibilities described here.
 
 |Primitive|Meaning|Schema|Example|
 |---|---|---|---|
@@ -21,6 +21,6 @@ These pages define shared language-neutral nouns. Boundary behavior lives in [co
 |[Grant and policy](grant-and-policy.md)|Explicit authority, denied by default.|[grant-and-policy.v1.schema.json](grant-and-policy.v1.schema.json)|[grant-and-policy.json](examples/grant-and-policy.json)|
 |[Snapshot and cursor contract](../contracts/snapshot-and-cursor.md)|A consistent read view and its position.|[snapshot.v1.schema.json](../contracts/snapshot.v1.schema.json)|[snapshot.json](examples/snapshot.json)|
 
-Readers validate records against their schema before using them; generated types are not validators. The shared schema and example list is also in [examples](examples/README.md).
+Future readers must validate records against their schema before using them; generated types are not validators. The shared schema and example list is also in [examples](examples/README.md).
 
 The examples are fictional fixtures used by the conformance runner. They contain no real people, accounts, or messages.

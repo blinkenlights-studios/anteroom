@@ -2,6 +2,10 @@
 
 > The Rust core must pass these.
 
+## Status and evidence
+
+Design-only specification. The schema and example are validated by `npm test`; this change adds no runtime behavior.
+
 ## What it is
 
 An enrolled device with its own identity. Enrollment, expiry, and revocation are part of the device record.

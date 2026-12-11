@@ -31,7 +31,7 @@ The sync protocol and event formats are versioned separately.
 
 ## Checks
 
-The conformance suite verifies stale copies, duplicate copies, owner refusal, and competing answers without relying on synchronized clocks.
+A future behavioral suite must verify stale copies, duplicate copies, owner refusal, and competing answers without relying on synchronized clocks.
 
 ## Related contracts
 

@@ -2,6 +2,10 @@
 
 > The Rust core must pass these.
 
+## Status and evidence
+
+Design-only specification. The schema and example are validated by `npm test`; this change adds no runtime behavior.
+
 ## What it is
 
 One “Needs you” row per source occurrence. It is keyed by source, account, object, and occurrence. A reopened question is a new occurrence, not a revived row.

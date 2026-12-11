@@ -31,7 +31,7 @@ The envelope version is independent of the transport.
 
 ## Checks
 
-The conformance suite verifies encryption boundaries, expiry, authorization on both sides, cursor recovery, and that the relay cannot read or execute an envelope.
+A future behavioral suite must verify encryption boundaries, expiry, authorization on both sides, cursor recovery, and that the relay cannot read or execute an envelope.
 
 ## Related contracts
 

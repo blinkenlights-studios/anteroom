@@ -33,4 +33,4 @@ The version 1 snapshot is defined by [snapshot.v1.schema.json](snapshot.v1.schem
 
 ## Checks
 
-The conformance suite verifies identical row identities across screens, cursor continuity, full reload after gaps, stale handling, and preservation of the last good snapshot after a failed transaction.
+A future behavioral suite must verify identical row identities across screens, cursor continuity, full reload after gaps, stale handling, and preservation of the last good snapshot after a failed transaction.

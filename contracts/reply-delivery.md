@@ -32,7 +32,7 @@ The operation record and each adapter route are versioned explicitly.
 
 ## Checks
 
-The conformance suite verifies exact-target delivery, stale draft rejection, duplicate-operation behavior, and recovery from a lost response without a second send.
+A future behavioral suite must verify exact-target delivery, stale draft rejection, duplicate-operation behavior, and recovery from a lost response without a second send.
 
 ## Related primitives
 

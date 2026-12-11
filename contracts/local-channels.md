@@ -31,7 +31,7 @@ Channel messages use the versioned contract for their operation.
 
 ## Checks
 
-The conformance suite verifies channel separation, caller identity, and refusal of requests that cross channel boundaries.
+A future behavioral suite must verify channel separation, caller identity, and refusal of requests that cross channel boundaries.
 
 ## Related contracts
 

@@ -2,6 +2,10 @@
 
 > The Rust core must pass these.
 
+## Status and evidence
+
+Design-only specification. The schema and example are validated by `npm test`; this change adds no runtime behavior.
+
 ## What it is
 
 Where an actor can be reached: a device, account, service instance, session, pane, or thread. Endpoint identity remains separate from actor identity.

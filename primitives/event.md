@@ -2,6 +2,10 @@
 
 > The Rust core must pass these.
 
+## Status and evidence
+
+Design-only specification. The schema and example are validated by `npm test`; this change adds no runtime behavior.
+
 ## What it is
 
 One versioned, append-only fact from a source: what happened, not what a screen should show. Views are derived from events.

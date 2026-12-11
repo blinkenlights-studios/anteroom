@@ -42,7 +42,7 @@ The edge mapping has its own version, separate from core event versions.
 
 ## Checks
 
-The conformance suite verifies round trips, signature rejection, and that revisions remain distinct.
+A future behavioral suite must verify round trips, signature rejection, and that revisions remain distinct.
 
 ## Related contracts
 

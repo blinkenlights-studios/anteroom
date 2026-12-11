@@ -2,6 +2,10 @@
 
 > The Rust core must pass these.
 
+## Status and evidence
+
+Design-only specification. The schema and example are validated by `npm test`; this change adds no runtime behavior.
+
 ## What it is
 
 A reply or follow-up held as a draft for review before sending. It is bound to the exact session, recipient, and expiry, with a revision and hash. A reply is also bound to its question and ask occurrence.

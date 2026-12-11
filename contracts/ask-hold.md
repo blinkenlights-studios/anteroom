@@ -32,7 +32,7 @@ The held request uses the versioned [ask primitive](../primitives/ask.md).
 
 ## Checks
 
-The conformance suite verifies that a hold remains bound to one live request, that an expired or withdrawn request cannot be answered, and that loss of the core never grants approval.
+A future behavioral suite must verify that a hold remains bound to one live request, that an expired or withdrawn request cannot be answered, and that loss of the core never grants approval.
 
 ## Related contracts
 

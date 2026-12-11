@@ -33,7 +33,7 @@ The decision envelope is versioned independently from the source action.
 
 ## Checks
 
-The conformance suite verifies untrusted callers, stale actions, duplicate decisions, changed payloads under one operation ID, and uncertain outcomes.
+A future behavioral suite must verify untrusted callers, stale actions, duplicate decisions, changed payloads under one operation ID, and uncertain outcomes.
 
 ## Related contracts
 

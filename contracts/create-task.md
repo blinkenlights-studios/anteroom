@@ -30,7 +30,7 @@ The create request and its receipt are versioned independently.
 
 ## Checks
 
-The conformance suite verifies authorization, preview revision checks, idempotency, and reconciliation after a lost response.
+A future behavioral suite must verify authorization, preview revision checks, idempotency, and reconciliation after a lost response.
 
 ## Related primitives
 

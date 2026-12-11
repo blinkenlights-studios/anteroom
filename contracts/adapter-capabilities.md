@@ -31,4 +31,4 @@ The capability manifest is versioned independently from event payloads.
 
 ## Checks
 
-The shared conformance suite verifies that adapters refuse undeclared actions and never report a stronger delivery level than their evidence supports.
+A future behavioral suite must verify that adapters refuse undeclared actions and never report a stronger delivery level than their evidence supports.

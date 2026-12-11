@@ -1,0 +1,26 @@
+{
+  "version": 1,
+  "record": {
+    "version": 1,
+    "id": "operation-2",
+    "action": "follow-up",
+    "draftHash": "draft-hash-2",
+    "target": {
+      "source": "source-1",
+      "account": "account-1",
+      "object": "session-1",
+      "session": "session-1"
+    },
+    "payload": {
+      "text": "Please continue."
+    },
+    "state": "recorded"
+  },
+  "wakeUp": {
+    "route": "route-1",
+    "operationId": "operation-2"
+  },
+  "acknowledgement": {
+    "operationId": "operation-other"
+  }
+}

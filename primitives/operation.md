@@ -2,6 +2,10 @@
 
 > The Rust core must pass these.
 
+## Status and evidence
+
+Design-only specification. The schema and example are validated by `npm test`; this change adds no runtime behavior.
+
 ## What it is
 
 An outbound action with a unique operation ID. Repeating identical bytes is idempotent; an unknown outcome is reconciled by ID, never blindly retried.

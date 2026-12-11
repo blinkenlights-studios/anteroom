@@ -30,4 +30,4 @@ The voice message is versioned independently from the target field.
 
 ## Checks
 
-The conformance suite verifies field binding, editable output, cancellation, error handling, and that recognized text cannot send or approve an action.
+A future behavioral suite must verify field binding, editable output, cancellation, error handling, and that recognized text cannot send or approve an action.

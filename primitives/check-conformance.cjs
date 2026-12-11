@@ -26,6 +26,10 @@ function readJson(filePath) {
   return JSON.parse(fs.readFileSync(filePath, 'utf8'));
 }
 
+function cloneJson(value) {
+  return JSON.parse(JSON.stringify(value));
+}
+
 function hasUniqueOptionIds(options) {
   const seen = new Set();
   for (const option of options) {
@@ -45,42 +49,58 @@ function idsArePairwiseDistinct(options) {
   ));
 }
 
-function semanticErrors(record) {
-  const errors = [];
+function validateOptionList(options, location, errors) {
+  if (!Array.isArray(options) || !options.every((option) => (
+    option && typeof option === 'object' && !Array.isArray(option) && typeof option.id === 'string'
+  ))) {
+    errors.push(`${location} must contain option objects with IDs`);
+  } else if (!hasUniqueOptionIds(options)) {
+    errors.push(`${location} contains duplicate option IDs`);
+  }
+}
 
-  function visit(value, location) {
-    if (!value || typeof value !== 'object') return;
-    if (Array.isArray(value)) {
-      value.forEach((child, index) => visit(child, `${location}[${index}]`));
-      return;
-    }
+function validateOperation(operation, location, errors) {
+  if (!operation || !operation.sourceContext) return;
 
-    for (const [key, child] of Object.entries(value)) {
-      const childPath = location ? `${location}.${key}` : key;
-      if (key === 'options') {
-        if (!Array.isArray(child) || !child.every((option) => (
-          option && typeof option === 'object' && !Array.isArray(option) && typeof option.id === 'string'
-        ))) {
-          errors.push(`${childPath} must contain option objects with IDs`);
-        } else if (!hasUniqueOptionIds(child)) {
-          errors.push(`${childPath} contains duplicate option IDs`);
-        }
-      }
-      visit(child, childPath);
-    }
+  const sourceContextPath = location ? `${location}.sourceContext` : 'sourceContext';
+  const options = operation.sourceContext.options;
+  if (!Array.isArray(options)) {
+    errors.push(`${sourceContextPath}.options is required for a source operation`);
+    return;
   }
 
-  visit(record, '');
-  if (record && record.sourceContext) {
-    const { options, answers } = record.sourceContext;
-    if (!Array.isArray(options)) {
-      errors.push('sourceContext.options is required for a source operation');
-    } else if (answers && Object.hasOwn(answers, 'choice') && !answerIsOffered(options, answers.choice)) {
-      errors.push('sourceContext.answers.choice must be an offered option ID');
-    }
-    if (record.payload && Object.hasOwn(record.payload, 'choice')
-      && Array.isArray(options) && !answerIsOffered(options, record.payload.choice)) {
-      errors.push('payload.choice must be an offered option ID');
+  validateOptionList(options, `${sourceContextPath}.options`, errors);
+  const answers = operation.sourceContext.answers;
+  if (answers && Object.hasOwn(answers, 'choice') && !answerIsOffered(options, answers.choice)) {
+    errors.push(`${sourceContextPath}.answers.choice must be an offered option ID`);
+  }
+  if (operation.payload && Object.hasOwn(operation.payload, 'choice')
+    && !answerIsOffered(options, operation.payload.choice)) {
+    const payloadPath = location ? `${location}.payload` : 'payload';
+    errors.push(`${payloadPath}.choice must be an offered option ID`);
+  }
+}
+
+function semanticErrors(document, schemaStem) {
+  const errors = [];
+  if (!document || typeof document !== 'object') return errors;
+
+  if (schemaStem === 'ask') {
+    validateOptionList(document.options, 'options', errors);
+  } else if (schemaStem === 'event') {
+    validateOptionList(document.payload && document.payload.options, 'payload.options', errors);
+  } else if (schemaStem === 'operation') {
+    validateOperation(document, '', errors);
+  } else if (schemaStem === 'mailbox') {
+    validateOperation(document.record, 'record', errors);
+    const recordId = document.record && document.record.id;
+    if (typeof recordId === 'string') {
+      if (document.wakeUp && document.wakeUp.operationId !== recordId) {
+        errors.push('wakeUp.operationId must match record.id');
+      }
+      if (document.acknowledgement && document.acknowledgement.operationId !== recordId) {
+        errors.push('acknowledgement.operationId must match record.id');
+      }
     }
   }
 
@@ -140,6 +160,145 @@ function runSemanticProperties() {
     { numRuns: runs, seed: 20261214 },
     'typed choice answers refer to an option offered by that operation',
   );
+
+  const askExample = readJson(path.join(examplesDir, 'ask.json'));
+  const eventExample = readJson(path.join(examplesDir, 'event.json'));
+  const operationExample = readJson(path.join(examplesDir, 'operation.json'));
+  const mailboxExample = readJson(path.join(examplesDir, 'mailbox.json'));
+  const optionPathCases = [
+    {
+      schemaStem: 'ask',
+      expectedError: 'options contains duplicate option IDs',
+      build: (options) => ({ ...cloneJson(askExample), options }),
+    },
+    {
+      schemaStem: 'event',
+      expectedError: 'payload.options contains duplicate option IDs',
+      build: (options) => {
+        const event = cloneJson(eventExample);
+        event.payload.options = options;
+        return event;
+      },
+    },
+    {
+      schemaStem: 'operation',
+      expectedError: 'sourceContext.options contains duplicate option IDs',
+      build: (options) => {
+        const operation = cloneJson(operationExample);
+        operation.sourceContext.options = options;
+        operation.sourceContext.answers.choice = options[0].id;
+        operation.payload.choice = options[0].id;
+        return operation;
+      },
+    },
+    {
+      schemaStem: 'mailbox',
+      expectedError: 'record.sourceContext.options contains duplicate option IDs',
+      build: (options) => {
+        const mailbox = cloneJson(mailboxExample);
+        mailbox.record = cloneJson(operationExample);
+        mailbox.wakeUp.operationId = mailbox.record.id;
+        mailbox.acknowledgement.operationId = mailbox.record.id;
+        mailbox.record.sourceContext.options = options;
+        mailbox.record.sourceContext.answers.choice = options[0].id;
+        mailbox.record.payload.choice = options[0].id;
+        return mailbox;
+      },
+    },
+  ];
+  assertProperty(
+    fc.property(duplicateLists, (options) => optionPathCases.every((testCase) => {
+      const errors = semanticErrors(testCase.build(options), testCase.schemaStem);
+      return errors.length === 1 && errors[0] === testCase.expectedError;
+    })),
+    { numRuns: runs, seed: 20261215 },
+    'every contract-defined option list rejects duplicate IDs without treating opaque payload options as a choice list',
+  );
+
+  const nonEmptyUniqueOptions = fc.uniqueArray(optionIdArb, { minLength: 1, maxLength: 12 }).map((ids) => (
+    ids.map((id, index) => ({ id, label: `Option ${index}` }))
+  ));
+  const operationChoiceCases = nonEmptyUniqueOptions.chain((options) => {
+    const offeredId = fc.constantFrom(...options.map((option) => option.id));
+    const unofferedId = optionIdArb.filter((id) => !options.some((option) => option.id === id));
+    return fc.tuple(fc.boolean(), fc.boolean(), offeredId, unofferedId)
+      .map(([answerIsOffered, payloadIsOffered, offered, unoffered]) => ({
+        options,
+        answerId: answerIsOffered ? offered : unoffered,
+        payloadId: payloadIsOffered ? offered : unoffered,
+      }));
+  });
+  assertProperty(
+    fc.property(operationChoiceCases, ({ options, answerId, payloadId }) => {
+      const operation = cloneJson(operationExample);
+      operation.sourceContext.options = options;
+      operation.sourceContext.answers.choice = answerId;
+      operation.payload.choice = payloadId;
+      const mailbox = cloneJson(mailboxExample);
+      mailbox.record = cloneJson(operation);
+      mailbox.wakeUp.operationId = mailbox.record.id;
+      mailbox.acknowledgement.operationId = mailbox.record.id;
+      const offeredIds = new Set(options.map((option) => option.id));
+      const expectedErrors = (prefix) => [
+        !offeredIds.has(answerId) && `${prefix}sourceContext.answers.choice must be an offered option ID`,
+        !offeredIds.has(payloadId) && `${prefix}payload.choice must be an offered option ID`,
+      ].filter(Boolean).sort();
+      const matchesExpected = (document, schemaStem, prefix) => {
+        const errors = semanticErrors(document, schemaStem).sort();
+        return JSON.stringify(errors) === JSON.stringify(expectedErrors(prefix));
+      };
+      return matchesExpected(operation, 'operation', '')
+        && matchesExpected(mailbox, 'mailbox', 'record.');
+    }),
+    { numRuns: runs, seed: 20261216 },
+    'standalone and mailbox operations reject each unoffered literal choice field and ignore other payload properties',
+  );
+
+  const distinctMailboxIds = fc.tuple(optionIdArb, optionIdArb)
+    .filter(([recordId, otherId]) => recordId !== otherId);
+  const mailboxReferenceCases = distinctMailboxIds.chain(([recordId, otherId]) => (
+    fc.tuple(fc.boolean(), fc.boolean(), fc.boolean(), fc.boolean())
+      .map(([wakeUpPresent, wakeUpMatches, acknowledgementPresent, acknowledgementMatches]) => ({
+        recordId,
+        otherId,
+        wakeUpPresent,
+        wakeUpMatches,
+        acknowledgementPresent,
+        acknowledgementMatches,
+      }))
+  ));
+  assertProperty(
+    fc.property(mailboxReferenceCases, ({
+      recordId,
+      otherId,
+      wakeUpPresent,
+      wakeUpMatches,
+      acknowledgementPresent,
+      acknowledgementMatches,
+    }) => {
+      const mailbox = cloneJson(mailboxExample);
+      mailbox.record.id = recordId;
+      if (wakeUpPresent) {
+        mailbox.wakeUp.operationId = wakeUpMatches ? recordId : otherId;
+      } else {
+        delete mailbox.wakeUp;
+      }
+      if (acknowledgementPresent) {
+        mailbox.acknowledgement.operationId = acknowledgementMatches ? recordId : otherId;
+      } else {
+        delete mailbox.acknowledgement;
+      }
+      const expectedErrors = [
+        wakeUpPresent && !wakeUpMatches && 'wakeUp.operationId must match record.id',
+        acknowledgementPresent && !acknowledgementMatches
+          && 'acknowledgement.operationId must match record.id',
+      ].filter(Boolean).sort();
+      return JSON.stringify(semanticErrors(mailbox, 'mailbox').sort())
+        === JSON.stringify(expectedErrors);
+    }),
+    { numRuns: runs, seed: 20261217 },
+    'present mailbox references use the durable record ID; matching and omitted references are accepted',
+  );
   return runs;
 }
 
@@ -176,7 +335,7 @@ for (const schema of schemas) {
   assert.ok(fs.existsSync(examplePath), `Missing example for ${path.basename(schema.filePath)}`);
   const example = readJson(examplePath);
   assert.equal(validate(example), true, `${schema.stem}.json: ${JSON.stringify(validate.errors)}`);
-  assert.deepEqual(semanticErrors(example), [], `${schema.stem}.json: semantic contract failure`);
+  assert.deepEqual(semanticErrors(example, schema.stem), [], `${schema.stem}.json: semantic contract failure`);
   exampleCount += 1;
 
   const fixtures = fs.readdirSync(invalidDir)
@@ -192,7 +351,7 @@ for (const schema of schemas) {
     consumedInvalids.add(fixtureName);
     if (fixtureName.startsWith(`${schema.stem}-semantic-`)) {
       assert.equal(validate(fixture), true, `${fixtureName} must pass its JSON Schema before semantic checks`);
-      assert.notDeepEqual(semanticErrors(fixture), [], `${fixtureName} must violate a semantic rule`);
+      assert.notDeepEqual(semanticErrors(fixture, schema.stem), [], `${fixtureName} must violate a semantic rule`);
     } else {
       assert.equal(validate(fixture), false, `${fixtureName} must fail its JSON Schema`);
       assert.notEqual(validate.errors, null, `${fixtureName} should report a schema error`);
@@ -209,4 +368,4 @@ require('./check-draft.cjs');
 require('./check-operation.cjs');
 const propertyRuns = runSemanticProperties();
 console.log(`Validated ${schemas.length} schemas, ${exampleCount} examples and ${invalidFixtureCount} rejection fixtures.`);
-console.log(`Choice semantics passed ${propertyRuns} generated cases in each of four seeded property runs.`);
+console.log(`Choice and mailbox semantics passed ${propertyRuns} generated cases in each of seven seeded property runs.`);

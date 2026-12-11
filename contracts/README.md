@@ -35,4 +35,6 @@ These language-neutral pages define what crosses a boundary, who owns it, and ho
 
 ## Conformance
 
-The shared conformance suite must exercise each contract's rules and refusals against every implementation before that implementation is used. The suite must not treat generated types as input validation.
+The current `npm test` validates every version 1 schema and example, every rejection fixture, and the primitive semantic rules in `primitives/check-conformance.cjs`. It does not exercise the runtime behavior specified on these pages.
+
+Before a route is used, a shared behavioral suite must exercise each contract's rules and refusals against the core and every target adapter. It must not treat generated types as input validation.

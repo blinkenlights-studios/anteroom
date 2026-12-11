@@ -22,7 +22,7 @@ The source defines its reads, change notifications, and receipts. The core owns 
 - Reject empty, malformed, duplicate, NUL-bearing, or leading-dash identifiers.
 - Establish a cursor before the first full read. Every change or recovery uses a fresh complete read; a quiet watch is only a heartbeat.
 - Validate a complete snapshot and durably commit its changes before publishing rows or advancing the cursor.
-- Identify a row by source, object, and occurrence. Grouping and display labels are not authority.
+- Identify a row by source, account, object, and occurrence. Grouping and display labels are not authority.
 - An unchanged occurrence adds no event. A revision retires the old occurrence and opens a new one. A closure retires only the exact row.
 - Record an answer only when the source proves it. Otherwise record a non-waiting state.
 - Bind every send to the exact offer, lifecycle, options, typed answers, review revision, expiry, and canonical hash. A typed choice answer stores an offered option ID. Claim it durably before launch. Immediately before launch, read the current source facts and compare them with the reviewed offer, lifecycle, and hash; refuse a changed, missing, or ended target.
@@ -40,4 +40,4 @@ The reader follows the source's protocol version and refuses a version below its
 
 ## Checks
 
-The conformance suite covers row parity, stale and reload behavior, revision and closure refusal, typed answers, durable claims, untrusted callers, competing screens, timeouts, crashes, unsupported versions, and the no-replay rule.
+A future behavioral suite must cover row parity, stale and reload behavior, revision and closure refusal, typed answers, durable claims, untrusted callers, competing screens, timeouts, crashes, unsupported versions, and the no-replay rule.

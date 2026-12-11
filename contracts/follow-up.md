@@ -31,7 +31,7 @@ The follow-up request uses the versioned [draft](../primitives/draft.md) and [op
 
 ## Checks
 
-The conformance suite verifies the exact target, idle and empty preconditions, authorization, and unknown-result reconciliation.
+A future behavioral suite must verify the exact target, idle and empty preconditions, authorization, and unknown-result reconciliation.
 
 ## Related contracts
 

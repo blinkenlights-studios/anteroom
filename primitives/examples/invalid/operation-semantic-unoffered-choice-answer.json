@@ -10,7 +10,7 @@
     "occurrence": "ask-1"
   },
   "payload": {
-    "choice": "red"
+    "choice": "blue"
   },
   "sourceContext": {
     "offer": "ask-1",

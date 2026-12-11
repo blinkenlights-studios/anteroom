@@ -33,7 +33,7 @@ The versioned [event primitive](../primitives/event.md) defines the event fields
 
 ## Checks
 
-The conformance suite verifies replay, deduplication, durable writes before external calls, continuity loss, and invalid or unrepresentable observations.
+A future behavioral suite must verify replay, deduplication, durable writes before external calls, continuity loss, and invalid or unrepresentable observations.
 
 ## Related primitives
 
