@@ -47,7 +47,7 @@ Release automation comes with the first release; how it authenticates gets decid
 The checks run on Linux x86-64 binaries; on macOS or another architecture, substitute the matching asset from each release page. The versions match the pins in the workflow.
 
 ```sh
-# linked-issue behavior suite (requires bash, jq and Python 3)
+# linked-issue behavior suite (requires Bash 4+, jq and Python 3; on macOS, ensure Bash 4+ is first on PATH)
 python3 -m unittest discover -s tests -v
 
 # actionlint

@@ -15,7 +15,6 @@ reviews:
   collapse_walkthrough: true
   changed_files_summary: false
   sequence_diagrams: false
-  estimated_code_review_effort: false
   assess_linked_issues: true
   related_issues: false
   related_prs: false
