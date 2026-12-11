@@ -15,8 +15,8 @@ for (const dir of ['primitives', 'contracts']) {
     ajv.addSchema(JSON.parse(fs.readFileSync(file, 'utf8')), pathToFileURL(file).href);
   }
 }
-const schemas = Object.fromEntries(['event', 'ask', 'item', 'draft', 'operation', 'snapshot'].map((name) => {
-  const dir = name === 'snapshot' ? 'contracts' : 'primitives';
+const schemas = Object.fromEntries(['event', 'ask', 'item', 'draft', 'operation', 'snapshot', 'voice-message'].map((name) => {
+  const dir = name === 'snapshot' || name === 'voice-message' ? 'contracts' : 'primitives';
   return [name, ajv.getSchema(pathToFileURL(path.join(root, dir, `${name}.v1.schema.json`)).href)];
 }));
 const read = (name) => JSON.parse(fs.readFileSync(path.join(__dirname, 'flows', `${name}.json`), 'utf8'));
@@ -73,6 +73,16 @@ function check(flow, types) {
     assert.deepEqual(Object.keys(second.cursor).sort(), owners.sort());
     for (const owner of owners) assert.ok(second.cursor[owner] > first.cursor[owner], 'cursor must advance');
     assert.deepEqual(first.items, second.items);
+  } else if (types[0] === 'voice-message') {
+    assert.equal(first.kind, 'begin', 'voice flow must begin utterance');
+    assert.equal(second.kind, 'final', 'voice flow must finalize utterance');
+    assert.equal(second.utteranceId, first.utteranceId, 'voice utterance ID');
+    assert.deepEqual(second.binding, first.binding, 'voice field binding');
+    assert.equal(third.session, second.binding.session, 'voice bound session');
+    assert.equal(third.recipient, second.binding.recipient, 'voice bound recipient');
+    assert.equal(third.revision, second.binding.fieldVersion, 'voice bound field version');
+    assert.equal(third.text, second.text, 'voice recognized text');
+    assert.equal(third.reviewed, false, 'voice result stays unreviewed');
   } else {
     assert.equal(first.kind, 'follow-up');
     assert.equal(first.reviewed, true);
@@ -95,12 +105,18 @@ const flows = {
   intake: ['event', 'ask', 'item', 'draft', 'operation', 'event'],
   snapshots: ['snapshot', 'snapshot'],
   delivery: ['draft', 'operation', 'event'],
+  voice: ['voice-message', 'voice-message', 'draft'],
 };
 for (const [name, types] of Object.entries(flows)) {
   check(read(name), types);
   const broken = read(`${name}-broken`);
   validateSteps(broken, types);
-  const reasons = { intake: /intake ask ID/, snapshots: /cursor must advance/, delivery: /delivery receipt ID/ };
+  const reasons = {
+    intake: /intake ask ID/,
+    snapshots: /cursor must advance/,
+    delivery: /delivery receipt ID/,
+    voice: /voice bound field version/,
+  };
   assert.throws(() => check(broken, types), reasons[name], `${name} broken copy must fail for its intended reason`);
   console.log(`${name}: valid flow passed; broken flow rejected`);
 }

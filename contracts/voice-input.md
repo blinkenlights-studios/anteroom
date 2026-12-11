@@ -8,7 +8,7 @@ A voice adapter sends `begin`, `final`, `cancel`, or `error` with an utterance i
 
 ## Status and evidence
 
-Design-only specification. No implementation evidence is included in this change.
+Design-only specification. The version 1 schema, examples, and flow check are validated by `npm test`; no runtime implementation evidence is included.
 
 ## Who defines and implements
 
@@ -26,7 +26,7 @@ An unknown or stale binding is refused without changing the draft. Cancellation 
 
 ## Versions
 
-The voice message is versioned independently from the target field.
+The voice message is versioned independently from the target field. Version 1 is defined by [voice-message.v1.schema.json](voice-message.v1.schema.json) (`VoiceMessageV1`), requiring `version` (`1`), `kind` (`begin`, `final`, `cancel`, or `error`), `utteranceId`, and `binding` (`fieldId`, `fieldVersion`, `session`, `recipient`, and optional paired `askId` and `occurrence`). Only `final` carries `text`, only `error` carries `error`, and `begin` and `cancel` carry neither.
 
 ## Checks
 

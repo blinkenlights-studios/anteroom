@@ -1,0 +1,12 @@
+{
+  "version": 1,
+  "kind": "final",
+  "utteranceId": "utterance-1",
+  "binding": {
+    "fieldId": "follow-up-text",
+    "fieldVersion": 1,
+    "session": "session-1",
+    "recipient": "source-1"
+  },
+  "text": "Checking in."
+}

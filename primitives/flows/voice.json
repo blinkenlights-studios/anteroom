@@ -1,0 +1,45 @@
+[
+  {
+    "schema": "voice-message",
+    "message": {
+      "version": 1,
+      "kind": "begin",
+      "utteranceId": "utterance-1",
+      "binding": {
+        "fieldId": "follow-up-text",
+        "fieldVersion": 1,
+        "session": "session-1",
+        "recipient": "source-1"
+      }
+    }
+  },
+  {
+    "schema": "voice-message",
+    "message": {
+      "version": 1,
+      "kind": "final",
+      "utteranceId": "utterance-1",
+      "binding": {
+        "fieldId": "follow-up-text",
+        "fieldVersion": 1,
+        "session": "session-1",
+        "recipient": "source-1"
+      },
+      "text": "Checking in."
+    }
+  },
+  {
+    "schema": "draft",
+    "message": {
+      "version": 1,
+      "kind": "follow-up",
+      "session": "session-1",
+      "recipient": "source-1",
+      "text": "Checking in.",
+      "revision": 1,
+      "hash": "hash-1",
+      "expiresAt": "2030-01-01T00:00:00Z",
+      "reviewed": false
+    }
+  }
+]

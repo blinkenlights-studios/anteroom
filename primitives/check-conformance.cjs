@@ -368,6 +368,58 @@ function runSemanticProperties() {
     { numRuns: runs, seed: 20261217 },
     'present mailbox references use the durable record ID; matching and omitted references are accepted',
   );
+
+  const voiceSchema = schemas.find((schema) => schema.stem === 'voice-message');
+  assert.ok(voiceSchema, 'The VoiceMessageV1 schema must be registered');
+  const validateVoice = ajv.getSchema(voiceSchema.uri);
+  const voiceMessageArb = fc.record({
+    version: fc.constantFrom(1, 2, undefined),
+    kind: fc.constantFrom('begin', 'final', 'cancel', 'error'),
+    utteranceId: fc.constantFrom('utterance-1', '', undefined),
+    bindingPresent: fc.boolean(),
+    fieldVersion: fc.constantFrom(0, 1, -1, 1.5),
+    askPresent: fc.boolean(),
+    occurrencePresent: fc.boolean(),
+    text: fc.constantFrom('Checking in.', '', undefined),
+    error: fc.constantFrom('Recognition failed', '', undefined),
+  });
+  assertProperty(
+    fc.property(voiceMessageArb, (input) => {
+      const message = { kind: input.kind };
+      if (input.version !== undefined) message.version = input.version;
+      if (input.utteranceId !== undefined) message.utteranceId = input.utteranceId;
+      if (input.bindingPresent) {
+        message.binding = {
+          fieldId: 'follow-up-text',
+          fieldVersion: input.fieldVersion,
+          session: 'session-1',
+          recipient: 'source-1',
+        };
+        if (input.askPresent) message.binding.askId = 'ask-1';
+        if (input.occurrencePresent) message.binding.occurrence = 'ask-1';
+      }
+      if (input.text !== undefined) message.text = input.text;
+      if (input.error !== undefined) message.error = input.error;
+
+      const hasValidBase = input.version === 1
+        && typeof input.utteranceId === 'string' && input.utteranceId.length > 0
+        && input.bindingPresent
+        && Number.isInteger(input.fieldVersion) && input.fieldVersion >= 0
+        && input.askPresent === input.occurrencePresent;
+      const textPresent = input.text !== undefined;
+      const errorPresent = input.error !== undefined;
+      const textValid = typeof input.text === 'string' && input.text.length > 0;
+      const errorValid = typeof input.error === 'string' && input.error.length > 0;
+      const kindValid = input.kind === 'final'
+        ? textValid && !errorPresent
+        : input.kind === 'error'
+          ? errorValid && !textPresent
+          : !textPresent && !errorPresent;
+      return validateVoice(message) === (hasValidBase && kindValid);
+    }),
+    { numRuns: runs, seed: 20261223 },
+    'voice messages require version 1, an utterance ID, a valid field binding, and kind-specific text or error fields',
+  );
   return runs;
 }
 
@@ -441,4 +493,4 @@ assert.deepEqual([...allInvalidFiles].sort(), [...consumedInvalids].sort(), 'Eve
 require('./check-draft.cjs');
 require('./check-operation.cjs');
 console.log(`Validated ${schemas.length} schemas, ${exampleCount} examples and ${invalidFixtureCount} rejection fixtures.`);
-console.log(`Choice, journal ownership and mailbox semantics passed ${propertyRuns} generated cases in each of twelve seeded property runs.`);
+console.log(`Choice, journal ownership, mailbox and voice-message semantics passed ${propertyRuns} generated cases in each of thirteen seeded property runs.`);

@@ -97,4 +97,52 @@ for (const index of [0, 1, 4]) {
   options.push(structuredClone(options[0]));
   assert.throws(() => check(flow, flows.intake), /semantic contract failure/);
 }
-console.log('Flow identity, choice, owner, sequence and cursor properties passed 1000 cases each.');
+
+const voiceBindingArb = fc.record({
+  u1: fc.constantFrom('utterance-1', 'utterance-2'),
+  u2: fc.constantFrom('utterance-1', 'utterance-2'),
+  f1: fc.constantFrom('follow-up-text', 'other-field'),
+  f2: fc.constantFrom('follow-up-text', 'other-field'),
+  v1: fc.integer({ min: 0, max: 3 }),
+  v2: fc.integer({ min: 0, max: 3 }),
+  rev: fc.integer({ min: 0, max: 3 }),
+  s1: fc.constantFrom('session-1', 'session-2'),
+  s2: fc.constantFrom('session-1', 'session-2'),
+  dSession: fc.constantFrom('session-1', 'session-2'),
+  r1: fc.constantFrom('source-1', 'source-2'),
+  r2: fc.constantFrom('source-1', 'source-2'),
+  dRecipient: fc.constantFrom('source-1', 'source-2'),
+  tFinal: fc.constantFrom('Checking in.', 'Different text.'),
+  tDraft: fc.constantFrom('Checking in.', 'Different text.'),
+  reviewed: fc.boolean(),
+});
+fc.assert(fc.property(voiceBindingArb, (input) => {
+  const flow = read('voice');
+  flow[0].message.utteranceId = input.u1;
+  flow[1].message.utteranceId = input.u2;
+  flow[0].message.binding.fieldId = input.f1;
+  flow[1].message.binding.fieldId = input.f2;
+  flow[0].message.binding.fieldVersion = input.v1;
+  flow[1].message.binding.fieldVersion = input.v2;
+  flow[2].message.revision = input.rev;
+  flow[0].message.binding.session = input.s1;
+  flow[1].message.binding.session = input.s2;
+  flow[2].message.session = input.dSession;
+  flow[0].message.binding.recipient = input.r1;
+  flow[1].message.binding.recipient = input.r2;
+  flow[2].message.recipient = input.dRecipient;
+  flow[1].message.text = input.tFinal;
+  flow[2].message.text = input.tDraft;
+  flow[2].message.reviewed = input.reviewed;
+
+  const valid = input.u1 === input.u2
+    && input.f1 === input.f2
+    && input.v1 === input.v2 && input.v2 === input.rev
+    && input.s1 === input.s2 && input.s2 === input.dSession
+    && input.r1 === input.r2 && input.r2 === input.dRecipient
+    && input.tFinal === input.tDraft
+    && input.reviewed === false;
+  if (valid) check(flow, flows.voice);
+  else assert.throws(() => check(flow, flows.voice));
+}), { seed: 20261224, numRuns: 1000 });
+console.log('Flow identity, choice, owner, sequence, cursor and voice-binding properties passed 1000 cases each.');
