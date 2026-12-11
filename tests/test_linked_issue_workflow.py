@@ -237,6 +237,15 @@ class LinkedIssueWorkflowTests(unittest.TestCase):
                 self.assertIn("must contain a directive line", result.stderr)
                 self.assertEqual([], calls)
 
+    def test_review_indented_code_after_non_paragraph_block_is_ignored(self) -> None:
+        for boundary in ("# Heading", "## Heading", "---", "***", "___"):
+            for indent in ("    ", "\t"):
+                with self.subTest(boundary=boundary, indent=repr(indent)):
+                    body = f"{boundary}\n{indent}`\nRefs #66\n`"
+                    result, calls = self.run_job(body, {"66": self.fixture_records()["66"]})
+                    self.assertEqual(0, result.returncode, result.stderr)
+                    self.assertEqual([f"repos/{REPOSITORY}/issues/66"], calls)
+
     def test_unmatched_backtick_in_same_paragraph_does_not_hide_directive(self) -> None:
         body = "A literal ` character.\nRefs #66"
         result, calls = self.run_job(body, {"66": self.fixture_records()["66"]})

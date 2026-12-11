@@ -44,12 +44,11 @@ jobs:
           )
           fence_opener = re.compile(r"^ {0,3}(?:(`{3,})[^`]*$|(~{3,}).*$)")
           fence_closer = re.compile(r"^ {0,3}(`+|~+)[ \t]*$")
-          block_boundary = re.compile(
-              r"^ {0,3}(?:#{1,6}(?:[ \t]|$)|>|"
-              r"(?:[-+*]|0{0,8}1[.)])[ \t]+\S|"
-              r"(?:=+|-+)[ \t]*$|"
+          non_paragraph_block = re.compile(
+              r"^ {0,3}(?:#{1,6}(?:[ \t]|$)|(?:=+|-+)[ \t]*$|"
               r"(?:\*[ \t]*){3,}$|(?:_[ \t]*){3,}$|(?:-[ \t]*){3,}$)"
           )
+          block_boundary = re.compile(r"^ {0,3}(?:>|(?:[-+*]|0{0,8}1[.)])[ \t]+\S)")
           ascii_punctuation = set(string.punctuation)
 
           def find_code_span_end(lines, start_line, start_col, length):
@@ -59,6 +58,7 @@ jobs:
                       if (
                           not current.strip()
                           or fence_opener.match(current) is not None
+                          or non_paragraph_block.match(current) is not None
                           or block_boundary.match(current) is not None
                       ):
                           return None
@@ -159,6 +159,7 @@ jobs:
               in_paragraph = (
                   bool(line.strip())
                   and not in_html_comment
+                  and non_paragraph_block.match(line) is None
                   and (not line_started_in_comment or comment_start is not None)
                   and (comment_start is None or bool(visible.strip()))
               )
