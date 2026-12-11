@@ -35,6 +35,6 @@ These language-neutral pages define what crosses a boundary, who owns it, and ho
 
 ## Conformance
 
-The [cross-field and flow conformance rules](conformance-rules.md) map the Node assertions to contract text, fixtures, and error messages. The current `npm test` validates every version 1 schema and example, every rejection fixture, and the primitive semantic rules in `primitives/check-conformance.cjs`. It does not exercise the runtime behavior specified on these pages.
+The [cross-field and flow conformance rules](conformance-rules.md) map the Node assertions to contract text, fixtures, and error messages. The current `npm test` validates every version 1 schema and example, every rejection fixture, primitive semantic rules in `primitives/check-conformance.cjs`, and flow properties through `primitives/check-flow-properties.cjs`, which exercises `primitives/check-flows.cjs`. It does not exercise the runtime behavior specified on these pages.
 
 Before a route is used, a shared behavioral suite must exercise each contract's rules and refusals against the core and every target adapter. It must not treat generated types as input validation.
