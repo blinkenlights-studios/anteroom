@@ -15,8 +15,9 @@ for (const dir of ['primitives', 'contracts']) {
     ajv.addSchema(JSON.parse(fs.readFileSync(file, 'utf8')), pathToFileURL(file).href);
   }
 }
-const schemas = Object.fromEntries(['event', 'ask', 'item', 'draft', 'operation', 'snapshot'].map((name) => {
-  const dir = name === 'snapshot' ? 'contracts' : 'primitives';
+const contractSchemas = new Set(['snapshot', 'relay-envelope', 'transport']);
+const schemas = Object.fromEntries(['event', 'ask', 'item', 'draft', 'operation', 'snapshot', 'device', 'relay-envelope', 'transport'].map((name) => {
+  const dir = contractSchemas.has(name) ? 'contracts' : 'primitives';
   return [name, ajv.getSchema(pathToFileURL(path.join(root, dir, `${name}.v1.schema.json`)).href)];
 }));
 const read = (name) => JSON.parse(fs.readFileSync(path.join(__dirname, 'flows', `${name}.json`), 'utf8'));
@@ -73,6 +74,20 @@ function check(flow, types) {
     assert.deepEqual(Object.keys(second.cursor).sort(), owners.sort());
     for (const owner of owners) assert.ok(second.cursor[owner] > first.cursor[owner], 'cursor must advance');
     assert.deepEqual(first.items, second.items);
+  } else if (types[0] === 'device') {
+    assert.equal(first.revoked, false, 'revoked device must be refused');
+    assert.equal(second.deviceId, first.id, 'envelope device');
+    assert.equal(second.state, 'stored');
+    assert.equal(third.deviceId, first.id, 'transport device');
+    assert.equal(third.mode, first.mode, 'transport mode');
+    assert.equal(third.envelopeId, second.envelopeId, 'transport envelope');
+    assert.equal(third.envelopeVersion, second.version, 'envelope version');
+    assert.equal(fourth.deviceId, second.deviceId, 'collection device');
+    assert.equal(fourth.envelopeId, second.envelopeId, 'collected envelope');
+    assert.equal(fourth.receiptId, second.receiptId, 'relay receipt');
+    assert.equal(fourth.scope, second.scope, 'relay scope');
+    assert.equal(fourth.state, 'collected');
+    assert.ok(fourth.cursor > second.cursor, 'relay cursor must advance');
   } else {
     assert.equal(first.kind, 'follow-up');
     assert.equal(first.reviewed, true);
@@ -95,12 +110,18 @@ const flows = {
   intake: ['event', 'ask', 'item', 'draft', 'operation', 'event'],
   snapshots: ['snapshot', 'snapshot'],
   delivery: ['draft', 'operation', 'event'],
+  'relay-transport': ['device', 'relay-envelope', 'transport', 'relay-envelope'],
 };
 for (const [name, types] of Object.entries(flows)) {
   check(read(name), types);
   const broken = read(`${name}-broken`);
   validateSteps(broken, types);
-  const reasons = { intake: /intake ask ID/, snapshots: /cursor must advance/, delivery: /delivery receipt ID/ };
+  const reasons = {
+    intake: /intake ask ID/,
+    snapshots: /cursor must advance/,
+    delivery: /delivery receipt ID/,
+    'relay-transport': /relay receipt/,
+  };
   assert.throws(() => check(broken, types), reasons[name], `${name} broken copy must fail for its intended reason`);
   console.log(`${name}: valid flow passed; broken flow rejected`);
 }
@@ -117,4 +138,4 @@ for (const [name, reason] of Object.entries({
   console.log(`${name}: intended binding rejected`);
 }
 
-module.exports = { check, flows, read };
+module.exports = { check, flows, read, schemas };

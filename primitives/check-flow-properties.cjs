@@ -1,6 +1,6 @@
 const assert = require('node:assert/strict');
 const fc = require('fast-check');
-const { check, flows, read } = require('./check-flows.cjs');
+const { check, flows, read, schemas } = require('./check-flows.cjs');
 
 // Flow brief: every step is schema-checked and cross-step bindings are preserved.
 for (const [name, types] of Object.entries(flows)) {
@@ -97,4 +97,57 @@ for (const index of [0, 1, 4]) {
   options.push(structuredClone(options[0]));
   assert.throws(() => check(flow, flows.intake), /semantic contract failure/);
 }
-console.log('Flow identity, choice, owner, sequence and cursor properties passed 1000 cases each.');
+
+fc.assert(fc.property(
+  fc.boolean(),
+  fc.constantFrom('local', 'remote', 'relay'),
+  fc.boolean(),
+  fc.constantFrom('read-only', 'control'),
+  fc.constantFrom('read', 'change'),
+  (revoked, transportKind, revocationChecked, mode, action) => {
+    const flow = read('relay-transport');
+    flow[0].message.revoked = revoked;
+    flow[0].message.mode = mode;
+    flow[2].message.transportKind = transportKind;
+    flow[2].message.revocationChecked = revocationChecked;
+    flow[2].message.mode = mode;
+    flow[2].message.action = action;
+    const ok = !revoked && (transportKind === 'local' || revocationChecked) && !(mode === 'read-only' && action === 'change');
+    if (ok) check(flow, flows['relay-transport']);
+    else assert.throws(() => check(flow, flows['relay-transport']));
+  },
+), { seed: 20261223, numRuns: 1000 });
+
+const idArb = fc.stringMatching(/^[a-z0-9][a-z0-9-]{0,15}$/);
+const maybe = (expected) => fc.oneof(fc.constant(expected), fc.constant(expected), idArb);
+fc.assert(fc.property(
+  maybe('device-1'), maybe('env-1'), maybe('receipt-1'), maybe('ask-pickup'),
+  fc.integer({ min: 0, max: 1000 }), fc.integer({ min: 0, max: 1000 }),
+  (deviceId, envelopeId, receiptId, scope, before, after) => {
+    const flow = read('relay-transport');
+    flow[3].message.deviceId = deviceId;
+    flow[3].message.envelopeId = envelopeId;
+    flow[3].message.receiptId = receiptId;
+    flow[3].message.scope = scope;
+    flow[1].message.cursor = before;
+    flow[3].message.cursor = after;
+    const ok = deviceId === 'device-1' && envelopeId === 'env-1' && receiptId === 'receipt-1'
+      && scope === 'ask-pickup' && after > before;
+    if (ok) check(flow, flows['relay-transport']);
+    else assert.throws(() => check(flow, flows['relay-transport']));
+  },
+), { seed: 20261224, numRuns: 1000 });
+
+fc.assert(fc.property(
+  fc.constantFrom('stored', 'displayed', 'collected', 'expired', 'delivered', ''),
+  fc.boolean(),
+  (state, hasCommand) => {
+    const envelope = read('relay-transport')[1].message;
+    envelope.state = state;
+    if (hasCommand) envelope.command = 'approve';
+    const valid = ['stored', 'displayed', 'collected', 'expired'].includes(state) && !hasCommand;
+    assert.equal(schemas['relay-envelope'](envelope), valid);
+  },
+), { seed: 20261225, numRuns: 1000 });
+
+console.log('Flow identity, choice, owner, sequence, cursor and relay-transport properties passed 1000 cases each.');

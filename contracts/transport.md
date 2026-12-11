@@ -8,7 +8,7 @@ A transport connects a screen to its core or carries an authorized read-only cop
 
 ## Status and evidence
 
-Design-only specification. No implementation evidence is included in this change.
+Design-only specification. The version 1 schema and example are validated by `npm test`; no runtime implementation is included in this change.
 
 ## Who defines and implements
 
@@ -28,7 +28,7 @@ A revoked or unverified device, unknown identity, expired grant, or unsupported 
 
 ## Versions
 
-Each transport protocol is versioned independently from core events.
+The version 1 transport message is defined by [transport.v1.schema.json](transport.v1.schema.json), with `version`, `messageId`, `transportKind` (`local`, `remote`, or `relay`), `role` (`screen-to-core` or `core-to-core`), `deviceId`, `grantId`, `mode` (`read-only` or `control`), `action` (`read` or `change`), `revocationChecked`, `stale`, `payload`, and optional `envelopeId` and `envelopeVersion` (required for `relay`). Each transport protocol is versioned independently from core events.
 
 ## Checks
 

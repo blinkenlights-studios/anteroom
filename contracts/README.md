@@ -16,11 +16,11 @@ These language-neutral pages define what crosses a boundary, who owns it, and ho
 |[Local channels](local-channels.md)|Separate local paths for intake, decisions, and administration.|
 |[Nostr edge](nostr-edge.md)|Mapping between core events and Nostr records.|
 |[Plug-in manifest](plugin-manifest.md)|Capabilities declared by a plug-in.|
-|[Relay envelope](relay-envelope.md)|A bounded, encrypted message passed through a relay.|
+|[Relay envelope](relay-envelope.md) ([v1 schema](relay-envelope.v1.schema.json))|A bounded, encrypted message passed through a relay.|
 |[Reply delivery](reply-delivery.md)|A reviewed draft sent to its exact target.|
 |[Snapshot and cursor](snapshot-and-cursor.md) ([v1 schema](snapshot.v1.schema.json))|A consistent read view and its position.|
 |[Source route](source-route.md)|A core-owned reader and reviewed operation path.|
-|[Transport](transport.md)|How a screen or core reaches another core.|
+|[Transport](transport.md) ([v1 schema](transport.v1.schema.json))|How a screen or core reaches another core.|
 |[Voice input](voice-input.md)|Editable text supplied to a bound field.|
 
 ## Shared rules

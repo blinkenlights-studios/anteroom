@@ -1,0 +1,30 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "RelayEnvelopeV1",
+  "$comment": "The Rust core must validate records against this schema.",
+  "type": "object",
+  "properties": {
+    "version": { "type": "integer", "const": 1 },
+    "envelopeId": { "type": "string", "minLength": 1 },
+    "deviceId": { "type": "string", "minLength": 1 },
+    "scope": { "type": "string", "minLength": 1 },
+    "state": { "type": "string", "enum": ["stored", "displayed", "collected", "expired"] },
+    "cursor": { "type": "integer", "minimum": 0 },
+    "expiresAt": { "type": "string", "minLength": 1 },
+    "sealedPayload": { "type": "string", "minLength": 1 },
+    "receiptId": { "type": "string", "minLength": 1 },
+    "askId": { "type": "string", "minLength": 1 }
+  },
+  "required": [
+    "version",
+    "envelopeId",
+    "deviceId",
+    "scope",
+    "state",
+    "cursor",
+    "expiresAt",
+    "sealedPayload",
+    "receiptId"
+  ],
+  "additionalProperties": false
+}
