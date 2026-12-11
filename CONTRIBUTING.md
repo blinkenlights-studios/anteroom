@@ -1,6 +1,6 @@
 # Contributing to anteroom
 
-Thanks for wanting to help. This repository is in early development and carries the community kit only — there is no product code yet, so most contributions today are documentation, workflows, and issue reports.
+Thanks for wanting to help. This repository is in early development and carries the community kit, the contracts, and an early Rust core. Most contributions today are documentation, workflows, and issue reports.
 
 Rust formatting, linting, and tests run in CI and inside the repository's Nix development shell.
 
