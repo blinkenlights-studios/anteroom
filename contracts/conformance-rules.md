@@ -2,7 +2,7 @@
 
 This page maps the Node checks to existing contract text; it does not add requirements. Stable IDs name checks by source and field. `GAP-` IDs record assertions whose contract meaning is not explicit; they are not rules for a Rust implementation.
 
-Fixture paths are relative to the repository root. The first two sections map [semantic-rules.cjs](../primitives/semantic-rules.cjs) and [draft-choice-binding.cjs](../primitives/draft-choice-binding.cjs); the flow section maps [check-flows.cjs](../primitives/check-flows.cjs). The suites also build rejected cases in memory in [check-conformance.cjs](../primitives/check-conformance.cjs) and [check-flow-properties.cjs](../primitives/check-flow-properties.cjs); these are not named JSON fixtures. Each entry distinguishes checked-in fixtures, in-memory cases, and whether the thrown message is pinned.
+Fixture paths are repository-root-relative unless they are filenames under `primitives/flows`; those names are relative to that directory. The first two sections map [semantic-rules.cjs](../primitives/semantic-rules.cjs) and [draft-choice-binding.cjs](../primitives/draft-choice-binding.cjs); the flow section maps [check-flows.cjs](../primitives/check-flows.cjs). The suites also build rejected cases in memory in [check-conformance.cjs](../primitives/check-conformance.cjs) and [check-flow-properties.cjs](../primitives/check-flow-properties.cjs); these are not named JSON fixtures. Each entry distinguishes checked-in fixtures, in-memory cases, and whether the thrown message is pinned.
 
 ## Semantic checks
 
@@ -13,15 +13,11 @@ Fixture paths are relative to the repository root. The first two sections map [s
 - **SEM-OPTION-SHAPE**
   - Rule: Option lists contain option objects with string IDs; the versioned schemas check this shape before semantic validation.
   - Fixture: No semantic-only fixture; schema-invalid shapes are rejected first.
-  - Exact Node error: `options must contain option objects with IDs`.
-  - Exact Node error: `payload.options must contain option objects with IDs`.
-  - Exact Node error: `sourceContext.options must contain option objects with IDs`.
-  - Exact Node error: `record.sourceContext.options must contain option objects with IDs`.
+  - Observed Node messages (not pinned by tests): `options must contain option objects with IDs`; `payload.options must contain option objects with IDs`; `sourceContext.options must contain option objects with IDs`; `record.sourceContext.options must contain option objects with IDs`.
 - **SEM-SOURCE-OPTIONS**
   - Rule: Every source operation includes options ([Operation](../primitives/operation.md)).
   - Fixture: No semantic-only fixture; the schemas reject missing `sourceContext.options` first.
-  - Exact Node error: `sourceContext.options is required for a source operation`.
-  - Exact Node error in a mailbox record: `record.sourceContext.options is required for a source operation`.
+  - Observed Node messages (not pinned by tests): `sourceContext.options is required for a source operation`; `record.sourceContext.options is required for a source operation`.
 - **GAP-OPTION-IDS-COPIES**
   - Rule: The checker applies the same uniqueness rule to event payload, source-operation, and mailbox-record option lists. Contract text does not explicitly extend the ask rule to these copied lists.
   - Fixture: No named JSON fixture; `check-conformance.cjs` generates duplicate lists for these paths (seed `20261215`).
@@ -55,17 +51,17 @@ The option-shape and source-options entries map the semantic helper's direct-cal
   - Rule: The operation's `draftHash` equals the reviewed draft's `hash` ([Reply delivery](reply-delivery.md)).
   - Fixture: `primitives/flows/hash-broken.json`; generated mismatch cases in `check-conformance.cjs` (`draftHashMismatchCases`, seed `20261222`).
   - Exact helper error: `operation.draftHash must match draft.hash`.
-  - Exact flow assertion: `reviewed choice binding`.
+  - Flow test match: `/reviewed choice binding/` (unanchored; does not pin the full error message).
 - **DRAFT-CHOICE**
   - Rule: When a reviewed draft carries a choice, preserve its offered option ID in `operation.payload.choice` and `operation.sourceContext.answers.choice` ([Draft](../primitives/draft.md), [Operation](../primitives/operation.md)).
   - Fixture: `primitives/examples/bindings/draft-operation-choice-mismatch.json`; `primitives/flows/choice-broken.json`; generated matching cases in `check-conformance.cjs` (seed `20261221`).
   - Exact helper error: `draft.choice, operation.payload.choice, and operation.sourceContext.answers.choice must be present together and match`.
-  - Exact flow assertion: `reviewed choice binding`.
+  - Flow test match: `/reviewed choice binding/` (unanchored; does not pin the full error message).
 - **GAP-DRAFT-CHOICE-PRESENCE**
   - Rule: When the draft has no choice, the helper rejects operation choice fields; the contract does not state whether operation-only choices are invalid.
   - Fixture: In-memory partial-presence cases in `check-conformance.cjs` (`choiceBindingCases`, seed `20261220`) and `check-flow-properties.cjs`; no named JSON fixture isolates missing fields.
   - Exact helper error: `draft.choice, operation.payload.choice, and operation.sourceContext.answers.choice must be present together and match`.
-  - Exact flow assertion: `reviewed choice binding`.
+  - Flow test match: `/reviewed choice binding/` (unanchored; does not pin the full error message).
 
 ## Flow assertion map
 
@@ -87,7 +83,7 @@ Each ID below maps to one assertion expression in [check-flows.cjs](../primitive
 - **GAP-INTAKE-SOURCE** (`check-flows.cjs:37`): the event source equals the ask source.
   Fixture and error: `intake.json` passes; no broken fixture targets this equality; Node has no authored message.
 - **GAP-INTAKE-OWNER** (`check-flows.cjs:38`): the event owner equals the ask owner.
-  Fixture and error: `check-flow-properties.cjs` changes the ask owner to `core-2` in memory; the pinned error is `intake owner`. `owner-broken.json` changes the receipt owner instead.
+  Fixture and error: `check-flow-properties.cjs` changes the ask owner to `core-2` in memory and matches `/intake owner/` (unanchored; not an exact-message requirement). `owner-broken.json` changes the receipt owner instead.
 - **GAP-INTAKE-SESSION** (`check-flows.cjs:39`): the event object equals the ask session ID.
   Fixture and error: `intake.json` passes; no broken fixture targets this equality; Node has no authored message.
 - **GAP-INTAKE-REVISION** (`check-flows.cjs:40`): the event revision equals the ask revision.
@@ -101,7 +97,7 @@ Each ID below maps to one assertion expression in [check-flows.cjs](../primitive
 - **GAP-INTAKE-ITEM-KIND** (`check-flows.cjs:44`): the derived item kind is `ask`.
   Fixture and error: `intake.json` passes; no broken fixture targets this event-to-item mapping; Node has no authored message.
 - **GAP-INTAKE-ITEM-ASK-ID** (`check-flows.cjs:45`): the item's `askId` equals the ask ID.
-  Fixture and error: `intake-broken.json` changes only this binding; the generated ask-ID property in `check-flow-properties.cjs` also rejects mismatches but does not pin the thrown message. Exact checker message: `intake ask ID`.
+  Fixture and error: `intake-broken.json` changes only this binding; the generated ask-ID property in `check-flow-properties.cjs` also rejects mismatches but does not pin the thrown message. The broken-flow test matches `/intake ask ID/` (unanchored; not an exact-message requirement).
 - **GAP-INTAKE-ITEM-REVISION** (`check-flows.cjs:46`): the item's revision equals the ask revision.
   Fixture and error: `intake.json` passes; no broken fixture targets this equality; Node has no authored message.
 - **FLOW-INTAKE-DRAFT-ASK-ID** (`check-flows.cjs:47`): the reply draft's ask ID equals the ask ID ([Draft](../primitives/draft.md)).
@@ -112,15 +108,15 @@ Each ID below maps to one assertion expression in [check-flows.cjs](../primitive
   Fixture and error: `intake.json` passes; no broken fixture targets this equality; Node has no authored message.
 - **GAP-INTAKE-DRAFT-RECIPIENT** (`check-flows.cjs:50`): the draft recipient equals the ask source. The contract binds a draft to a recipient but does not explicitly equate it with the ask source.
   Fixture and error: `intake.json` passes; no named fixture or property mutation targets this equality; Node has no authored message.
-- **FLOW-INTAKE-DRAFT-QUESTION** (`check-flows.cjs:51`): the draft question equals the ask title ([Draft](../primitives/draft.md)).
+- **GAP-INTAKE-DRAFT-QUESTION** (`check-flows.cjs:51`): the draft question equals the ask title; [Draft](../primitives/draft.md) binds a draft to its question but does not require equality with the ask title.
   Fixture and error: `intake.json` passes; no broken fixture targets this equality; Node has no authored message.
 - **FLOW-INTAKE-DRAFT-EXPIRY** (`check-flows.cjs:52`): the draft expiry equals the ask expiry ([Draft](../primitives/draft.md)).
   Fixture and error: `intake.json` passes; no broken fixture targets this equality; Node has no authored message.
 - **FLOW-INTAKE-DRAFT-REVIEWED** (`check-flows.cjs:53`): the draft is marked reviewed ([Reply delivery](reply-delivery.md)).
   Fixture and error: `intake.json` passes; no broken fixture targets this assertion; Node has no authored message.
 - **FLOW-INTAKE-DRAFT-CHOICE** (`check-flows.cjs:54`): the reviewed intake choice satisfies the supported `DRAFT-CHOICE` binding; operation choice fields without a draft choice are recorded as `GAP-DRAFT-CHOICE-PRESENCE`.
-  Fixture and error: `choice-broken.json` and `hash-broken.json`; `check-flow-properties.cjs` also varies choice-field presence in memory. Exact flow assertion: `reviewed choice binding`.
-- **FLOW-INTAKE-OFFER** (`check-flows.cjs:55`): operation offer equals the ask ID ([Source route](source-route.md)).
+  Fixture and error: `choice-broken.json` and `hash-broken.json`; `check-flow-properties.cjs` also varies choice-field presence in memory. The flow test matches `/reviewed choice binding/` (unanchored; not an exact-message requirement).
+- **GAP-INTAKE-OFFER** (`check-flows.cjs:55`): operation offer equals the ask ID. [Source route](source-route.md) requires binding to the exact offer but does not define that offer as the ask ID.
   Fixture and error: `intake.json` passes; no broken fixture targets this equality; Node has no authored message.
 - **GAP-INTAKE-LIFECYCLE** (`check-flows.cjs:56`): the operation lifecycle is `open` for the live ask; the contract does not define this lifecycle value.
   Fixture and error: `intake.json` passes; no named fixture or property mutation targets this assertion; Node has no authored message.
@@ -143,9 +139,9 @@ Each ID below maps to one assertion expression in [check-flows.cjs](../primitive
 - **FLOW-INTAKE-RECEIPT-KIND** (`check-flows.cjs:65`): the returned event has kind `receipt` ([Event](../primitives/event.md)).
   Fixture and error: `intake.json` passes; no broken fixture targets this assertion; Node has no authored message.
 - **GAP-INTAKE-RECEIPT-OWNER** (`check-flows.cjs:66`): receipt owner equals the question event owner.
-  Fixture and error: `owner-broken.json`; `check-flow-properties.cjs` varies the owner in memory (seed `20261219`). Exact Node message: `receipt owner`.
+  Fixture and error: `owner-broken.json`; `check-flow-properties.cjs` varies the owner in memory (seed `20261219`). The tests match `/receipt owner/` (unanchored; not an exact-message requirement).
 - **GAP-INTAKE-RECEIPT-SEQUENCE** (`check-flows.cjs:67`): receipt owner sequence is greater than the question event sequence.
-  Fixture and error: `sequence-broken.json`; `check-flow-properties.cjs` varies both values in memory (seed `20261220`). Exact Node message: `owner sequence must advance`.
+  Fixture and error: `sequence-broken.json`; `check-flow-properties.cjs` varies both values in memory (seed `20261220`). The tests match `/owner sequence must advance/` (unanchored; not an exact-message requirement).
 - **FLOW-INTAKE-DELIVERY-LEVEL** (`check-flows.cjs:68`): receipt level is `picked up` when the target acknowledges pickup ([Delivery level](../primitives/delivery-level.md)).
   Fixture and error: `intake.json` passes; no broken fixture targets this assertion; Node has no authored message.
 - **GAP-INTAKE-RECEIPT-KEY** (`check-flows.cjs:69`): receipt source, account, object, and occurrence equal the derived item's key.
@@ -158,7 +154,7 @@ Each ID below maps to one assertion expression in [check-flows.cjs](../primitive
 - **GAP-SNAPSHOT-OWNER-SET** (`check-flows.cjs:73`): the next snapshot cursor has the same owner keys.
   Contract basis: [Snapshot and cursor](snapshot-and-cursor.md) specifies per-owner cursors, not equality of owner sets between snapshots; no broken fixture targets this assertion.
 - **GAP-SNAPSHOT-STRICT-ADVANCE** (`check-flows.cjs:74`): every owner cursor strictly advances between these snapshots.
-  Fixture and error: `snapshots-broken.json`; exact Node message: `cursor must advance`. The contract defines the last validated sequence but not this strict-advance condition.
+  Fixture and error: `snapshots-broken.json`; the broken-flow test matches `/cursor must advance/` (unanchored; not an exact-message requirement). The contract defines the last validated sequence but not this strict-advance condition.
 - **GAP-SNAPSHOT-ITEMS** (`check-flows.cjs:75`): both snapshots contain identical items.
   Fixture and error: `snapshots.json` passes; no broken fixture targets item equality; Node has no authored message.
 
@@ -171,7 +167,7 @@ Each ID below maps to one assertion expression in [check-flows.cjs](../primitive
 - **GAP-DELIVERY-ACTION** (`check-flows.cjs:79`): the flow binds a follow-up draft to an operation whose action is `follow-up`; the [Operation schema](../primitives/operation.v1.schema.json) permits this value, but the contract does not state this cross-field relation.
   Fixture and error: `delivery.json` passes; no named fixture or property mutation targets this assertion; Node has no authored message.
 - **FLOW-DELIVERY-DRAFT-HASH** (`check-flows.cjs:80`): operation draft hash equals the draft hash ([Reply delivery](reply-delivery.md)).
-  Fixture and error: `check-flow-properties.cjs` mutates the draft hash in memory and asserts rejection without pinning the thrown message (test label: `follow-up must bind draft hash`). `check-conformance.cjs` also generates hash mismatches (seed `20261222`); `hash-broken.json` exercises the flow assertion `reviewed choice binding`.
+  Fixture and error: `check-flow-properties.cjs` mutates the draft hash in memory and asserts rejection without pinning the thrown message (test label: `follow-up must bind draft hash`). `check-conformance.cjs` also generates hash mismatches (seed `20261222`); `hash-broken.json` reaches the flow test's unanchored `/reviewed choice binding/` match.
 - **FLOW-DELIVERY-SESSION** (`check-flows.cjs:81`): operation target session equals the draft session ([Follow-up](follow-up.md)).
   Fixture and error: `check-flow-properties.cjs` mutates the draft session in memory and asserts rejection without pinning the thrown message (test label: `follow-up must bind draft session`).
 - **FLOW-DELIVERY-SOURCE** (`check-flows.cjs:82`): operation target source equals the draft recipient ([Follow-up](follow-up.md)).
@@ -185,7 +181,7 @@ Each ID below maps to one assertion expression in [check-flows.cjs](../primitive
 - **FLOW-DELIVERY-RECEIPT-KIND** (`check-flows.cjs:86`): the returned event has kind `receipt` ([Event](../primitives/event.md)).
   Fixture and error: `delivery.json` passes; no broken fixture targets this assertion; Node has no authored message.
 - **GAP-DELIVERY-RECEIPT-ID** (`check-flows.cjs:87`): receipt payload operation ID equals the operation ID.
-  Fixture and error: `delivery-broken.json`; exact Node message: `delivery receipt ID`. Contract pages do not name this receipt payload field.
+  Fixture and error: `delivery-broken.json`; the broken-flow test matches `/delivery receipt ID/` (unanchored; not an exact-message requirement). Contract pages do not name this receipt payload field.
 - **GAP-DELIVERY-RECEIPT-SESSION** (`check-flows.cjs:88`): receipt object equals the operation target session.
   Fixture and error: `delivery.json` passes; no broken fixture targets this equality; Node has no authored message.
 - **GAP-DELIVERY-RECEIPT-TARGET** (`check-flows.cjs:89`): receipt source, account, and object equal the operation target.
@@ -193,44 +189,44 @@ Each ID below maps to one assertion expression in [check-flows.cjs](../primitive
 - **FLOW-DELIVERY-RECEIPT-LEVEL** (`check-flows.cjs:90`): receipt level is `picked up` ([Delivery level](../primitives/delivery-level.md)).
   Fixture and error: `delivery.json` passes; no broken fixture targets this assertion; Node has no authored message.
 
-## Existing broken-flow assertion messages
+## Existing broken-flow assertion matches
 
-The `assert.throws` checks in `check-flows.cjs` require these exact messages from their broken copies:
+The `assert.throws` checks in `check-flows.cjs` match these unanchored regular expressions against the thrown messages. They do not pin the full error text:
 
 - **GAP-INTAKE-ITEM-ASK-ID**
   - Rule: Item ask ID differs.
   - Source assertion: `check-flows.cjs:104`.
   - Fixture: `primitives/flows/intake-broken.json`.
-  - Exact Node error: `intake ask ID`.
+  - Expected message match: `/intake ask ID/`.
 - **GAP-INTAKE-RECEIPT-OWNER**
   - Rule: Receipt owner differs.
   - Source assertion: `check-flows.cjs:116`.
   - Fixture: `primitives/flows/owner-broken.json`.
-  - Exact Node error: `receipt owner`.
+  - Expected message match: `/receipt owner/`.
 - **GAP-INTAKE-RECEIPT-SEQUENCE**
   - Rule: The receipt owner sequence does not advance.
   - Source assertion: `check-flows.cjs:116`.
   - Fixture: `primitives/flows/sequence-broken.json`.
-  - Exact Node error: `owner sequence must advance`.
+  - Expected message match: `/owner sequence must advance/`.
 - **FLOW-INTAKE-DRAFT-CHOICE**
   - Rule: The draft and operation choices disagree.
   - Source assertion: `check-flows.cjs:116`.
   - Fixture: `primitives/flows/choice-broken.json`.
-  - Exact Node error: `reviewed choice binding`.
+  - Expected message match: `/reviewed choice binding/`.
 - **DRAFT-HASH**
   - Rule: Operation draft hash differs.
   - Source assertion: `check-flows.cjs:116`.
   - Fixture: `primitives/flows/hash-broken.json`.
-  - Exact Node error: `reviewed choice binding`.
+  - Expected message match: `/reviewed choice binding/`.
 - **GAP-SNAPSHOT-STRICT-ADVANCE**
   - Rule: Cursor does not advance.
   - Source assertion: `check-flows.cjs:104`.
   - Fixture: `primitives/flows/snapshots-broken.json`.
-  - Exact Node error: `cursor must advance`.
+  - Expected message match: `/cursor must advance/`.
 - **GAP-DELIVERY-RECEIPT-ID**
   - Rule: Receipt operation ID differs.
   - Source assertion: `check-flows.cjs:104`.
   - Fixture: `primitives/flows/delivery-broken.json`.
-  - Exact Node error: `delivery receipt ID`.
+  - Expected message match: `/delivery receipt ID/`.
 
 The flow rows identify property mutations that reach the corresponding assertion; a mutation rejected by an earlier check does not cover a later row. Rows without a named fixture or listed mutation have no targeted negative case. Some property cases assert only that an exception occurs, not a fixed thrown message. `GAP-` IDs identify contract text that remains unstated; they do not prescribe Rust behavior.
