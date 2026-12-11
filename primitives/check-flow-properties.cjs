@@ -183,3 +183,14 @@ fc.assert(fc.property(fc.constantFrom('sealedPayload', 'expiresAt', 'askId'), fc
 fc.assert(fc.property(fc.stringMatching(/^[a-z]{1,12}$/), (expiry) => {
   const envelope = read('relay-transport')[1].message; envelope.expiresAt = expiry; assert.equal(schemas['relay-envelope'](envelope), false);
 }), { seed: 20261228, numRuns: 1000 });
+
+// PR 76 re-review: relay cursors fit safe integers.
+for (const value of [9007199254740992, 1e300]) {
+  const flow = read('relay-transport'); flow[1].message.cursor = value; flow[2].message.payload.cursor = value;
+  assert.equal(schemas['relay-envelope'](flow[1].message), false, 'envelope cursor'); assert.equal(schemas.transport(flow[2].message), false, 'transport cursor');
+}
+fc.assert(fc.property(fc.integer({ min: 0, max: 100000 }), fc.boolean(), (delta, tooLarge) => {
+  const value = tooLarge ? 9007199254740992 + delta : 9007199254740991 - delta;
+  const flow = read('relay-transport'); flow[1].message.cursor = value; flow[2].message.payload.cursor = value;
+  assert.equal(schemas['relay-envelope'](flow[1].message), !tooLarge); assert.equal(schemas.transport(flow[2].message), !tooLarge);
+}), { seed: 20261229, numRuns: 1000 });

@@ -28,7 +28,7 @@ A revoked or unverified device, unknown identity, expired grant, or unsupported 
 
 ## Versions
 
-The version 1 transport message is defined by [transport.v1.schema.json](transport.v1.schema.json), with `version`, `messageId`, `transportKind` (`local`, `remote`, or `relay`), `role` (`screen-to-core` or `core-to-core`), `deviceId`, `grantId`, `mode` (`read-only` or `control`), `action` (`read` or `change`), `revocationChecked`, `stale`, `payload`, and optional `envelopeId` and `envelopeVersion` (required for `relay`). Relay messages use the `read` action and a payload containing only a nonnegative integer `cursor`. Each transport protocol is versioned independently from core events.
+The version 1 transport message is defined by [transport.v1.schema.json](transport.v1.schema.json), with `version`, `messageId`, `transportKind` (`local`, `remote`, or `relay`), `role` (`screen-to-core` or `core-to-core`), `deviceId`, `grantId`, `mode` (`read-only` or `control`), `action` (`read` or `change`), `revocationChecked`, `stale`, `payload`, and optional `envelopeId` and `envelopeVersion` (required for `relay`). Relay messages use the `read` action and a payload containing only an integer `cursor` from zero through 9007199254740991. Each transport protocol is versioned independently from core events.
 
 ## Checks
 

@@ -38,7 +38,7 @@
         "required": ["envelopeId", "envelopeVersion"],
         "properties": {
           "action": { "const": "read" },
-          "payload": { "properties": { "cursor": { "type": "integer", "minimum": 0 } }, "required": ["cursor"], "additionalProperties": false }
+          "payload": { "properties": { "cursor": { "type": "integer", "minimum": 0, "maximum": 9007199254740991 } }, "required": ["cursor"], "additionalProperties": false }
         }
       }
     }
