@@ -224,6 +224,29 @@ function runSemanticProperties() {
   );
 
   const bindingFixture = readJson(path.join(examplesDir, 'bindings', 'draft-operation-choice.json'));
+  const nonEmptyUniqueOptions = fc.uniqueArray(optionIdArb, { minLength: 1, maxLength: 12 }).map((ids) => (
+    ids.map((id, index) => ({ id, label: `Option ${index}` }))
+  ));
+  const draftHashArb = fc.stringMatching(/^[a-z0-9][a-z0-9-]{0,39}$/);
+  const matchingChoiceCases = nonEmptyUniqueOptions.chain((options) => {
+    const selectedChoice = fc.constantFrom(...options.map((option) => option.id));
+    return fc.tuple(selectedChoice, draftHashArb).map(([choice, hash]) => ({ options, choice, hash }));
+  });
+  assertProperty(
+    fc.property(matchingChoiceCases, ({ options, choice, hash }) => {
+      const pair = cloneJson(bindingFixture);
+      pair.operation.sourceContext.options = options;
+      pair.draft.hash = hash;
+      pair.operation.draftHash = hash;
+      pair.draft.choice = choice;
+      pair.operation.payload.choice = choice;
+      pair.operation.sourceContext.answers.choice = choice;
+      return draftChoiceBindingErrors(pair.draft, pair.operation).length === 0;
+    }),
+    { numRuns: runs, seed: 20261221 },
+    'a matching offered draft choice and hash are accepted',
+  );
+
   const choiceBindingCases = fc.tuple(
     optionIdArb,
     optionIdArb,
@@ -231,15 +254,14 @@ function runSemanticProperties() {
     fc.boolean(),
     fc.boolean(),
     fc.boolean(),
-    fc.boolean(),
   );
   assertProperty(
     fc.property(
       choiceBindingCases,
-      ([draftChoice, payloadChoice, answerChoice, draftPresent, payloadPresent, answerPresent, hashMatches]) => {
+      ([draftChoice, payloadChoice, answerChoice, draftPresent, payloadPresent, answerPresent]) => {
         const pair = cloneJson(bindingFixture);
         pair.draft.hash = 'reviewed-hash';
-        pair.operation.draftHash = hashMatches ? pair.draft.hash : 'stale-hash';
+        pair.operation.draftHash = pair.draft.hash;
         if (draftPresent) pair.draft.choice = draftChoice;
         else delete pair.draft.choice;
         if (payloadPresent) pair.operation.payload.choice = payloadChoice;
@@ -251,16 +273,39 @@ function runSemanticProperties() {
         const allPresent = draftPresent && payloadPresent && answerPresent;
         const choicesMatch = draftChoice === payloadChoice && draftChoice === answerChoice;
         const choiceMatches = allAbsent || (allPresent && choicesMatch);
-        const expectedErrors = [
-          !hashMatches && DRAFT_HASH_BINDING_ERROR,
-          !choiceMatches && DRAFT_CHOICE_BINDING_ERROR,
-        ].filter(Boolean).sort();
+        const expectedErrors = choiceMatches ? [] : [DRAFT_CHOICE_BINDING_ERROR];
         return JSON.stringify(draftChoiceBindingErrors(pair.draft, pair.operation).sort())
           === JSON.stringify(expectedErrors);
       },
     ),
     { numRuns: runs, seed: 20261220 },
-    'a reviewed draft hash and selected choice match the operation answer fields',
+    'a reviewed draft choice is absent everywhere or present and equal in all typed fields',
+  );
+
+  const draftHashMismatchCases = nonEmptyUniqueOptions.chain((options) => {
+    const selectedChoice = fc.constantFrom(...options.map((option) => option.id));
+    const distinctHashes = fc.uniqueArray(draftHashArb, { minLength: 2, maxLength: 2 });
+    return fc.tuple(selectedChoice, distinctHashes).map(([choice, [draftHash, operationHash]]) => ({
+      options,
+      choice,
+      draftHash,
+      operationHash,
+    }));
+  });
+  assertProperty(
+    fc.property(draftHashMismatchCases, ({ options, choice, draftHash, operationHash }) => {
+      const pair = cloneJson(bindingFixture);
+      pair.operation.sourceContext.options = options;
+      pair.draft.hash = draftHash;
+      pair.operation.draftHash = operationHash;
+      pair.draft.choice = choice;
+      pair.operation.payload.choice = choice;
+      pair.operation.sourceContext.answers.choice = choice;
+      return JSON.stringify(draftChoiceBindingErrors(pair.draft, pair.operation).sort())
+        === JSON.stringify([DRAFT_HASH_BINDING_ERROR]);
+    }),
+    { numRuns: runs, seed: 20261222 },
+    'a stale operation draftHash is rejected when all offered choice fields match',
   );
   const optionPathCases = [
     {
@@ -312,9 +357,6 @@ function runSemanticProperties() {
     'every contract-defined option list rejects duplicate IDs without treating opaque payload options as a choice list',
   );
 
-  const nonEmptyUniqueOptions = fc.uniqueArray(optionIdArb, { minLength: 1, maxLength: 12 }).map((ids) => (
-    ids.map((id, index) => ({ id, label: `Option ${index}` }))
-  ));
   const operationChoiceCases = nonEmptyUniqueOptions.chain((options) => {
     const offeredId = fc.constantFrom(...options.map((option) => option.id));
     const unofferedId = optionIdArb.filter((id) => !options.some((option) => option.id === id));
@@ -469,4 +511,4 @@ assert.deepEqual([...allInvalidFiles].sort(), [...consumedInvalids].sort(), 'Eve
 require('./check-draft.cjs');
 require('./check-operation.cjs');
 console.log(`Validated ${schemas.length} schemas, ${exampleCount} examples and ${invalidFixtureCount} rejection fixtures.`);
-console.log(`Choice, journal ownership and mailbox semantics passed ${propertyRuns} generated cases in each of ten seeded property runs.`);
+console.log(`Choice, journal ownership and mailbox semantics passed ${propertyRuns} generated cases in each of twelve seeded property runs.`);
