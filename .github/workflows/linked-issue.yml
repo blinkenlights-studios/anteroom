@@ -1,0 +1,156 @@
+name: Linked issue
+
+on:
+  pull_request:
+    types: [opened, edited, reopened, synchronize, ready_for_review]
+
+permissions:
+  issues: read
+  pull-requests: read
+
+jobs:
+  linked-issue:
+    name: linked issue
+    runs-on: ubuntu-latest
+    steps:
+      - name: Validate linked issue
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR_AUTHOR: ${{ github.event.pull_request.user.login }}
+          PR_BODY: ${{ github.event.pull_request.body }}
+        run: |
+          set -euo pipefail
+
+          case "${PR_AUTHOR}" in
+            'dependabot[bot]'|'github-actions[bot]')
+              echo "Bot pull requests are exempt from the linked-issue requirement."
+              exit 0
+              ;;
+          esac
+
+          references=()
+          while IFS= read -r number; do
+            [[ -n "${number}" ]] && references+=("${number}")
+          done < <(
+            python3 - <<'PY'
+          import os
+          import re
+
+          body = os.environ.get("PR_BODY", "")
+          directive = re.compile(
+              r"^ {0,3}(?:closes|fixes|resolves|refs)[ \t]+#([0-9]+)\b",
+              re.IGNORECASE,
+          )
+          references = []
+          fence = None
+          in_html_comment = False
+          inline_code_length = None
+          for line in body.splitlines():
+              if fence is not None:
+                  closing = re.match(r"^ {0,3}(`+|~+)[ \t]*$", line)
+                  if (
+                      closing is not None
+                      and closing.group(1)[0] == fence[0]
+                      and len(closing.group(1)) >= fence[1]
+                  ):
+                      fence = None
+                  continue
+
+              line_started_in_comment = in_html_comment
+              line_started_in_code = inline_code_length is not None
+              opening = re.match(r"^ {0,3}(`{3,}|~{3,})", line)
+              if (
+                  not line_started_in_comment
+                  and not line_started_in_code
+                  and opening is not None
+              ):
+                  marker = opening.group(1)
+                  fence = (marker[0], len(marker))
+                  inline_code_length = None
+                  continue
+              if (
+                  not line_started_in_comment
+                  and not line_started_in_code
+                  and (line.startswith("    ") or line.startswith("\t"))
+              ):
+                  continue
+
+              comment_start = None
+              index = 0
+              while index < len(line):
+                  if in_html_comment:
+                      comment_end = line.find("-->", index)
+                      if comment_end < 0:
+                          break
+                      in_html_comment = False
+                      index = comment_end + 3
+                      continue
+                  if line.startswith("<!--", index) and inline_code_length is None:
+                      if comment_start is None:
+                          comment_start = index
+                      in_html_comment = True
+                      index += 4
+                      continue
+                  if line[index] == "`":
+                      marker = re.match(r"`+", line[index:])
+                      marker_length = len(marker.group())
+                      if inline_code_length is None:
+                          inline_code_length = marker_length
+                      elif marker_length == inline_code_length:
+                          inline_code_length = None
+                      index += marker_length
+                      continue
+                  index += 1
+
+              visible = line[:comment_start] if comment_start is not None else line
+              if line_started_in_comment or line_started_in_code:
+                  continue
+              match = directive.match(visible)
+              if match is not None:
+                  references.append(match.group(1))
+
+          for number in references:
+              print(number)
+          PY
+          )
+
+          if ((${#references[@]} == 0)); then
+            echo "The pull request body must contain a directive line for an open issue (for example, Refs #123)." >&2
+            exit 1
+          fi
+
+          qualifying_issue=""
+          api_failure=0
+          for number in "${references[@]}"; do
+            if api_output="$(gh api --include "repos/${GITHUB_REPOSITORY}/issues/${number}" 2>/dev/null)"; then
+              request_status=0
+            else
+              request_status=$?
+            fi
+
+            response_status="$(awk '$1 ~ /^HTTP\// { status = $2 } END { if (status != "") print status }' <<<"${api_output}")"
+            if [[ "${response_status}" == "404" ]]; then
+              continue
+            fi
+            if [[ ${request_status} -ne 0 || "${response_status}" != "200" ]]; then
+              api_failure=1
+              continue
+            fi
+
+            response_without_headers="${api_output//$'\r'/}"
+            response_body="${response_without_headers##*$'\n\n'}"
+            expected_repository_url="https://api.github.com/repos/${GITHUB_REPOSITORY}"
+            if jq -e --arg repository_url "${expected_repository_url}" '.state == "open" and .repository_url == $repository_url and (has("pull_request") | not)' >/dev/null <<<"${response_body}"; then
+              qualifying_issue="${number}"
+            fi
+          done
+
+          if [[ -n "${qualifying_issue}" ]]; then
+            echo "Found open issue #${qualifying_issue} in this repository."
+          elif ((api_failure != 0)); then
+            echo "The GitHub API request failed while verifying issue references; retry this check before changing links." >&2
+            exit 1
+          else
+            echo "None of the referenced numbers is an open issue in this repository." >&2
+            exit 1
+          fi

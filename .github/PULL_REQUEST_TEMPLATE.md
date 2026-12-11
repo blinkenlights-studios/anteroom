@@ -1,4 +1,6 @@
-<!-- markdownlint-disable MD041 -- template body starts at H2 -->
+Closes #
+<!-- markdownlint-disable-file MD041 -->
+<!-- Link the open issue this pull request answers. -->
 <!-- The pull-request title must follow Conventional Commits: type(scope): summary -->
 
 ## What does this change?

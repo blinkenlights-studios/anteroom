@@ -4,6 +4,10 @@ Thanks for wanting to help. This repository is in early development and carries 
 
 Language linters are not configured yet; they will be added once the technology stack is chosen.
 
+## Issues first
+
+Open or pick an issue before starting a pull request. Ideas should start in [GitHub Discussions](https://github.com/blinkenlights-studios/anteroom/discussions). The `linked issue` check requires a directive line such as `Refs #123` for an open issue in this repository; `dependabot[bot]` and `github-actions[bot]` pull requests are exempt.
+
 ## Asking a question or reporting a problem
 
 - Questions and ideas: [GitHub Discussions](https://github.com/blinkenlights-studios/anteroom/discussions)
@@ -24,13 +28,14 @@ Every pull request runs language-neutral checks only:
 | Check | What it does |
 | --- | --- |
 | `actionlint` | Validates the workflow YAML and the shell fragments inside it |
+| `linked issue` | Requires an open-issue directive except for `dependabot[bot]` and `github-actions[bot]`; other bots must also link an issue |
 | `markdownlint` | Lints Markdown files against `.markdownlint.jsonc` |
 | `typos` | Catches spelling mistakes across the repository |
 | `gitleaks` | Scans the git history for committed secrets |
 | `conventional commit title` | Validates the pull-request title against Conventional Commits |
 | `dco` | Requires a `Signed-off-by` trailer matching the author on every commit (Dependabot's own updates are accepted with their standard sign-off) |
 
-They run from [.github/workflows/ci.yml](.github/workflows/ci.yml) at pinned versions, downloading the binaries from their GitHub releases and verifying each download's SHA-256 checksum before use.
+The `linked issue` job runs from [.github/workflows/linked-issue.yml](.github/workflows/linked-issue.yml) on pull-request events. All other checks run from [.github/workflows/ci.yml](.github/workflows/ci.yml) at pinned versions, downloading the binaries from their GitHub releases and verifying each download's SHA-256 checksum before use.
 
 In addition, OSSF Scorecard analyzes the default branch weekly (see [.github/workflows/scorecard.yml](.github/workflows/scorecard.yml)), and Dependabot keeps the pinned GitHub Actions up to date (see [.github/dependabot.yml](.github/dependabot.yml)).
 
@@ -41,6 +46,9 @@ Release automation comes with the first release; how it authenticates gets decid
 The checks run on Linux x86-64 binaries; on macOS or another architecture, substitute the matching asset from each release page. The versions match the pins in the workflow.
 
 ```sh
+# linked-issue behavior suite (requires bash, jq and Python 3)
+python3 -m unittest discover -s tests -v
+
 # actionlint
 curl -fsSL -o actionlint.tar.gz \
   "https://github.com/rhysd/actionlint/releases/download/v1.7.12/actionlint_1.7.12_linux_amd64.tar.gz"
