@@ -4,6 +4,7 @@ const path = require('node:path');
 const { pathToFileURL } = require('node:url');
 const Ajv = require('ajv');
 const { semanticErrors } = require('./semantic-rules.cjs');
+const { draftChoiceBindingErrors } = require('./draft-choice-binding.cjs');
 
 const root = path.resolve(__dirname, '..');
 const ajv = new Ajv({ allErrors: true, strict: false });
@@ -24,7 +25,7 @@ function validateSteps(flow, types) {
   assert.deepEqual(flow.map((step) => step.schema), types, 'step order');
   for (const { schema, message } of flow) {
     assert.ok(schemas[schema](message), `${schema}: ${JSON.stringify(schemas[schema].errors)}`);
-    assert.deepEqual(semanticErrors(message), [], `${schema}: semantic contract failure`);
+    assert.deepEqual(semanticErrors(message, schema), [], `${schema}: semantic contract failure`);
   }
 }
 
@@ -34,6 +35,7 @@ function check(flow, types) {
   if (types[0] === 'event') {
     assert.equal(first.kind, 'question');
     assert.equal(first.source, second.source);
+    assert.equal(first.owner, second.owner, 'intake owner');
     assert.equal(first.object, second.sessionId);
     assert.equal(first.revision, second.revision);
     assert.equal(first.payload.question, second.title);
@@ -49,7 +51,7 @@ function check(flow, types) {
     assert.equal(fourth.question, second.title);
     assert.equal(fourth.expiresAt, second.expiresAt);
     assert.equal(fourth.reviewed, true);
-    assert.equal(fifth.draftHash, fourth.hash);
+    assert.deepEqual(draftChoiceBindingErrors(fourth, fifth), [], 'reviewed choice binding');
     assert.equal(fifth.sourceContext.offer, second.id);
     assert.equal(fifth.sourceContext.lifecycle, 'open');
     assert.equal(fifth.sourceContext.reviewRevision, second.revision);
@@ -61,6 +63,8 @@ function check(flow, types) {
     assert.equal(fifth.state, 'recorded');
     assert.equal(sixth.payload.operationId, fifth.id);
     assert.equal(sixth.kind, 'receipt');
+    assert.equal(sixth.owner, first.owner, 'receipt owner');
+    assert.ok(sixth.ownerSequence > first.ownerSequence, 'owner sequence must advance');
     assert.equal(sixth.payload.deliveryLevel, 'picked up');
     for (const key of ['source', 'account', 'object', 'occurrence']) assert.equal(sixth[key], third.key[key]);
   } else if (types[0] === 'snapshot') {
@@ -99,6 +103,18 @@ for (const [name, types] of Object.entries(flows)) {
   const reasons = { intake: /intake ask ID/, snapshots: /cursor must advance/, delivery: /delivery receipt ID/ };
   assert.throws(() => check(broken, types), reasons[name], `${name} broken copy must fail for its intended reason`);
   console.log(`${name}: valid flow passed; broken flow rejected`);
+}
+
+for (const [name, reason] of Object.entries({
+  'owner-broken': /receipt owner/,
+  'sequence-broken': /owner sequence must advance/,
+  'choice-broken': /reviewed choice binding/,
+  'hash-broken': /reviewed choice binding/,
+})) {
+  const broken = read(name);
+  validateSteps(broken, flows.intake);
+  assert.throws(() => check(broken, flows.intake), reason, `${name} must fail for its intended reason`);
+  console.log(`${name}: intended binding rejected`);
 }
 
 module.exports = { check, flows, read };

@@ -34,6 +34,7 @@ fc.assert(fc.property(fc.oneof(fc.constant('operation-1'), fc.stringMatching(/^o
 }), { seed: 20261213, numRuns: 1000 });
 fc.assert(fc.property(fc.oneof(fc.constantFrom('blue', 'green'), fc.stringMatching(/^[a-z0-9]{1,12}$/)), (choice) => {
   const flow = read('intake');
+  flow[3].message.choice = choice;
   flow[4].message.payload.choice = choice;
   flow[4].message.sourceContext.answers.choice = choice;
   if (choice === 'green') {
@@ -44,6 +45,36 @@ fc.assert(fc.property(fc.oneof(fc.constantFrom('blue', 'green'), fc.stringMatchi
   if (choice === 'blue' || choice === 'green') check(flow, flows.intake);
   else assert.throws(() => check(flow, flows.intake));
 }), { seed: 20261214, numRuns: 1000 });
+fc.assert(fc.property(fc.oneof(fc.constant('core-1'), fc.stringMatching(/^core-[a-z0-9]{1,12}$/)), (owner) => {
+  const flow = read('intake');
+  flow[5].message.owner = owner;
+  if (owner === flow[0].message.owner) check(flow, flows.intake);
+  else assert.throws(() => check(flow, flows.intake), /receipt owner/);
+}), { seed: 20261219, numRuns: 1000 });
+
+fc.assert(fc.property(fc.integer({ min: 0, max: 10000 }), fc.integer({ min: 0, max: 10000 }), (before, after) => {
+  const flow = read('intake');
+  flow[0].message.ownerSequence = before;
+  flow[5].message.ownerSequence = after;
+  if (after > before) check(flow, flows.intake);
+  else assert.throws(() => check(flow, flows.intake), /owner sequence must advance/);
+}), { seed: 20261220, numRuns: 1000 });
+
+for (const [index, field] of [[3, 'choice'], [4, 'payload'], [4, 'answers']]) {
+  const flow = read('intake');
+  if (field === 'choice') flow[index].message.choice = 'green';
+  else if (field === 'payload') flow[index].message.payload.choice = 'green';
+  else flow[index].message.sourceContext.answers.choice = 'green';
+  assert.throws(() => check(flow, flows.intake), /reviewed choice binding/);
+  const missing = read('intake');
+  if (field === 'choice') delete missing[index].message.choice;
+  else if (field === 'payload') {
+    missing[index].message.payload.note = 'Additional context';
+    delete missing[index].message.payload.choice;
+  } else delete missing[index].message.sourceContext.answers.choice;
+  assert.throws(() => check(missing, flows.intake), /reviewed choice binding/);
+}
+
 for (const [field, value] of Object.entries({ hash: 'other-hash', session: 'other-session', recipient: 'other-source', text: 'Different text' })) {
   const flow = read('delivery');
   flow[0].message[field] = value;
@@ -62,4 +93,4 @@ for (const index of [0, 1, 4]) {
   options.push(structuredClone(options[0]));
   assert.throws(() => check(flow, flows.intake), /semantic contract failure/);
 }
-console.log('Flow identity, choice and cursor properties passed 1000 cases each.');
+console.log('Flow identity, choice, owner, sequence and cursor properties passed 1000 cases each.');

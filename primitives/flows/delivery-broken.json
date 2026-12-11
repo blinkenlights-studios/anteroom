@@ -47,7 +47,9 @@
         "operationId": "operation-2",
         "deliveryLevel": "picked up",
         "proof": "The target acknowledged the operation."
-      }
+      },
+      "owner": "core-1",
+      "ownerSequence": 2
     }
   }
 ]
