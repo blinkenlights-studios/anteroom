@@ -1,0 +1,24 @@
+{
+  "version": 1,
+  "channel": "decision",
+  "operationId": "operation-1",
+  "caller": {
+    "kind": "source",
+    "deviceId": "device-1"
+  },
+  "target": {
+    "key": {
+      "source": "source-1",
+      "account": "account-1",
+      "object": "session-1",
+      "occurrence": "ask-1"
+    },
+    "askId": "ask-1",
+    "revision": 1,
+    "expiresAt": "2030-01-01T00:00:00Z"
+  },
+  "decision": {
+    "scope": "one-shot",
+    "choice": "blue"
+  }
+}
