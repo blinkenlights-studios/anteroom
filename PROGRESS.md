@@ -5,3 +5,7 @@ Times are elapsed hours rounded to hundredths. Rust commands run inside the repo
 ## 1. restore all seven conformance flows (0.03 h)
 
 `npm ci --ignore-scripts && npm test` passed. 20 schemas, 20 examples, 55 rejection fixtures, seven valid flows and eleven deliberate flow failures behaved as expected, zero unexpected failures. Reproduced invalid calendar and missing revocation failures first. Nine storage scenarios were shape-checked only. No runtime or agent calls.
+
+## 2. execute storage scenarios on SQLite and file mailboxes (0.07 h)
+
+`cargo test --test storage` passed 11, failed 0. Nine scenarios plus two regression tests. The initial Cargo dependency fetch hit HTTP 403 at `index.crates.io`. Remaining Rust commands are offline. Installed SQLite CLI and Node/Ajv supply desktop storage and JSON adapters. The callback counter models a wake.

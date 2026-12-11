@@ -1,16 +1,14 @@
 #![forbid(unsafe_code)]
 
-/// Returns the crate name for workspace build and test verification.
-pub const fn crate_name() -> &'static str {
-    env!("CARGO_PKG_NAME")
-}
+pub mod store;
+pub mod wire;
 
-#[cfg(test)]
-mod tests {
-    use super::crate_name;
+pub use wire::{Error, Result, V, check, parse};
 
-    #[test]
-    fn reports_expected_crate_name() {
-        assert_eq!(crate_name(), "anteroom-core");
+pub fn require(condition: bool, reason: &'static str) -> Result<()> {
+    if condition {
+        Ok(())
+    } else {
+        Err(Error(reason))
     }
 }
