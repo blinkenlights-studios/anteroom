@@ -8,7 +8,7 @@ A read-only copy of events and rows moves between cores with a cursor for each o
 
 ## Status and evidence
 
-Design-only specification. No implementation evidence is included in this change.
+Design-only specification. The version 1 schema and examples are validated by `npm test`; no runtime implementation is included in this change.
 
 ## Who defines and implements
 
@@ -28,7 +28,7 @@ The receiving core marks an unavailable or incomplete copy stale. It refuses an 
 
 ## Versions
 
-The sync protocol and event formats are versioned separately.
+The sync protocol and event formats are versioned separately. The version 1 sync message is defined by [sync-message.v1.schema.json](sync-message.v1.schema.json), which binds `owner` and `cursor` to the carried `events` and `items` so every carried event matches `owner`, advances `ownerSequence`, and ends at `cursor`.
 
 ## Checks
 

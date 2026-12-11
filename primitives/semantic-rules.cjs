@@ -43,6 +43,26 @@ function validateOperation(operation, location, errors) {
   }
 }
 
+function validateSyncMessage(message, errors) {
+  const events = Array.isArray(message.events) ? message.events : [];
+  let previousSequence = -1;
+  events.forEach((event, index) => {
+    if (!event || typeof event !== 'object') return;
+    if (event.owner !== message.owner) {
+      errors.push(`events[${index}].owner must match sync message owner`);
+    }
+    if (typeof event.ownerSequence === 'number') {
+      if (event.ownerSequence <= previousSequence) {
+        errors.push(`events[${index}].ownerSequence must strictly increase`);
+      }
+      previousSequence = event.ownerSequence;
+    }
+  });
+  if (events.length > 0 && message.cursor !== previousSequence) {
+    errors.push('cursor must match the last carried ownerSequence');
+  }
+}
+
 function semanticErrors(document, schemaStem) {
   const errors = [];
   if (!document || typeof document !== 'object') return errors;
@@ -64,6 +84,8 @@ function semanticErrors(document, schemaStem) {
         errors.push('acknowledgement.operationId must match record.id');
       }
     }
+  } else if (schemaStem === 'sync-message') {
+    validateSyncMessage(document, errors);
   }
 
   return errors;

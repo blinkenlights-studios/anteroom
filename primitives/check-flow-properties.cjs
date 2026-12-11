@@ -97,4 +97,22 @@ for (const index of [0, 1, 4]) {
   options.push(structuredClone(options[0]));
   assert.throws(() => check(flow, flows.intake), /semantic contract failure/);
 }
+
+fc.assert(fc.property(fc.oneof(fc.constant('core-1'), fc.stringMatching(/^core-[a-z0-9]{1,12}$/)), (owner) => {
+  const flow = read('sync');
+  flow[1].message.owner = owner;
+  flow[1].message.events[0].owner = owner;
+  if (owner === flow[0].message.owner) check(flow, flows.sync);
+  else assert.throws(() => check(flow, flows.sync), /sync owner must stay fixed/);
+}), { seed: 20261221, numRuns: 1000 });
+
+fc.assert(fc.property(fc.integer({ min: 0, max: 10000 }), fc.integer({ min: 0, max: 10000 }), (before, after) => {
+  const flow = read('sync');
+  flow[0].message.cursor = before;
+  flow[0].message.events[0].ownerSequence = before;
+  flow[1].message.cursor = after;
+  flow[1].message.events[0].ownerSequence = after;
+  if (after > before) check(flow, flows.sync);
+  else assert.throws(() => check(flow, flows.sync), /sync cursor must advance/);
+}), { seed: 20261222, numRuns: 1000 });
 console.log('Flow identity, choice, owner, sequence and cursor properties passed 1000 cases each.');

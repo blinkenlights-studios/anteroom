@@ -8,7 +8,7 @@ These language-neutral pages define what crosses a boundary, who owns it, and ho
 |---|---|
 |[Adapter capabilities](adapter-capabilities.md)|Capabilities a source integration declares.|
 |[Ask hold](ask-hold.md)|A live request held until a decision or timeout.|
-|[Core-to-core sync](core-to-core-sync.md)|Read-only event and row copies between cores.|
+|[Core-to-core sync](core-to-core-sync.md) ([v1 schema](sync-message.v1.schema.json))|Read-only event and row copies between cores.|
 |[Create task](create-task.md)|A deliberate request to create a provider item.|
 |[Decision channel](decision-channel.md)|A one-shot decision for an exact pending action.|
 |[Follow-up](follow-up.md)|A new turn sent to an idle session.|
