@@ -2,30 +2,70 @@
 
 This page maps the Node checks to existing contract text; it does not add requirements. Stable IDs name checks by source and field. `GAP-` IDs record assertions whose contract meaning is not explicit; they are not rules for a Rust implementation.
 
-Fixture paths are relative to the repository root. The first two tables map [semantic-rules.cjs](../primitives/semantic-rules.cjs) and [draft-choice-binding.cjs](../primitives/draft-choice-binding.cjs); the flow section maps [check-flows.cjs](../primitives/check-flows.cjs). The suites also build rejected cases in memory in [check-conformance.cjs](../primitives/check-conformance.cjs) and [check-flow-properties.cjs](../primitives/check-flow-properties.cjs); these are not named JSON fixtures. Each row distinguishes checked-in fixtures, in-memory cases, and whether the thrown message is pinned.
+Fixture paths are relative to the repository root. The first two sections map [semantic-rules.cjs](../primitives/semantic-rules.cjs) and [draft-choice-binding.cjs](../primitives/draft-choice-binding.cjs); the flow section maps [check-flows.cjs](../primitives/check-flows.cjs). The suites also build rejected cases in memory in [check-conformance.cjs](../primitives/check-conformance.cjs) and [check-flow-properties.cjs](../primitives/check-flow-properties.cjs); these are not named JSON fixtures. Each entry distinguishes checked-in fixtures, in-memory cases, and whether the thrown message is pinned.
 
 ## Semantic checks
 
-| ID | Contract rule and source | Breaking fixture | Exact Node error |
-| --- | --- | --- | --- |
-| SEM-OPTION-IDS | Option IDs are unique within an ask ([Ask](../primitives/ask.md)). | `primitives/examples/invalid/ask-semantic-duplicate-option-id.json` | `options contains duplicate option IDs` |
-| SEM-OPTION-SHAPE | Option lists contain option objects with string IDs; the versioned schemas check this shape before semantic validation. | No semantic-only fixture; schema-invalid shapes are rejected first. | `options must contain option objects with IDs`; `payload.options must contain option objects with IDs`; `sourceContext.options must contain option objects with IDs`; `record.sourceContext.options must contain option objects with IDs` |
-| SEM-SOURCE-OPTIONS | Every source operation includes options ([Operation](../primitives/operation.md)). | No semantic-only fixture; the schemas reject missing `sourceContext.options` first. | `sourceContext.options is required for a source operation`; mailbox: `record.sourceContext.options is required for a source operation` |
-| GAP-OPTION-IDS-COPIES | The checker applies the same uniqueness rule to event payload, source-operation, and mailbox-record option lists. Contract text does not explicitly extend the ask rule to these copied lists. | No named JSON fixture; `check-conformance.cjs` generates duplicate lists for these paths (seed `20261215`). | `payload.options contains duplicate option IDs`; `sourceContext.options contains duplicate option IDs`; `record.sourceContext.options contains duplicate option IDs` |
-| SEM-CHOICE-ANSWER | A typed choice is an ID in the operation's `sourceContext.options` ([Operation](../primitives/operation.md)). | `primitives/examples/invalid/operation-semantic-unoffered-choice-answer.json`; `primitives/examples/invalid/mailbox-semantic-unoffered-choice-answer.json` | `sourceContext.answers.choice must be an offered option ID`; mailbox: `record.sourceContext.answers.choice must be an offered option ID` |
-| SEM-CHOICE-PAYLOAD | A typed payload choice is an ID in the operation's `sourceContext.options` ([Operation](../primitives/operation.md)). | `primitives/examples/invalid/operation-semantic-unoffered-choice-payload.json`; `primitives/examples/invalid/mailbox-semantic-unoffered-choice-payload.json` | `payload.choice must be an offered option ID`; mailbox records report `record.payload.choice must be an offered option ID`. |
-| SEM-MAILBOX-WAKEUP-ID | A present wake-up reference uses the durable mailbox record ID ([Mailbox](../primitives/mailbox.md)). | `primitives/examples/invalid/mailbox-semantic-mismatched-wakeup-operation-id.json` | `wakeUp.operationId must match record.id` |
-| SEM-MAILBOX-ACK-ID | A present acknowledgement reference uses the durable mailbox record ID ([Mailbox](../primitives/mailbox.md)). | `primitives/examples/invalid/mailbox-semantic-mismatched-acknowledgement-operation-id.json` | `acknowledgement.operationId must match record.id` |
+- **SEM-OPTION-IDS**
+  - Rule: Option IDs are unique within an ask ([Ask](../primitives/ask.md)).
+  - Fixture: `primitives/examples/invalid/ask-semantic-duplicate-option-id.json`.
+  - Exact Node error: `options contains duplicate option IDs`.
+- **SEM-OPTION-SHAPE**
+  - Rule: Option lists contain option objects with string IDs; the versioned schemas check this shape before semantic validation.
+  - Fixture: No semantic-only fixture; schema-invalid shapes are rejected first.
+  - Exact Node error: `options must contain option objects with IDs`.
+  - Exact Node error: `payload.options must contain option objects with IDs`.
+  - Exact Node error: `sourceContext.options must contain option objects with IDs`.
+  - Exact Node error: `record.sourceContext.options must contain option objects with IDs`.
+- **SEM-SOURCE-OPTIONS**
+  - Rule: Every source operation includes options ([Operation](../primitives/operation.md)).
+  - Fixture: No semantic-only fixture; the schemas reject missing `sourceContext.options` first.
+  - Exact Node error: `sourceContext.options is required for a source operation`.
+  - Exact Node error in a mailbox record: `record.sourceContext.options is required for a source operation`.
+- **GAP-OPTION-IDS-COPIES**
+  - Rule: The checker applies the same uniqueness rule to event payload, source-operation, and mailbox-record option lists. Contract text does not explicitly extend the ask rule to these copied lists.
+  - Fixture: No named JSON fixture; `check-conformance.cjs` generates duplicate lists for these paths (seed `20261215`).
+  - Exact Node error: `payload.options contains duplicate option IDs`.
+  - Exact Node error: `sourceContext.options contains duplicate option IDs`.
+  - Exact Node error: `record.sourceContext.options contains duplicate option IDs`.
+- **SEM-CHOICE-ANSWER**
+  - Rule: A typed choice is an ID in the operation's `sourceContext.options` ([Operation](../primitives/operation.md)).
+  - Fixture: `primitives/examples/invalid/operation-semantic-unoffered-choice-answer.json`; `primitives/examples/invalid/mailbox-semantic-unoffered-choice-answer.json`.
+  - Exact Node error: `sourceContext.answers.choice must be an offered option ID`.
+  - Exact Node error in a mailbox record: `record.sourceContext.answers.choice must be an offered option ID`.
+- **SEM-CHOICE-PAYLOAD**
+  - Rule: A typed payload choice is an ID in the operation's `sourceContext.options` ([Operation](../primitives/operation.md)).
+  - Fixture: `primitives/examples/invalid/operation-semantic-unoffered-choice-payload.json`; `primitives/examples/invalid/mailbox-semantic-unoffered-choice-payload.json`.
+  - Exact Node error: `payload.choice must be an offered option ID`.
+  - Exact Node error in a mailbox record: `record.payload.choice must be an offered option ID`.
+- **SEM-MAILBOX-WAKEUP-ID**
+  - Rule: A present wake-up reference uses the durable mailbox record ID ([Mailbox](../primitives/mailbox.md)).
+  - Fixture: `primitives/examples/invalid/mailbox-semantic-mismatched-wakeup-operation-id.json`.
+  - Exact Node error: `wakeUp.operationId must match record.id`.
+- **SEM-MAILBOX-ACK-ID**
+  - Rule: A present acknowledgement reference uses the durable mailbox record ID ([Mailbox](../primitives/mailbox.md)).
+  - Fixture: `primitives/examples/invalid/mailbox-semantic-mismatched-acknowledgement-operation-id.json`.
+  - Exact Node error: `acknowledgement.operationId must match record.id`.
 
 The option-shape and source-options rows map the semantic helper's direct-call guards. The schema checks in `check-conformance.cjs` reject those malformed or missing fields before invoking the helper.
 
 ## Draft-to-operation checks
 
-| ID | Contract rule and source | Breaking fixture | Exact Node error |
-| --- | --- | --- | --- |
-| DRAFT-HASH | The operation's `draftHash` equals the reviewed draft's `hash` ([Reply delivery](reply-delivery.md)). | `primitives/flows/hash-broken.json`; generated mismatch cases in `check-conformance.cjs` (`draftHashMismatchCases`, seed `20261222`). | Helper error: `operation.draftHash must match draft.hash`; flow assertion: `reviewed choice binding`. |
-| DRAFT-CHOICE | When a reviewed draft carries a choice, preserve its offered option ID in `operation.payload.choice` and `operation.sourceContext.answers.choice` ([Draft](../primitives/draft.md), [Operation](../primitives/operation.md)). | `primitives/examples/bindings/draft-operation-choice-mismatch.json`; `primitives/flows/choice-broken.json`; generated matching cases in `check-conformance.cjs` (seed `20261221`). | Helper error: `draft.choice, operation.payload.choice, and operation.sourceContext.answers.choice must be present together and match`; flow assertion: `reviewed choice binding`. |
-| GAP-DRAFT-CHOICE-PRESENCE | When the draft has no choice, the helper rejects operation choice fields; the contract does not state whether operation-only choices are invalid. | In-memory partial-presence cases in `check-conformance.cjs` (`choiceBindingCases`, seed `20261220`) and `check-flow-properties.cjs`; no named JSON fixture isolates missing fields. | Helper error: `draft.choice, operation.payload.choice, and operation.sourceContext.answers.choice must be present together and match`; flow assertion: `reviewed choice binding`. |
+- **DRAFT-HASH**
+  - Rule: The operation's `draftHash` equals the reviewed draft's `hash` ([Reply delivery](reply-delivery.md)).
+  - Fixture: `primitives/flows/hash-broken.json`; generated mismatch cases in `check-conformance.cjs` (`draftHashMismatchCases`, seed `20261222`).
+  - Exact helper error: `operation.draftHash must match draft.hash`.
+  - Exact flow assertion: `reviewed choice binding`.
+- **DRAFT-CHOICE**
+  - Rule: When a reviewed draft carries a choice, preserve its offered option ID in `operation.payload.choice` and `operation.sourceContext.answers.choice` ([Draft](../primitives/draft.md), [Operation](../primitives/operation.md)).
+  - Fixture: `primitives/examples/bindings/draft-operation-choice-mismatch.json`; `primitives/flows/choice-broken.json`; generated matching cases in `check-conformance.cjs` (seed `20261221`).
+  - Exact helper error: `draft.choice, operation.payload.choice, and operation.sourceContext.answers.choice must be present together and match`.
+  - Exact flow assertion: `reviewed choice binding`.
+- **GAP-DRAFT-CHOICE-PRESENCE**
+  - Rule: When the draft has no choice, the helper rejects operation choice fields; the contract does not state whether operation-only choices are invalid.
+  - Fixture: In-memory partial-presence cases in `check-conformance.cjs` (`choiceBindingCases`, seed `20261220`) and `check-flow-properties.cjs`; no named JSON fixture isolates missing fields.
+  - Exact helper error: `draft.choice, operation.payload.choice, and operation.sourceContext.answers.choice must be present together and match`.
+  - Exact flow assertion: `reviewed choice binding`.
 
 ## Flow assertion map
 
@@ -157,14 +197,40 @@ Each ID below maps to one assertion expression in [check-flows.cjs](../primitive
 
 The `assert.throws` checks in `check-flows.cjs` require these exact messages from their broken copies:
 
-| Rule ID | Source assertion | Fixture | Deliberate mismatch and exact Node assertion message |
-| --- | --- | --- | --- |
-| GAP-INTAKE-ITEM-ASK-ID | `check-flows.cjs:104` | `primitives/flows/intake-broken.json` | Item ask ID differs; `intake ask ID`. |
-| GAP-INTAKE-RECEIPT-OWNER | `check-flows.cjs:116` | `primitives/flows/owner-broken.json` | Receipt owner differs; `receipt owner`. |
-| GAP-INTAKE-RECEIPT-SEQUENCE | `check-flows.cjs:116` | `primitives/flows/sequence-broken.json` | Receipt owner sequence does not advance; `owner sequence must advance`. |
-| FLOW-INTAKE-DRAFT-CHOICE | `check-flows.cjs:116` | `primitives/flows/choice-broken.json` | Draft and operation choices disagree; `reviewed choice binding`. |
-| DRAFT-HASH | `check-flows.cjs:116` | `primitives/flows/hash-broken.json` | Operation draft hash differs; `reviewed choice binding`. |
-| GAP-SNAPSHOT-STRICT-ADVANCE | `check-flows.cjs:104` | `primitives/flows/snapshots-broken.json` | Cursor does not advance; `cursor must advance`. |
-| GAP-DELIVERY-RECEIPT-ID | `check-flows.cjs:104` | `primitives/flows/delivery-broken.json` | Receipt operation ID differs; `delivery receipt ID`. |
+- **GAP-INTAKE-ITEM-ASK-ID**
+  - Rule: Item ask ID differs.
+  - Source assertion: `check-flows.cjs:104`.
+  - Fixture: `primitives/flows/intake-broken.json`.
+  - Exact Node error: `intake ask ID`.
+- **GAP-INTAKE-RECEIPT-OWNER**
+  - Rule: Receipt owner differs.
+  - Source assertion: `check-flows.cjs:116`.
+  - Fixture: `primitives/flows/owner-broken.json`.
+  - Exact Node error: `receipt owner`.
+- **GAP-INTAKE-RECEIPT-SEQUENCE**
+  - Rule: The receipt owner sequence does not advance.
+  - Source assertion: `check-flows.cjs:116`.
+  - Fixture: `primitives/flows/sequence-broken.json`.
+  - Exact Node error: `owner sequence must advance`.
+- **FLOW-INTAKE-DRAFT-CHOICE**
+  - Rule: The draft and operation choices disagree.
+  - Source assertion: `check-flows.cjs:116`.
+  - Fixture: `primitives/flows/choice-broken.json`.
+  - Exact Node error: `reviewed choice binding`.
+- **DRAFT-HASH**
+  - Rule: Operation draft hash differs.
+  - Source assertion: `check-flows.cjs:116`.
+  - Fixture: `primitives/flows/hash-broken.json`.
+  - Exact Node error: `reviewed choice binding`.
+- **GAP-SNAPSHOT-STRICT-ADVANCE**
+  - Rule: Cursor does not advance.
+  - Source assertion: `check-flows.cjs:104`.
+  - Fixture: `primitives/flows/snapshots-broken.json`.
+  - Exact Node error: `cursor must advance`.
+- **GAP-DELIVERY-RECEIPT-ID**
+  - Rule: Receipt operation ID differs.
+  - Source assertion: `check-flows.cjs:104`.
+  - Fixture: `primitives/flows/delivery-broken.json`.
+  - Exact Node error: `delivery receipt ID`.
 
 The flow rows identify property mutations that reach the corresponding assertion; a mutation rejected by an earlier check does not cover a later row. Rows without a named fixture or listed mutation have no targeted negative case. Some property cases assert only that an exception occurs, not a fixed thrown message. `GAP-` IDs identify contract text that remains unstated; they do not prescribe Rust behavior.
