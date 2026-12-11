@@ -105,6 +105,15 @@ fc.assert(fc.property(fc.oneof(fc.constant('ask-1'), fc.stringMatching(/^ask-[a-
   else assert.throws(() => check(flow, flows.decision), /decision target ask ID/);
 }), { seed: 20261223, numRuns: 1000 });
 
+// Decision flow review: both target occurrences must identify the original ask.
+fc.assert(fc.property(fc.oneof(fc.constant('ask-1'), fc.stringMatching(/^ask-[a-z0-9]{1,12}$/)), (occurrence) => {
+  const flow = read('decision');
+  flow[1].message.target.key.occurrence = occurrence;
+  flow[2].message.target.occurrence = occurrence;
+  if (occurrence === flow[0].message.id) check(flow, flows.decision);
+  else assert.throws(() => check(flow, flows.decision), /decision target occurrence/);
+}), { seed: 20261229, numRuns: 1000 });
+
 fc.assert(fc.property(fc.integer({ min: 0, max: 10000 }), fc.integer({ min: 0, max: 10000 }), (askRev, envelopeRev) => {
   const flow = read('decision');
   flow[0].message.revision = askRev;
@@ -161,7 +170,8 @@ for (const [mutate, reason] of [
   [(flow) => { flow[1].message.decision.scope = 'permanent'; }, undefined],
   [(flow) => { flow[1].message.caller.kind = 'source'; }, undefined],
   [(flow) => { flow[1].message.target.expiresAt = '2030-01-02T00:00:00Z'; }, /decision target expiry/],
-  [(flow) => { flow[1].message.target.key.occurrence = 'ask-other'; }, /decision operation target occurrence/],
+  [(flow) => { flow[2].message.target.occurrence = 'ask-other'; }, /decision operation target occurrence/],
+  [(flow) => { flow[1].message.target.key.occurrence = 'ask-other'; flow[2].message.target.occurrence = 'ask-other'; }, /decision target occurrence/],
 ]) {
   const flow = read('decision');
   mutate(flow);

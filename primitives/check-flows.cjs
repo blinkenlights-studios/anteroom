@@ -75,6 +75,7 @@ function check(flow, types) {
     assert.deepEqual(first.items, second.items);
   } else if (types[0] === 'ask') {
     assert.equal(second.target.askId, first.id, 'decision target ask ID');
+    assert.equal(second.target.key.occurrence, first.id, 'decision target occurrence');
     assert.equal(second.target.key.source, first.source, 'decision target source');
     assert.equal(second.target.key.object, first.sessionId, 'decision target session');
     assert.equal(second.target.revision, first.revision, 'decision target revision');
