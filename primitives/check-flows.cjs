@@ -81,6 +81,9 @@ function check(flow, types) {
     assert.equal(second.target.expiresAt, first.expiresAt, 'decision target expiry');
     assert.ok(first.options.some((option) => option.id === second.decision.choice), 'decision choice must be offered');
     assert.equal(third.id, second.operationId, 'decision operation ID');
+    assert.equal(third.action, 'card act', 'decision operation action');
+    assert.equal(third.sourceContext.lifecycle, 'open', 'decision operation lifecycle');
+    assert.deepEqual(third.sourceContext.options, first.options, 'decision operation options');
     for (const key of ['source', 'account', 'object', 'occurrence']) {
       assert.equal(third.target[key], second.target.key[key], `decision operation target ${key}`);
     }

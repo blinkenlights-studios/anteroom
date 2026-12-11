@@ -130,7 +130,30 @@ fc.assert(fc.property(fc.oneof(fc.constantFrom('blue', 'green'), fc.stringMatchi
   else assert.throws(() => check(flow, flows.decision));
 }), { seed: 20261226, numRuns: 1000 });
 
+// Decision flow review: only card actions and the original open offer are valid.
+for (const action of ['reply', 'card act', 'task message', 'steer', 'approval decision', 'follow-up']) {
+  const flow = read('decision');
+  flow[2].message.action = action;
+  if (action === 'reply') Object.assign(flow[2].message.target, { session: 'session-1', returnPath: 'request-1' });
+  if (action === 'card act') check(flow, flows.decision);
+  else assert.throws(() => check(flow, flows.decision), action === 'follow-up' ? /operation:/ : /decision operation action/);
+}
+fc.assert(fc.property(fc.oneof(fc.constant('open'), fc.stringMatching(/^[a-z]{1,20}$/)), (lifecycle) => {
+  const flow = read('decision');
+  flow[2].message.sourceContext.lifecycle = lifecycle;
+  if (lifecycle === 'open') check(flow, flows.decision);
+  else assert.throws(() => check(flow, flows.decision), /decision operation lifecycle/);
+}), { seed: 20261228, numRuns: 1000 });
+fc.assert(fc.property(fc.stringMatching(/^[a-zA-Z0-9 ]{1,30}$/), (label) => {
+  const flow = read('decision');
+  flow[2].message.sourceContext.options[0].label = label;
+  if (label === 'Blue') check(flow, flows.decision);
+  else assert.throws(() => check(flow, flows.decision), /decision operation options/);
+}), { seed: 20261227, numRuns: 1000 });
 for (const [mutate, reason] of [
+  [(flow) => { flow[2].message.action = 'steer'; }, /decision operation action/],
+  [(flow) => { flow[2].message.sourceContext.lifecycle = 'closed'; }, /decision operation lifecycle/],
+  [(flow) => { flow[2].message.sourceContext.options[0].label = 'Different action'; }, /decision operation options/],
   [(flow) => { flow[1].message.decision.choice = 'red'; }, /decision choice must be offered/],
   [(flow) => { flow[1].message.decision.choice = 'green'; }, /decision operation payload choice/],
   [(flow) => { delete flow[1].message.decision; }, undefined],

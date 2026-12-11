@@ -28,10 +28,7 @@
           "minLength": 1
         }
       },
-      "required": [
-        "kind",
-        "deviceId"
-      ],
+      "required": ["kind", "deviceId"],
       "additionalProperties": false
     },
     "target": {
@@ -53,12 +50,7 @@
           "minLength": 1
         }
       },
-      "required": [
-        "key",
-        "askId",
-        "revision",
-        "expiresAt"
-      ],
+      "required": ["key", "askId", "revision", "expiresAt"],
       "additionalProperties": false
     },
     "decision": {
@@ -72,20 +64,10 @@
           "$ref": "../primitives/ask.v1.schema.json#/definitions/option/properties/id"
         }
       },
-      "required": [
-        "scope",
-        "choice"
-      ],
+      "required": ["scope", "choice"],
       "additionalProperties": false
     }
   },
-  "required": [
-    "version",
-    "channel",
-    "operationId",
-    "caller",
-    "target",
-    "decision"
-  ],
+  "required": ["version", "channel", "operationId", "caller", "target", "decision"],
   "additionalProperties": false
 }

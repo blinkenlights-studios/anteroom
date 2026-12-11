@@ -29,7 +29,7 @@ An untrusted caller, stale action, changed revision, expired offer, or second co
 
 ## Versions
 
-The version 1 decision envelope is defined by [decision-envelope.v1.schema.json](decision-envelope.v1.schema.json) and is versioned independently from the source action. Run `npm ci --ignore-scripts` and `npm test` from the repository root to validate the schema, examples, and decision flow fixture.
+The version 1 decision envelope is defined by [decision-envelope.v1.schema.json](decision-envelope.v1.schema.json) and is versioned independently from the source action. The example decision flow binds a `card act` operation to the open ask and its exact options. Run `npm ci --ignore-scripts` and `npm test` from the repository root to validate the schema, examples, and decision flow fixture.
 
 ## Checks
 
