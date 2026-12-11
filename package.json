@@ -2,7 +2,7 @@
   "name": "anteroom-schema-checks",
   "private": true,
   "scripts": {
-    "test": "node primitives/check-conformance.cjs"
+    "test": "node primitives/check-conformance.cjs && node primitives/check-flow-properties.cjs"
   },
   "devDependencies": {
     "ajv": "8.20.0",

@@ -1,0 +1,152 @@
+[
+  {
+    "schema": "event",
+    "message": {
+      "version": 1,
+      "kind": "question",
+      "source": "source-1",
+      "id": "event-1",
+      "revision": 1,
+      "payload": {
+        "question": "Choose a colour",
+        "options": [
+          {
+            "id": "blue",
+            "label": "Blue"
+          },
+          {
+            "id": "green",
+            "label": "Green"
+          }
+        ]
+      },
+      "account": "account-1",
+      "object": "session-1",
+      "occurrence": "ask-1",
+      "owner": "core-1",
+      "ownerSequence": 1
+    }
+  },
+  {
+    "schema": "ask",
+    "message": {
+      "version": 1,
+      "id": "ask-1",
+      "source": "source-1",
+      "sessionId": "session-1",
+      "owner": "core-1",
+      "revision": 1,
+      "expiresAt": "2030-01-01T00:00:00Z",
+      "returnPath": "request-1",
+      "kind": "question",
+      "title": "Choose a colour",
+      "detail": "",
+      "options": [
+        {
+          "id": "blue",
+          "label": "Blue"
+        },
+        {
+          "id": "green",
+          "label": "Green"
+        }
+      ]
+    }
+  },
+  {
+    "schema": "item",
+    "message": {
+      "version": 1,
+      "key": {
+        "source": "source-1",
+        "account": "account-1",
+        "object": "session-1",
+        "occurrence": "ask-1"
+      },
+      "revision": 1,
+      "freshness": "fresh",
+      "kind": "ask",
+      "identityEvidence": [
+        "recorded session and device"
+      ],
+      "askId": "ask-2"
+    }
+  },
+  {
+    "schema": "draft",
+    "message": {
+      "version": 1,
+      "question": "Choose a colour",
+      "session": "session-1",
+      "recipient": "source-1",
+      "text": "Blue",
+      "revision": 1,
+      "hash": "hash-1",
+      "expiresAt": "2030-01-01T00:00:00Z",
+      "reviewed": true,
+      "askId": "ask-1",
+      "occurrence": "ask-1",
+      "choice": "blue"
+    }
+  },
+  {
+    "schema": "operation",
+    "message": {
+      "version": 1,
+      "id": "operation-1",
+      "action": "card act",
+      "draftHash": "hash-1",
+      "target": {
+        "source": "source-1",
+        "account": "account-1",
+        "object": "session-1",
+        "occurrence": "ask-1"
+      },
+      "payload": {
+        "choice": "blue"
+      },
+      "sourceContext": {
+        "offer": "ask-1",
+        "lifecycle": "open",
+        "options": [
+          {
+            "id": "blue",
+            "label": "Blue"
+          },
+          {
+            "id": "green",
+            "label": "Green"
+          }
+        ],
+        "answers": {
+          "choice": "blue"
+        },
+        "reviewRevision": 1,
+        "expiresAt": "2030-01-01T00:00:00Z",
+        "canonicalHash": "operation-hash-1"
+      },
+      "state": "recorded",
+      "deliveryLevel": "recorded"
+    }
+  },
+  {
+    "schema": "event",
+    "message": {
+      "version": 1,
+      "kind": "receipt",
+      "source": "source-1",
+      "id": "event-2",
+      "revision": 1,
+      "account": "account-1",
+      "object": "session-1",
+      "occurrence": "ask-1",
+      "payload": {
+        "operationId": "operation-1",
+        "deliveryLevel": "picked up",
+        "proof": "The target acknowledged the operation."
+      },
+      "owner": "core-1",
+      "ownerSequence": 2
+    }
+  }
+]

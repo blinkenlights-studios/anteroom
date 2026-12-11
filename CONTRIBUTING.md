@@ -27,6 +27,7 @@ Every pull request runs language-neutral checks only:
 
 | Check | What it does |
 | --- | --- |
+| `schema conformance` | Checks schemas, examples, ordered flows and cross-step bindings using AJV |
 | `actionlint` | Validates the workflow YAML and the shell fragments inside it |
 | `linked issue` | Requires an open-issue directive except for `dependabot[bot]` and `github-actions[bot]`; other bots must also link an issue |
 | `markdownlint` | Lints Markdown files against `.markdownlint.jsonc` |
