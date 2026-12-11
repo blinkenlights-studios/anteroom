@@ -42,6 +42,42 @@ jobs:
       - name: Check schema conformance
         run: npm test
 
+  rust:
+    name: rust
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Verify pinned Rust toolchain
+        run: |
+          cargo_bin="${CARGO_HOME:-${HOME}/.cargo}/bin"
+          if [[ -d "${cargo_bin}" ]]; then
+            export PATH="${cargo_bin}:${PATH}"
+            echo "${cargo_bin}" >> "${GITHUB_PATH}"
+          fi
+          expected="$(sed -n 's/^channel = "\([^"]*\)"/\1/p' rust-toolchain.toml)"
+          if [[ -z "${expected}" ]]; then
+            echo "Could not read toolchain channel from rust-toolchain.toml."
+            exit 1
+          fi
+          rustc --version
+          rustup show active-toolchain
+          actual="$(rustc --version | awk '{print $2}')"
+          if [[ "${actual}" != "${expected}" ]]; then
+            echo "rustc version ${actual} does not match rust-toolchain.toml pin ${expected}."
+            exit 1
+          fi
+      - name: Check formatting
+        run: cargo fmt --check
+      - name: Run Clippy
+        run: cargo clippy --locked --all-targets -- -D warnings
+      - name: Run tests
+        run: cargo test --locked
+
   actionlint:
     name: actionlint
     runs-on: ubuntu-latest
