@@ -68,8 +68,14 @@ pub fn render(card: &V) -> V {
     let supported = matches!(card["kind"].s(), "decision" | "question");
     let enabled =
         supported && card["checked"].yes() && card["lookup"].yes() && card["complete"].yes();
-    obj!("text"=>&card["ask"]["title"],"openInSource"=>!enabled,
-        "actions"=>if enabled{card["ask"]["options"].clone()}else{V::Array(vec![])})
+    let mut result = obj!("text"=>&card["ask"]["title"],"openInSource"=>!enabled,
+        "actions"=>if enabled{card["ask"]["options"].clone()}else{V::Array(vec![])});
+    for field in ["questions", "recommended", "sourceVersion"] {
+        if card.has(field) {
+            result = result.with(field, &card[field]);
+        }
+    }
+    result
 }
 
 impl Core {

@@ -45,3 +45,7 @@ The original checkout cannot create `.git/index.lock`. Use `git --git-dir=target
 ## R1. bundled SQLite (0.02 h)
 
 `cargo test --workspace --locked` passed all 55 tests with 0 failures and 0 ignored, including all nine storage scenarios. `sh scripts/core-demo.sh` passed 4 of 4. Cargo reached crates.io this round. The pinned shell now builds bundled SQLite through rusqlite. The file mailbox and offline Node validator remain. The SQLite CLI is no longer required.
+
+## R2. local screen channels (0.06 h)
+
+`cargo test --test screens --locked` passed 2 of 2 process tests. `cargo test --workspace --locked` passed 57 with 0 failures and 0 ignored. Clippy passed with warnings denied. Start `target/debug/anteroom-core screens --dir DIR --fixture` and run `target/debug/anteroom --dir DIR list`. The sample cards and single account-level screen are fictional. Socket separation, wall time, claims, framing, cursor reload, reviewed text and multi-select submission run through the owner.

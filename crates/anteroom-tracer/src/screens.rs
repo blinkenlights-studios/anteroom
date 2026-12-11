@@ -1,0 +1,254 @@
+//! Local prototype. The operator trusts the OS account sharing the private directory.
+use super::*;
+use std::{
+    os::unix::fs::{FileTypeExt, MetadataExt, PermissionsExt},
+    sync::{Arc, Mutex},
+};
+use time::{OffsetDateTime, format_description::well_known::Rfc3339};
+
+pub const SCREEN: &str = "local-screen";
+pub(crate) fn now() -> Result<String> {
+    OffsetDateTime::now_utc()
+        .format(&Rfc3339)
+        .map_err(|_| Error("clock failure"))
+}
+pub trait Feed: Route + Send {
+    fn name(&self) -> &'static str;
+    fn poll(&mut self, core: &mut Core) -> Result<()>;
+}
+pub(crate) fn publish(c: &mut Core, name: &str, cards: Vec<V>) -> Result<()> {
+    let old = c.db.get(&format!("reader/{name}"))?;
+    if old == V::Null {
+        c.start_reader(name, 0)?;
+    }
+    let cursor = old["cursor"].n().max(0) + i64::from(old["cards"].list() != cards);
+    c.refresh(
+        name,
+        &obj!("version"=>1,"complete"=>true,"cursor"=>cursor,"cards"=>cards),
+    )
+}
+struct Sample;
+impl Feed for Sample {
+    fn name(&self) -> &'static str {
+        "sample"
+    }
+    fn poll(&mut self, c: &mut Core) -> Result<()> {
+        let mut cards = vec![];
+        for id in ["colour", "message", "survey"] {
+            let mut ask = example("ask")?
+                .with("id", id)
+                .with("sessionId", id)
+                .with("source", self.name())
+                .with("owner", &*c.owner);
+            if id == "message" {
+                ask = ask.with("title", "Write a note").with("options", vec![]);
+            }
+            let mut card = obj!("ask"=>ask,"kind"=>"question","occurrence"=>id,"checked"=>true,"lookup"=>true,"complete"=>true);
+            if id == "survey" {
+                card=card.with("questions",vec![obj!("name"=>"tags","kind"=>"checkbox","options"=>vec!["blue".into(),"green".into()])]);
+            }
+            cards.push(card);
+        }
+        publish(c, self.name(), cards)
+    }
+}
+impl Route for Sample {
+    fn ceiling(&self) -> &str {
+        "picked up"
+    }
+    fn verify(&self, _: &V) -> Result<()> {
+        Ok(())
+    }
+    fn send(&mut self, op: &V, _: Option<&str>) -> Result<V> {
+        Ok(proof("picked up", op["id"].s()))
+    }
+    fn lookup(&self, _: &str) -> Result<V> {
+        Err(Error("unknown"))
+    }
+}
+
+struct Screens {
+    core: Core,
+    feeds: BTreeMap<&'static str, Box<dyn Feed>>,
+}
+impl Screens {
+    fn open(dir: &Path, feeds: Vec<Box<dyn Feed>>) -> Result<Self> {
+        let c = Core::open(dir, "desktop")?;
+        let mut sources = BTreeMap::new();
+        require(!feeds.is_empty(), "missing adapter")?;
+        for feed in feeds {
+            let source = feed.name();
+            require(sources.insert(source, feed).is_none(), "duplicate adapter")?;
+        }
+        let names = V::Array(sources.keys().map(|s| V::from(*s)).collect());
+        let old = c.db.get("desktop-feeds")?;
+        require(
+            old == V::Null || old == names,
+            "use a separate directory for different sources",
+        )?;
+        c.register(
+            Peer::Admin,
+            &example("device")?
+                .with("id", SCREEN)
+                .with("mode", "control"),
+        )?;
+        for &name in sources.keys() {
+            let template = example("source")?;
+            let endpoint = template["endpoint"]
+                .clone()
+                .with("deviceId", SCREEN)
+                .with("serviceInstanceId", name);
+            c.enroll(
+                name,
+                &template
+                    .with("adapter", name)
+                    .with("owner", &*c.owner)
+                    .with("endpoint", endpoint)
+                    .with("runMode", "local"),
+            )?;
+            c.register_adapter(Peer::Admin,&example("adapter")?.with("source",name).with("runMode","local").with("sendRoutes",
+ vec![obj!("preconditions"=>vec!["reviewed".into()],"maxDeliveryLevel"=>"picked up")]))?;
+            if old == V::Null {
+                for purpose in ["read", "reply", "decide"] {
+                    c.grant(
+                        Peer::Admin,
+                        SCREEN,
+                        purpose,
+                        &example("grant-and-policy")?
+                            .with("target", name)
+                            .with("destination", &*c.owner)
+                            .with("action", if purpose == "read" { "read" } else { "change" }),
+                    )?;
+                }
+            }
+        }
+        if old == V::Null {
+            c.breaker(Peer::Admin, false)?;
+            c.db.put("desktop-feeds", &names)?;
+        }
+        Ok(Self {
+            core: c,
+            feeds: sources,
+        })
+    }
+    fn handle(&mut self, channel: &str, msg: &V) -> Result<V> {
+        let c = &mut self.core;
+        let now = now()?;
+        let op = msg["op"].s();
+        if channel == "read" {
+            for &name in self.feeds.keys() {
+                c.authorize(Peer::Reader(SCREEN), "read", name, &now)?;
+            }
+            return match op {
+                "snapshot" | "refresh" => {
+                    if op == "refresh" {
+                        require(matches!(msg["cursor"], V::Object(_)), "refused")?;
+                    }
+                    for (&name, feed) in &mut self.feeds {
+                        if feed.poll(c).is_err() {
+                            c.reader_lost(name)?;
+                        }
+                    }
+                    c.snapshot(&now)
+                }
+                "detail" => {
+                    let detail = c.detail(&msg["key"], msg["revision"].n(), &now)?;
+                    let hash = detail.hash()?;
+                    let claimed = c.db.winner(detail["ask"]["id"].s())? != V::Null;
+                    Ok(detail.with("offerHash", hash).with("claimed", claimed))
+                }
+                "receipt" => c.receipt(msg["id"].s()),
+                _ => Err(Error("refused")),
+            };
+        }
+        require(channel == "decision", "refused")?;
+        let body = msg["body"].s();
+        let request = parse(body)?;
+        let source = match op {
+            "decide" | "form" => request["target"]["key"]["source"].s(),
+            "reply" => request["draft"]["recipient"].s(),
+            _ => return Err(Error("refused")),
+        };
+        let route = self.feeds.get_mut(source).ok_or(Error("refused"))?.as_mut();
+        let peer = Peer::Screen(SCREEN);
+        match op {
+            "decide" => c.decide(peer, body, &now, route, ""),
+            "form" => c.send_form(peer, body, &now, route),
+            "reply" => c.send_draft(peer, body, &now, route),
+            _ => Err(Error("refused")),
+        }
+    }
+}
+
+pub fn private(dir: &Path) -> Result<()> {
+    let metadata = dir.symlink_metadata()?;
+    require(
+        metadata.is_dir()
+            && metadata.uid() == rustix::process::getuid().as_raw()
+            && metadata.mode() & 0o077 == 0,
+        "private directory required",
+    )
+}
+fn bind(dir: &Path, role: &str) -> Result<UnixListener> {
+    let path = dir.join(format!("{role}.sock"));
+    // The exclusive owner lock is held. Only replace sockets left by a dead owner.
+    if let Ok(m) = path.symlink_metadata() {
+        require(m.file_type().is_socket(), "refused")?;
+        fs::remove_file(&path)?;
+    }
+    let listener = UnixListener::bind(&path)?;
+    fs::set_permissions(path, fs::Permissions::from_mode(0o600))?;
+    Ok(listener)
+}
+fn accept(server: Arc<Mutex<Screens>>, listener: UnixListener, role: &'static str) -> Result<()> {
+    let active = Arc::new(std::sync::atomic::AtomicUsize::new(0));
+    use std::sync::atomic::Ordering::Relaxed;
+    for stream in listener.incoming() {
+        let Ok(stream) = stream else { continue };
+        if active.load(Relaxed) >= 32 {
+            continue;
+        }
+        let count = active.clone();
+        let server = server.clone();
+        count.fetch_add(1, Relaxed);
+        thread::spawn(move || {
+            let _ = stream.set_read_timeout(Some(Duration::from_secs(60)));
+            let _ = stream.set_write_timeout(Some(Duration::from_secs(10)));
+            while let Ok(request) = read_frame(&stream) {
+                let result = server
+                    .lock()
+                    .map_err(|_| Error("owner offline"))
+                    .and_then(|mut s| s.handle(role, &request));
+                let response = match result {
+                    Ok(v) => obj!("ok"=>v),
+                    Err(e) => obj!("error"=>e.0),
+                };
+                if write_frame(&stream, &response).is_err() {
+                    break;
+                }
+            }
+            count.fetch_sub(1, Relaxed);
+        });
+    }
+    Err(Error("owner offline"))
+}
+pub fn run(dir: &Path, args: &[String]) -> Result<()> {
+    if !dir.try_exists()? {
+        fs::DirBuilder::new().mode(0o700).create(dir)?;
+    }
+    private(dir)?;
+    let mut feeds: Vec<Box<dyn Feed>> = vec![];
+
+    for flag in args {
+        match flag.as_str() {
+            "--fixture" => feeds.push(Box::new(Sample)),
+            _ => return Err(Error("unknown source")),
+        }
+    }
+    let server = Arc::new(Mutex::new(Screens::open(dir, feeds)?));
+    let read = bind(dir, "read")?;
+    let decision = bind(dir, "decision")?;
+    let other = server.clone();
+    thread::spawn(move || accept(other, read, "read"));
+    accept(server, decision, "decision")
+}

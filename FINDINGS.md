@@ -80,3 +80,9 @@ The harness starts `anteroom-core serve --dir <scratch> --owner <id>` and connec
 | Paired core | Use `replica` for read-only pull and apply. The other device's decision still goes directly to the owner. |
 
 A Flutter integration would first need a local launcher that hands the app only its authorized streams. The tracer includes no Flutter client, production pairing or executable identity checks. The server uses one fictional source per stream and fixed fixture time. Its account boundary is the private scratch directory. The display model covers the tested asks and card choices. It does not implement a full native form renderer or autonomous agent actions.
+
+## Round 2 screen boundary
+
+- `contracts/local-channels.md` § Rules does not specify a desktop launcher. The experimental `screens` mode uses separate read and decision sockets in a private, account-owned directory. No admin or intake socket is exposed. A single preconfigured local screen represents the account. This assumes all processes under that account are trusted. It provides no application attestation. Test `screens::separate_channels`.
+- `contracts/snapshot-and-cursor.md` § Rules does not advance the cursor on a failed read or every change in freshness. Return a complete snapshot on refresh even for an equal or unusable cursor. Resolve the CLI row by its unique ask ID, then bind every submission to the exact occurrence. Test `screens::separate_channels`.
+- `contracts/decision-channel.md` § Versions and `primitives/draft.md` § Rules omit multi-field forms. Keep the original decision and reviewed draft, add a tracer-only reviewed form with the same target, explicit action and named arrays of values. Bind the entire form to the displayed offer hash, reject missing, duplicate and unoffered selections before claiming. Test `screens::reviewed_answers`.

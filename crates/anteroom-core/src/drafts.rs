@@ -164,3 +164,84 @@ impl Core {
         Ok(result)
     }
 }
+
+/// A form binds named answers to a particular rendering of a checked card.
+impl Core {
+    pub fn send_form(
+        &mut self,
+        peer: Peer,
+        raw: &str,
+        now: &str,
+        route: &mut dyn Route,
+    ) -> Result<V> {
+        let m = parse(raw)?;
+        let t = &m["target"];
+        let k = &t["key"];
+        let id = m["operationId"].s();
+        let device = self.authorize(peer, "decide", k["source"].s(), now)?;
+        require(
+            m["version"].n() == 1 && !id.is_empty() && m["reviewed"].yes(),
+            "refused",
+        )?;
+        if let Some(receipt) = self.repeated(id, raw, &device)? {
+            return Ok(receipt);
+        }
+        let detail = self.detail(k, t["revision"].n(), now)?;
+        let a = &detail["ask"];
+        require(
+            t["askId"] == a["id"]
+                && t["expiresAt"] == a["expiresAt"]
+                && detail.hash()? == m["offerHash"].s(),
+            "superseded",
+        )?;
+        let questions = detail["render"]["questions"].list();
+        let V::Object(answers) = &m["answers"] else {
+            return Err(Error("refused"));
+        };
+        require(
+            !questions.is_empty() && answers.len() == questions.len(),
+            "refused",
+        )?;
+        for q in questions {
+            let values = answers.get(q["name"].s()).ok_or(Error("refused"))?;
+            let V::Array(values) = values else {
+                return Err(Error("refused"));
+            };
+            require(
+                values
+                    .iter()
+                    .all(|v| matches!(v,V::Text(s) if !s.contains('\0'))),
+                "refused",
+            )?;
+            match q["kind"].s() {
+                "text" => require(values.len() == 1, "refused")?,
+                "checkbox" => {
+                    let mut seen = std::collections::HashSet::new();
+                    require(
+                        values
+                            .iter()
+                            .all(|v| seen.insert(v.s()) && q["options"].list().contains(v)),
+                        "refused",
+                    )?;
+                }
+                _ => return Err(Error("refused")),
+            }
+        }
+        let payload = obj!("choice"=>&m["action"],"fields"=>&m["answers"]);
+        let op = obj!("version"=>1,"id"=>id,"action"=>"card act","target"=>k,"payload"=>&payload,
+          "draftHash"=>m.hash()?,"state"=>"recorded","deliveryLevel"=>"recorded",
+          "sourceContext"=>obj!("offer"=>&a["id"],"lifecycle"=>"open","options"=>&a["options"],"answers"=>payload,
+          "reviewRevision"=>&a["revision"],"expiresAt"=>&a["expiresAt"],"canonicalHash"=>&m["offerHash"]));
+        self.submit(
+            &Submission {
+                raw,
+                purpose: "decide",
+                peer,
+                now,
+                fail: "",
+            },
+            &op,
+            route,
+        )
+    }
+}

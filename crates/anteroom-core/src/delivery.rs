@@ -138,7 +138,9 @@ impl Core {
             let card = self.db.get(&format!("card/{ask}"))?;
             if card != V::Null {
                 require(
-                    !crate::adapters::render(&card)["openInSource"].yes(),
+                    !crate::adapters::render(&card)["openInSource"].yes()
+                        && (card["questions"].list().is_empty() || op["payload"].has("fields"))
+                        && (!card["actionOnly"].yes() || op["action"].s() == "card act"),
                     "refused",
                 )?;
             }
