@@ -47,7 +47,7 @@ Fixture paths are relative to the repository root. The first two sections map [s
   - Fixture: `primitives/examples/invalid/mailbox-semantic-mismatched-acknowledgement-operation-id.json`.
   - Exact Node error: `acknowledgement.operationId must match record.id`.
 
-The option-shape and source-options rows map the semantic helper's direct-call guards. The schema checks in `check-conformance.cjs` reject those malformed or missing fields before invoking the helper.
+The option-shape and source-options entries map the semantic helper's direct-call guards. The schema checks in `check-conformance.cjs` reject those malformed or missing fields before invoking the helper.
 
 ## Draft-to-operation checks
 
