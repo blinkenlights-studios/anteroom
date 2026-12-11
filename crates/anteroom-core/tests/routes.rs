@@ -258,3 +258,21 @@ fn create_lost_receipt_is_read_back() {
     );
     assert_eq!(p.0, 1);
 }
+
+#[test]
+fn restart_requires_a_new_complete_read_and_one_writer() {
+    let (d, mut c) = setup();
+    let initial = read(vec![card()], 1);
+    c.refresh("source-1", &initial).unwrap();
+    assert!(matches!(
+        Core::open(&d.0, "core-1"),
+        Err(Error("contested"))
+    ));
+    drop(c);
+    let mut reopened = core(&d);
+    let key = key(&example("event"));
+    assert_eq!(reopened.detail(&key, 1, NOW), Err(Error("stale")));
+    reopened.refresh("source-1", &initial).unwrap();
+    assert!(reopened.detail(&key, 1, NOW).is_ok());
+    assert_eq!(reopened.log().unwrap().len(), 1);
+}

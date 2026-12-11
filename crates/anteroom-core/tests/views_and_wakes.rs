@@ -28,7 +28,7 @@ fn receipts_are_correlated_and_wakes_do_not_answer() {
         .unwrap();
     assert_eq!(
         queue.resume(&c, READ, "source-1", 1, NOW).unwrap(),
-        [displayed.clone()]
+        std::slice::from_ref(&displayed)
     );
     let collected = displayed.with("state", "collected");
     for bad in [

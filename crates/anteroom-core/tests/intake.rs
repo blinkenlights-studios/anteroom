@@ -101,3 +101,20 @@ fn only_exact_source_confirmation_settles() {
     c.ingest("source-1", &e, None, None, false).unwrap();
     assert!(c.snapshot(NOW).unwrap()["items"].list().is_empty());
 }
+
+#[test]
+fn a_hook_observation_without_a_connection_is_never_actionable() {
+    let d = Scratch::new();
+    let mut c = core(&d);
+    assert_eq!(
+        c.ingest(
+            "source-1",
+            &example("event"),
+            Some(&example("ask")),
+            None,
+            false
+        ),
+        Err(Error("refused"))
+    );
+    assert!(c.snapshot(NOW).unwrap()["items"].list().is_empty());
+}

@@ -29,3 +29,15 @@ Times are elapsed hours rounded to hundredths. Rust commands run inside the repo
 ## 7. correlate wake receipts and derive the plain brief (0.03 h)
 
 `cargo test --test views_and_wakes` passed 5, failed 0. Sync rerun passed 8, failed 0. Tested bounded opaque entries, authorization, expiry and offsets, evidence links and manifest refusals. No real encryption, push transport, signing or third-party code.
+
+## 8. demonstrate two owners, offline delivery and crash recovery (0.10 h)
+
+`cargo test --workspace` passed 55, failed 0, ignored 0. The full run exposed an intermittent writer-lock failure during a fast restart. A deterministic descriptor test reproduced it and now passes with explicit release. Five consecutive reruns of the seven decision tests passed. `cargo fmt --all -- --check` and `cargo clippy --workspace --all-targets -- -D warnings` passed. Offline npm install and `npm test` passed again with 20 schemas, 20 examples, 55 rejections and seven flow families.
+
+`sh scripts/core-demo.sh` passed 4 scenarios, failed 0, twice in fresh directories with identical output. One owner accepted a decision, the other served the copy, and one source call survived recovery. An expired, revoked or terminal-first queued operation made zero calls. Two brief replays matched. The fixture source keeps independent SQLite receipts. The harness models the native prompt, peer identity, disconnection and time. No real devices, vendors, cryptography or Flutter UI were exercised.
+
+## Reproduce locally
+
+Use Node, npm, the SQLite CLI and the pinned Nix development shell on Linux. Keep the checkout and installed Node packages beside the build. On this workspace use a writable cache with `XDG_CACHE_HOME="$PWD/target/cache" CARGO_HOME="$PWD/target/cargo-home" nix develop --offline`. Run `npm ci --ignore-scripts` if dependencies are missing. Inside the shell run `npm test`, `cargo test --workspace` and `sh scripts/core-demo.sh`.
+
+The original checkout cannot create `.git/index.lock`. Use `git --git-dir=target/checkpoints.git --work-tree=. log -8 --oneline` for the local checkpoints. The incremental `tracer-core.bundle` contains the branch changes since `fd3af7c`. It requires that base commit. Keep the bundle if clearing build outputs.

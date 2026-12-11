@@ -105,7 +105,7 @@ impl Core {
         let prior = old["events"].list();
         let mut events = prior.to_vec();
         let mut ids: BTreeSet<_> = prior.iter().map(|e| e["id"].s()).collect();
-        let mut rows = BTreeMap::new();
+        let mut rows: BTreeMap<String, V> = BTreeMap::new();
         if full {
             require(
                 b["cursor"].n() >= cursor && b["events"].list().len() as i64 == b["cursor"].n(),
@@ -117,7 +117,21 @@ impl Core {
             }
         }
         let mut changed = BTreeSet::new();
+        let mut ownership = String::new();
+        let mut sources = BTreeSet::new();
         for e in b["events"].list() {
+            let source = e["source"].s();
+            if sources.insert(source) {
+                let k = format!("remote/{source}");
+                let prior = self.db.get(&k)?;
+                if self.db.get(&format!("source/{source}"))? != V::Null
+                    || (prior != V::Null && prior.s() != owner)
+                {
+                    ownership.push_str(&Store::set(&format!("contested/{source}"), &true.into()));
+                } else {
+                    ownership.push_str(&Store::set(&k, &owner.into()));
+                }
+            }
             let seq = e["ownerSequence"].n();
             require(seq > 0, "stale")?;
             if seq <= cursor {
@@ -134,7 +148,11 @@ impl Core {
             }
             let row = key(e).to_string();
             changed.insert((row.clone(), e["revision"].n()));
-            if e["kind"].s() == "answered" || e["payload"]["state"].s() == "closed" {
+            if (e["kind"].s() == "answered" || e["payload"]["state"].s() == "closed")
+                && rows
+                    .get(&row)
+                    .is_some_and(|i| i["revision"] == e["revision"])
+            {
                 rows.remove(&row);
             }
         }
@@ -148,34 +166,48 @@ impl Core {
         }
         let copy = obj!("events"=>events.clone(),"items"=>rows.into_values().collect::<Vec<_>>(),"cursor"=>events.len() as i64);
         self.db.sql(&format!(
-            "BEGIN IMMEDIATE;{}{}COMMIT;",
+            "BEGIN IMMEDIATE;{ownership}{}{}COMMIT;",
             Store::set(&format!("replica/{owner}"), &copy),
             Store::set(&format!("lost/{owner}"), &false.into())
         ))?;
         Ok(())
     }
+    /// A cursor describes a whole snapshot, so resolve each actionable row
+    /// separately. Only the owner can supply its current review detail.
+    pub fn locate(&self, k: &V, revision: i64, now: &str) -> Result<V> {
+        let source = k["source"].s();
+        require(
+            !self.db.get(&format!("contested/{source}"))?.yes(),
+            "contested",
+        )?;
+        let remote = self.db.get(&format!("remote/{source}"))?;
+        let (owner, view) = if remote == V::Null {
+            (&*self.owner, self.snapshot(now)?)
+        } else {
+            require(
+                !self.db.get(&format!("lost/{}", remote.s()))?.yes(),
+                "owner offline",
+            )?;
+            (remote.s(), self.replica(remote.s())?)
+        };
+        let item = view["items"]
+            .list()
+            .iter()
+            .find(|i| i["key"] == *k && i["revision"].n() == revision)
+            .ok_or(Error("superseded"))?;
+        require(item["freshness"].s() == "fresh", "stale")?;
+        Ok(obj!("owner"=>owner,"key"=>k,"revision"=>revision,"askId"=>&item["askId"]))
+    }
     pub fn union(&self, owners: &[&str], now: &str) -> Result<V> {
         let local = self.snapshot(now)?;
         let mut items = local["items"].list().to_vec();
         let mut cursor = local["cursor"].clone();
-        let mut sources = BTreeMap::new();
-        let mut contested = BTreeSet::new();
         for owner in owners {
             require(*owner != self.owner && !cursor.has(owner), "refused")?;
             let copy = self.replica(owner)?;
             require(copy != V::Null, "stale")?;
             cursor = cursor.with(owner, &copy["cursor"]);
             let stale = self.db.get(&format!("lost/{owner}"))?.yes();
-            for e in copy["events"].list() {
-                let source = e["source"].s();
-                let previous = sources.insert(source.to_owned(), *owner);
-                if previous.is_some_and(|p| p != *owner)
-                    || self.db.get(&format!("source/{source}"))? != V::Null
-                {
-                    contested.insert(source.to_owned());
-                    self.db.put(&format!("contested/{source}"), &true.into())?;
-                }
-            }
             for i in copy["items"].list() {
                 items.push(if stale {
                     i.clone().with("freshness", "stale")
@@ -187,7 +219,11 @@ impl Core {
         let mut seen = BTreeSet::new();
         items.retain(|i| seen.insert(i["key"].to_string()));
         for i in &mut items {
-            if contested.contains(i["key"]["source"].s()) {
+            if self
+                .db
+                .get(&format!("contested/{}", i["key"]["source"].s()))?
+                .yes()
+            {
                 *i = i.clone().with("freshness", "stale");
             }
         }

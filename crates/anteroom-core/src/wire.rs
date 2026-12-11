@@ -252,3 +252,23 @@ pub fn current(expires: &V, now: &str) -> Result<bool> {
     let time = request("timestamp", &V::from(now).to_string(), None)?;
     Ok(end.n() > time.n())
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn decision_hash_vector() {
+        let v = parse(r#"{ "scope": "one-shot", "choice": "allow" }"#).unwrap();
+        assert_eq!(v.to_string(), r#"{"choice":"allow","scope":"one-shot"}"#);
+        assert_eq!(
+            v.hash().unwrap(),
+            "45bf8cc366f331d11f351300d5ad5fcea4c3aa571879ab210352f1d659f919c7"
+        );
+    }
+    #[test]
+    fn refuse_unsafe_numbers_and_unknown_schemas() {
+        assert!(parse("9007199254740992").is_err());
+        assert!(parse("0.01").is_err());
+        assert!(check("unknown", &V::object()).is_err());
+    }
+}

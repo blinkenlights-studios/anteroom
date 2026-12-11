@@ -57,3 +57,26 @@ These choices define the experiment only. Paths start at the repository root. Th
 - `primitives/ask.v1.schema.json` § expiresAt allows any nonempty string. Use an actual date-time comparison including offsets and reject malformed times for authority and expiry. Test `offset_and_calendar_validation`. The codec uses millisecond precision.
 - `contracts/plugin-manifest.md` § Rules does not define registry trust. The fixture uses an explicit trusted verdict, a local manifest digest and granted capabilities. Never grant extensions decide or admin. Test `extension_is_data_only_and_cannot_expand_authority`. No signing or installation occurs.
 - `contracts/snapshot-and-cursor.md` § What crosses omits a brief format. The plain writer cites source event IDs. Source-confirmed answers count as finished, actionable asks as waiting and stale or unresolved work as stuck. Test `plain_brief_has_only_permitted_evidence`. No inferred completion from delivery alone.
+
+## End-to-end findings
+
+- `contracts/local-channels.md` § What crosses and `contracts/snapshot-and-cursor.md` § Rules. The second core needs a way to find the owner before the screen can ask for review detail. Use a separate `locate` read with the full key and revision. The test `two_processes_one_authority` compares the row, owner and ask ID, refuses intake impersonation and an attempt to decide at the replica, then sends once at the owner. A second screen loses. Source pickup and settlement are separate messages.
+- `contracts/ask-hold.md` § Refusals and failure. Require a live connection for hook intake and use a separate no-hold source reader for cards. Test `a_hook_observation_without_a_connection_is_never_actionable`. In `crash_and_recover`, the bridge sees EOF on owner death and falls back without any approval. The restored row is stale.
+- `contracts/source-route.md` § Rules. A restarted reader cannot treat the prior complete read as proof of freshness. Mark it unavailable until the fixture source supplies a fresh complete list. Test `restart_requires_a_new_complete_read_and_one_writer`. On Linux an inherited descriptor can extend a writer lock during process creation. Explicitly unlock on normal shutdown. Test `immediate_reopen_while_child_still_has_a_descriptor`.
+- `contracts/core-to-core-sync.md` § Versions. A late closure for another revision must leave the current row alone while still advancing the validated cursor. Test `delayed_closure_does_not_retire_the_current_revision`.
+- `contracts/reply-delivery.md` § Refusals and failure. The crash fixture exits the owner after the source writes its separate receipt and before the owner sees it. The first read returns unknown. Lookup recovers pickup and an identical repeat leaves the source call count at one. Test `crash_and_recover`. An adapter without receipt lookup cannot establish this result.
+- `contracts/source-route.md` § Rules. Use the complete current detail including key, owner, visible ask and render fields for the canonical offer hash. The draftless decision digest covers scope and choice. Test `decision_hash_vector` fixes the digest for a fictional allow choice. This convention needs cross-language vectors before interoperability.
+- `contracts/transport.md` § Rules. `offline_reconnect` reports zero adapter calls for terminal-first, expired and revoked work. A fresh queued choice reaches its owner once. The simulated clock is explicit. Live timers, connectivity detection, revocation propagation between independent owners and real network authentication remain untested.
+
+## Local client handoff
+
+The harness starts `anteroom-core serve --dir <scratch> --owner <id>` and connects six Unix streams in a private directory. There is no public listener. The harness owns the sockets and relays the copy between the two processes. Look at `crates/anteroom-tracer/src/demo.rs` for the client calls.
+
+| Caller | Channel and message |
+| --- | --- |
+| Mac or simulated phone | On `read`, request `snapshot` or `union`, then `locate` and the owner's `detail` with key and revision. The caller needs a read grant. |
+| Verified screen | On `decision`, send `decide` or `reply` with a control transport. Its payload body is the original JSON string of a decision envelope or a reviewed draft request with version, operationId and draft. Read `receipt` or `reconcile` by ID. |
+| Desktop bridge | Use `intake` for a card with its cursor or a held approval with event and ask. A hold returns its answer on this connection. Confirm pickup by ID and settlement by source event. |
+| Paired core | Use `replica` for read-only pull and apply. The other device's decision still goes directly to the owner. |
+
+A Flutter integration would first need a local launcher that hands the app only its authorized streams. The tracer includes no Flutter client, production pairing or executable identity checks. The server uses one fictional source per stream and fixed fixture time. Its account boundary is the private scratch directory. The display model covers the tested asks and card choices. It does not implement a full native form renderer or autonomous agent actions.

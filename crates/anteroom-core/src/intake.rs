@@ -15,15 +15,31 @@ pub fn valid_id(id: &str) -> bool {
 }
 
 pub struct Core {
+    writer: std::fs::File,
     pub db: Store,
     pub mailbox: FileMailbox,
     pub owner: String,
     // Only a live bridge owns a wait. Never restore socket identity from disk.
     pub(crate) holds: HashMap<String, String>,
 }
+impl Drop for Core {
+    fn drop(&mut self) {
+        // A concurrently spawning adapter can retain a copy until exec.
+        // Release our lock explicitly before a replacement owner starts.
+        let _ = self.writer.unlock();
+    }
+}
 impl Core {
     pub fn open(dir: &Path, owner: &str) -> Result<Self> {
         require(valid_id(owner), "refused")?;
+        std::fs::create_dir_all(dir)?;
+        let writer = std::fs::File::options()
+            .read(true)
+            .write(true)
+            .create(true)
+            .truncate(false)
+            .open(dir.join("writer.lock"))?;
+        writer.try_lock().map_err(|_| Error("contested"))?;
         let db = Store::open(dir)?;
         let prior = db.get("owner")?;
         if prior == V::Null {
@@ -31,7 +47,14 @@ impl Core {
         } else {
             require(prior.s() == owner, "refused")?;
         }
+        // An old cursor is not evidence that a command reader is still alive.
+        for source in
+            db.sql("SELECT json_quote(substr(k,8)) FROM state WHERE k GLOB 'reader/*';")?
+        {
+            db.put(&format!("offline/{}", source.s()), &true.into())?;
+        }
         Ok(Self {
+            writer,
             db,
             owner: owner.into(),
             holds: HashMap::new(),
@@ -43,7 +66,9 @@ impl Core {
         require(valid_id(id), "refused")?;
         let k = format!("source/{id}");
         let prior = self.db.get(&k)?;
-        if prior != V::Null && prior["owner"] != source["owner"] {
+        if (prior != V::Null && prior["owner"] != source["owner"])
+            || self.db.get(&format!("remote/{id}"))? != V::Null
+        {
             self.db.put(&format!("contested/{id}"), &true.into())?;
             return Err(Error("contested"));
         }
@@ -100,7 +125,7 @@ impl Core {
         let opening = matches!(kind, "question" | "approval");
         self.adapter(source, if opening { "asks" } else { "signals" })?;
         require(
-            ask.is_some() == opening && (opening || link.is_none()),
+            ask.is_some() == opening && link.is_some() == opening,
             "refused",
         )?;
         if overloaded && kind == "status" {
@@ -222,14 +247,12 @@ impl Core {
                     items.insert(k.to_string(), item);
                 }
                 "answered" | "status"
-                    if e["kind"].s() == "answered" || e["payload"]["state"].s() == "closed" =>
+                    if (e["kind"].s() == "answered" || e["payload"]["state"].s() == "closed")
+                        && items
+                            .get(&k.to_string())
+                            .is_some_and(|i| i["revision"] == e["revision"]) =>
                 {
-                    if items
-                        .get(&k.to_string())
-                        .is_some_and(|i| i["revision"] == e["revision"])
-                    {
-                        items.remove(&k.to_string());
-                    }
+                    items.remove(&k.to_string());
                 }
                 _ => {}
             }
@@ -249,6 +272,35 @@ impl Core {
         let a = self.db.stored_ask(item["askId"].s())?;
         require(crate::wire::current(&a["expiresAt"], now)?, "expired")?;
         require(item["freshness"].s() == "fresh", "stale")?;
-        Ok(obj!("key"=>k,"owner"=>&*self.owner,"ask"=>a.without("returnPath")))
+        let card = self.db.get(&format!("card/{}", a["id"].s()))?;
+        let mut detail = obj!("key"=>k,"owner"=>&*self.owner,"ask"=>a.without("returnPath"));
+        if card != V::Null {
+            let render = crate::adapters::render(&card);
+            if render["openInSource"].yes() {
+                detail = detail.clone().with(
+                    "ask",
+                    detail["ask"].clone().with("options", Vec::<V>::new()),
+                );
+            }
+            detail = detail.with("render", render);
+        }
+        Ok(detail)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn immediate_reopen_while_child_still_has_a_descriptor() {
+        let dir = std::env::temp_dir().join(format!("anteroom-writer-test-{}", std::process::id()));
+        std::fs::create_dir(&dir).unwrap();
+        let core = Core::open(&dir, "owner").unwrap();
+        let inherited = core.writer.try_clone().unwrap();
+        drop(core);
+        let reopen = Core::open(&dir, "owner");
+        drop(inherited);
+        std::fs::remove_dir_all(dir).unwrap();
+        assert!(reopen.is_ok());
     }
 }

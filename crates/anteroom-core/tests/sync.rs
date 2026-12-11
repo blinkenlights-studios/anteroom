@@ -182,3 +182,22 @@ fn uncertain_outbox_never_retries() {
         "receipt"
     );
 }
+
+#[test]
+fn delayed_closure_does_not_retire_the_current_revision() {
+    let (_d, c) = copy();
+    c.apply_copy("core-1", &flow("sync", 0), true).unwrap();
+    let closure = example("event")
+        .with("kind", "answered")
+        .with("ownerSequence", 2)
+        .with("id", "old")
+        .with("revision", 0)
+        .with("payload", obj!());
+    let batch = flow("sync", 1)
+        .with("events", vec![closure])
+        .with("items", Vec::<V>::new());
+    c.apply_copy("core-1", &batch, false).unwrap();
+    let s = c.union(&["core-1"], NOW).unwrap();
+    assert_eq!(s["items"].list().len(), 1);
+    assert_eq!(s["cursor"]["core-1"].n(), 2);
+}

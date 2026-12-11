@@ -78,6 +78,7 @@ pub fn render(card: &V) -> V {
 
 impl Core {
     pub fn start_reader(&self, source: &str, cursor: i64) -> Result<()> {
+        self.adapter(source, "signals")?;
         require(
             cursor >= 0 && self.db.get(&format!("source/{source}"))? != V::Null,
             "refused",
@@ -96,6 +97,7 @@ impl Core {
         result
     }
     fn commit_read(&self, source: &str, s: &V) -> Result<()> {
+        self.adapter(source, "signals")?;
         let name = format!("reader/{source}");
         let old = self.db.get(&name)?;
         require(

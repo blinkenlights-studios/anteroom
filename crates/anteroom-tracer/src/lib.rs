@@ -156,7 +156,14 @@ impl Client {
         Ok(())
     }
     pub fn crashed(&mut self) -> Result<bool> {
-        Ok(self.child.wait()?.code() == Some(77))
+        let start = Instant::now();
+        while start.elapsed() < Duration::from_secs(3) {
+            if let Some(status) = self.child.try_wait()? {
+                return Ok(status.code() == Some(77));
+            }
+            thread::sleep(Duration::from_millis(5));
+        }
+        Ok(false)
     }
 }
 pub fn example(name: &str) -> Result<V> {
@@ -214,9 +221,14 @@ impl Route for FixtureRoute {
     }
     fn verify(&self, op: &V) -> Result<()> {
         let card = self.source.get("current")?;
-        if card != V::Null {
+        if card != V::Null && op["action"].s() != "approval decision" {
+            let ask = &card["ask"];
+            let current = obj!("key"=>key(&op["target"]),"owner"=>&ask["owner"],
+                "ask"=>ask.clone().without("returnPath"),"render"=>adapters::render(&card));
             require(
-                card["ask"]["id"] == op["sourceContext"]["offer"]
+                current.hash()?.as_str() == op["sourceContext"]["canonicalHash"].s()
+                    && card["occurrence"] == op["target"]["occurrence"]
+                    && card["ask"]["id"] == op["sourceContext"]["offer"]
                     && card["ask"]["revision"] == op["sourceContext"]["reviewRevision"]
                     && card["ask"]["options"] == op["sourceContext"]["options"]
                     && !adapters::render(&card)["openInSource"].yes(),
@@ -269,7 +281,7 @@ impl Server {
             ("intake", "hold") => {
                 c.ingest(SOURCE, &m["event"], Some(&m["ask"]), Some("bridge"), false)?
             }
-            ("intake", "settle") => c.ingest(SOURCE, &m["event"], None, None, false)?,
+            ("intake", "settle" | "status") => c.ingest(SOURCE, &m["event"], None, None, false)?,
             ("intake", "card") => {
                 if c.db.get("reader/source-1")? == V::Null {
                     c.start_reader(SOURCE, 0)?;
@@ -290,7 +302,9 @@ impl Server {
                 c.authorize(Peer::Reader("device-1"), "read", SOURCE, NOW)?;
                 return match op {
                     "snapshot" => c.snapshot(NOW),
+                    "brief" => c.brief(Peer::Reader("device-1"), SOURCE, NOW),
                     "union" => c.union(&["core-1"], NOW),
+                    "locate" => c.locate(&m["key"], m["revision"].n(), NOW),
                     "detail" => c.detail(&m["key"], m["revision"].n(), NOW),
                     "receipt" => c.receipt(id),
                     "reconcile" => c.reconcile(id, r),
@@ -302,6 +316,13 @@ impl Server {
             }
             ("replica", "apply") => {
                 c.authorize(Peer::Replica("peer"), "read", SOURCE, NOW)?;
+                require(
+                    m["batch"]["events"]
+                        .list()
+                        .iter()
+                        .all(|e| e["source"].s() == SOURCE),
+                    "refused",
+                )?;
                 c.apply_copy("core-1", &m["batch"], m["full"].yes())?;
             }
             ("decision" | "other-screen", op @ ("decide" | "reply")) => {
@@ -325,7 +346,18 @@ impl Server {
     }
 }
 pub fn serve(dir: &Path, owner: &str) -> Result<()> {
-    let core = Core::open(dir, owner)?;
+    let mut core = Core::open(dir, owner)?;
+    let source = Store::open(&dir.join("fixture"))?;
+    let prior = core.db.get("reader/source-1")?;
+    if prior != V::Null {
+        let card = source.get("current")?;
+        if card != V::Null {
+            core.refresh(
+                SOURCE,
+                &obj!("version"=>1,"complete"=>true,"cursor"=>&prior["cursor"],"cards"=>vec![card]),
+            )?;
+        }
+    }
     let (tx, rx) = mpsc::channel();
     let mut links = BTreeMap::new();
     for role in CHANNELS {
@@ -347,7 +379,7 @@ pub fn serve(dir: &Path, owner: &str) -> Result<()> {
         core,
         route: FixtureRoute {
             bridge: links["intake"].try_clone()?,
-            source: Store::open(&dir.join("fixture"))?,
+            source,
             crash: false,
         },
     };
