@@ -368,6 +368,108 @@ function runSemanticProperties() {
     { numRuns: runs, seed: 20261217 },
     'present mailbox references use the durable record ID; matching and omitted references are accepted',
   );
+
+  const syncExample = readJson(path.join(examplesDir, 'sync-message.json'));
+  const syncSchema = schemas.find((schema) => schema.stem === 'sync-message');
+  assert.ok(syncSchema, 'The SyncMessageV1 schema must be registered');
+  const validateSyncMessage = ajv.getSchema(syncSchema.uri);
+  for (const [fixture, error] of Object.entries({
+    'unbound-item': 'items[0]', 'empty-events-with-item': 'items[0]',
+    'wrong-item-revision': 'items[0]', 'duplicate-event-id': 'events[1].id',
+  })) {
+    const message = readJson(path.join(invalidDir, `sync-message-semantic-${fixture}.json`));
+    assert.equal(validateSyncMessage(message), true, `${fixture} must pass schema`);
+    assert.ok(semanticErrors(message, 'sync-message').some((value) => value.startsWith(error)), `${fixture} must fail its intended rule`);
+  }
+  // Issue 73: an empty message preserves the previously validated owner position.
+  const keepAlive = cloneJson(syncExample);
+  keepAlive.events = [];
+  keepAlive.items = [];
+  for (let previousCursor = 0; previousCursor <= 3; previousCursor += 1) {
+    for (let cursor = 0; cursor <= 3; cursor += 1) {
+      keepAlive.cursor = cursor;
+      const errors = semanticErrors(keepAlive, 'sync-message', { previousCursor });
+      assert.equal(errors.length === 0, cursor === previousCursor);
+    }
+  }
+  keepAlive.cursor = 999;
+  assert.ok(semanticErrors(keepAlive, 'sync-message', { previousCursor: 1 }).length > 0);
+  assert.ok(semanticErrors(keepAlive, 'sync-message').length > 0);
+  const distinctEvents = readJson(path.join(invalidDir, 'sync-message-semantic-duplicate-event-id.json'));
+  distinctEvents.events[1].id = 'event-2';
+  assert.deepEqual(semanticErrors(distinctEvents, 'sync-message'), [], 'Issue 73: distinct event IDs are accepted');
+  const inconsistentSync = cloneJson(syncExample);
+  inconsistentSync.events[0].owner = 'core-2';
+  inconsistentSync.cursor = 999;
+  assert.equal(validateSyncMessage(inconsistentSync), true, 'Issue 73: schema alone cannot enforce bindings');
+  assert.equal(semanticErrors(inconsistentSync, 'sync-message').length, 2, 'Issue 73: implementations must reject both binding errors');
+  assertProperty(
+    fc.property(
+      ownerArb,
+      ownerSequenceArb,
+      fc.boolean(),
+      fc.boolean(),
+      (owner, cursor, ownerPresent, cursorPresent) => {
+        const message = cloneJson(syncExample);
+        message.events = [];
+        if (ownerPresent) message.owner = owner;
+        else delete message.owner;
+        if (cursorPresent) message.cursor = cursor;
+        else delete message.cursor;
+        const expected = ownerPresent && typeof owner === 'string' && owner.length > 0
+          && cursorPresent && Number.isInteger(cursor) && cursor >= 0;
+        return validateSyncMessage(message) === expected;
+      },
+    ),
+    { numRuns: runs, seed: 20261223 },
+    'every sync message has a nonempty authoritative owner and a nonnegative integer cursor',
+  );
+
+  assertProperty(fc.property(fc.constantFrom('source', 'account', 'object', 'occurrence', 'revision'), fc.boolean(), (field, matches) => {
+    const message = cloneJson(syncExample);
+    if (!matches && field === 'revision') message.items[0].revision += 1;
+    else if (!matches) message.items[0].key[field] += '-other';
+    return (semanticErrors(message, 'sync-message').length === 0) === matches;
+  }), { numRuns: runs, seed: 20261225 }, 'Issue 73: each carried row matches an event identity and revision');
+
+  const syncEventSpecArb = fc.record({
+    owner: fc.constantFrom('core-1', 'core-2', 'core-3'),
+    ownerSequence: fc.integer({ min: 0, max: 10 }),
+  });
+  assertProperty(
+    fc.property(
+      fc.constantFrom('core-1', 'core-2', 'core-3'),
+      fc.integer({ min: 0, max: 10 }),
+      fc.array(syncEventSpecArb, { maxLength: 4 }),
+      (syncOwner, cursor, eventSpecs) => {
+        const message = cloneJson(syncExample);
+        message.owner = syncOwner;
+        message.cursor = cursor;
+        message.items = [];
+        message.events = eventSpecs.map((spec, index) => {
+          const event = cloneJson(eventExample);
+          event.id = `event-${index + 1}`;
+          event.owner = spec.owner;
+          event.ownerSequence = spec.ownerSequence;
+          return event;
+        });
+        const expectedErrors = [];
+        let lastSequence = -1;
+        eventSpecs.forEach((spec, index) => {
+          if (spec.owner !== syncOwner) expectedErrors.push(`events[${index}].owner must match sync message owner`);
+          if (spec.ownerSequence <= lastSequence) expectedErrors.push(`events[${index}].ownerSequence must strictly increase`);
+          lastSequence = spec.ownerSequence;
+        });
+        if (eventSpecs.length > 0 && cursor !== lastSequence) {
+          expectedErrors.push('cursor must match the last carried ownerSequence');
+        }
+        return JSON.stringify(semanticErrors(message, 'sync-message', { previousCursor: cursor }).sort())
+          === JSON.stringify(expectedErrors.sort());
+      },
+    ),
+    { numRuns: runs, seed: 20261224 },
+    'sync messages bind owner, strictly increasing ownerSequence, and cursor to carried events',
+  );
   return runs;
 }
 
@@ -441,4 +543,4 @@ assert.deepEqual([...allInvalidFiles].sort(), [...consumedInvalids].sort(), 'Eve
 require('./check-draft.cjs');
 require('./check-operation.cjs');
 console.log(`Validated ${schemas.length} schemas, ${exampleCount} examples and ${invalidFixtureCount} rejection fixtures.`);
-console.log(`Choice, journal ownership and mailbox semantics passed ${propertyRuns} generated cases in each of twelve seeded property runs.`);
+console.log(`Choice, journal ownership, mailbox and sync semantics passed ${propertyRuns} generated cases in each of fifteen seeded property runs.`);

@@ -1,0 +1,15 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "SyncMessageV1",
+  "$comment": "The Rust core must validate this schema and the semantic rules in core-to-core-sync.md.",
+  "type": "object",
+  "properties": {
+    "version": { "type": "integer", "const": 1 },
+    "owner": { "type": "string", "minLength": 1 },
+    "cursor": { "type": "integer", "minimum": 0 },
+    "events": { "type": "array", "items": { "$ref": "../primitives/event.v1.schema.json" } },
+    "items": { "type": "array", "items": { "$ref": "../primitives/item.v1.schema.json" } }
+  },
+  "required": ["version", "owner", "cursor", "events", "items"],
+  "additionalProperties": false
+}

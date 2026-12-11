@@ -97,4 +97,50 @@ for (const index of [0, 1, 4]) {
   options.push(structuredClone(options[0]));
   assert.throws(() => check(flow, flows.intake), /semantic contract failure/);
 }
+
+fc.assert(fc.property(fc.oneof(fc.constant('core-1'), fc.stringMatching(/^core-[a-z0-9]{1,12}$/)), (owner) => {
+  const flow = read('sync');
+  flow[1].message.owner = owner;
+  flow[1].message.events[0].owner = owner;
+  if (owner === flow[0].message.owner) check(flow, flows.sync);
+  else assert.throws(() => check(flow, flows.sync), /sync owner must stay fixed/);
+}), { seed: 20261221, numRuns: 1000 });
+
+// Issue 73: legal sync messages may revise a row or carry an empty keep-alive.
+const revisedSync = read('sync');
+revisedSync[1].message.events[0].revision += 1;
+revisedSync[1].message.items[0].revision += 1;
+check(revisedSync, flows.sync);
+const keepAlive = read('sync');
+keepAlive[1].message.events = [];
+keepAlive[1].message.items = [];
+keepAlive[1].message.cursor = keepAlive[0].message.cursor;
+check(keepAlive, flows.sync);
+keepAlive[1].message.cursor = 999;
+assert.throws(() => check(keepAlive, flows.sync), /semantic contract failure/);
+
+fc.assert(fc.property(fc.integer({ min: 0, max: 10000 }), fc.integer({ min: 0, max: 10000 }), (before, after) => {
+  const flow = read('sync');
+  flow[0].message.cursor = before;
+  flow[0].message.events[0].ownerSequence = before;
+  flow[1].message.cursor = after;
+  flow[1].message.events[0].ownerSequence = after;
+  check(flow, flows.sync);
+}), { seed: 20261222, numRuns: 1000 });
+// Issue 73: each sync message must enforce its carried event and row contracts.
+for (const index of [0, 1]) for (const field of ['source', 'account', 'object', 'occurrence', 'revision', 'empty', 'options']) {
+  const flow = read('sync');
+  const message = flow[index].message;
+  const row = structuredClone(message.items[0]);
+  if (field === 'empty') message.events = [];
+  else if (field === 'options') {
+    const event = read('sync')[0].message.events[0];
+    event.ownerSequence = message.cursor;
+    event.payload.options.push(structuredClone(event.payload.options[0]));
+    message.events[0] = event;
+  } else if (field === 'revision') row.revision = 999;
+  else row.key[field] = `unrelated-${field}`;
+  if (!['empty', 'options'].includes(field)) message.items.push(row);
+  assert.throws(() => check(flow, flows.sync), /semantic contract failure/, `step ${index}: ${field} must fail`);
+}
 console.log('Flow identity, choice, owner, sequence and cursor properties passed 1000 cases each.');

@@ -1,0 +1,1 @@
+{"version":1,"owner":"core-1","cursor":1,"events":[],"items":[{"version":1,"key":{"source":"source-1","account":"account-1","object":"session-1","occurrence":"ask-1"},"revision":1,"freshness":"fresh","kind":"ask","identityEvidence":["recorded session and device"],"askId":"ask-1"}]}

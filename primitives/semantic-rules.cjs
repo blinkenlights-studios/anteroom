@@ -43,7 +43,40 @@ function validateOperation(operation, location, errors) {
   }
 }
 
-function semanticErrors(document, schemaStem) {
+function validateSyncMessage(message, errors, context) {
+  const events = Array.isArray(message.events) ? message.events : [];
+  let previousSequence = -1;
+  const ids = new Set();
+  events.forEach((event, index) => {
+    if (!event || typeof event !== 'object') return;
+    if (ids.has(event.id)) errors.push(`events[${index}].id must be unique`);
+    ids.add(event.id);
+    errors.push(...semanticErrors(event, 'event').map((error) => `events[${index}].${error}`));
+    if (event.owner !== message.owner) {
+      errors.push(`events[${index}].owner must match sync message owner`);
+    }
+    if (typeof event.ownerSequence === 'number') {
+      if (event.ownerSequence <= previousSequence) {
+        errors.push(`events[${index}].ownerSequence must strictly increase`);
+      }
+      previousSequence = event.ownerSequence;
+    }
+  });
+  if (events.length > 0 && message.cursor !== previousSequence) {
+    errors.push('cursor must match the last carried ownerSequence');
+  } else if (events.length === 0 && (!context || !Number.isInteger(context.previousCursor)
+    || context.previousCursor < 0 || message.cursor !== context.previousCursor)) {
+    errors.push('empty message cursor must match the previously validated position');
+  }
+  for (const [index, item] of (Array.isArray(message.items) ? message.items : []).entries()) {
+    if (!item || !item.key || !events.some((event) => event && event.revision === item.revision
+      && ['source', 'account', 'object', 'occurrence'].every((key) => event[key] === item.key[key]))) {
+      errors.push(`items[${index}] must match a carried event identity and revision`);
+    }
+  }
+}
+
+function semanticErrors(document, schemaStem, context) {
   const errors = [];
   if (!document || typeof document !== 'object') return errors;
 
@@ -64,6 +97,8 @@ function semanticErrors(document, schemaStem) {
         errors.push('acknowledgement.operationId must match record.id');
       }
     }
+  } else if (schemaStem === 'sync-message') {
+    validateSyncMessage(document, errors, context);
   }
 
   return errors;

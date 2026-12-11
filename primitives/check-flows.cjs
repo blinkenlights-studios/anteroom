@@ -15,17 +15,21 @@ for (const dir of ['primitives', 'contracts']) {
     ajv.addSchema(JSON.parse(fs.readFileSync(file, 'utf8')), pathToFileURL(file).href);
   }
 }
-const schemas = Object.fromEntries(['event', 'ask', 'item', 'draft', 'operation', 'snapshot'].map((name) => {
-  const dir = name === 'snapshot' ? 'contracts' : 'primitives';
+const contractSchemas = new Set(['snapshot', 'sync-message']);
+const schemas = Object.fromEntries(['event', 'ask', 'item', 'draft', 'operation', 'snapshot', 'sync-message'].map((name) => {
+  const dir = contractSchemas.has(name) ? 'contracts' : 'primitives';
   return [name, ajv.getSchema(pathToFileURL(path.join(root, dir, `${name}.v1.schema.json`)).href)];
 }));
 const read = (name) => JSON.parse(fs.readFileSync(path.join(__dirname, 'flows', `${name}.json`), 'utf8'));
 
 function validateSteps(flow, types) {
   assert.deepEqual(flow.map((step) => step.schema), types, 'step order');
-  for (const { schema, message } of flow) {
+  for (const [index, { schema, message }] of flow.entries()) {
     assert.ok(schemas[schema](message), `${schema}: ${JSON.stringify(schemas[schema].errors)}`);
-    assert.deepEqual(semanticErrors(message, schema), [], `${schema}: semantic contract failure`);
+    const previous = flow[index - 1];
+    const context = schema === 'sync-message' && previous && previous.schema === schema
+      && previous.message.owner === message.owner ? { previousCursor: previous.message.cursor } : undefined;
+    assert.deepEqual(semanticErrors(message, schema, context), [], `${schema}: semantic contract failure`);
   }
 }
 
@@ -73,6 +77,8 @@ function check(flow, types) {
     assert.deepEqual(Object.keys(second.cursor).sort(), owners.sort());
     for (const owner of owners) assert.ok(second.cursor[owner] > first.cursor[owner], 'cursor must advance');
     assert.deepEqual(first.items, second.items);
+  } else if (types[0] === 'sync-message') {
+    assert.equal(second.owner, first.owner, 'sync owner must stay fixed');
   } else {
     assert.equal(first.kind, 'follow-up');
     assert.equal(first.reviewed, true);
@@ -95,12 +101,18 @@ const flows = {
   intake: ['event', 'ask', 'item', 'draft', 'operation', 'event'],
   snapshots: ['snapshot', 'snapshot'],
   delivery: ['draft', 'operation', 'event'],
+  sync: ['sync-message', 'sync-message'],
 };
 for (const [name, types] of Object.entries(flows)) {
   check(read(name), types);
   const broken = read(`${name}-broken`);
   validateSteps(broken, types);
-  const reasons = { intake: /intake ask ID/, snapshots: /cursor must advance/, delivery: /delivery receipt ID/ };
+  const reasons = {
+    intake: /intake ask ID/,
+    snapshots: /cursor must advance/,
+    delivery: /delivery receipt ID/,
+    sync: /sync owner must stay fixed/,
+  };
   assert.throws(() => check(broken, types), reasons[name], `${name} broken copy must fail for its intended reason`);
   console.log(`${name}: valid flow passed; broken flow rejected`);
 }

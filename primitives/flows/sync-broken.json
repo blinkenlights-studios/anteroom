@@ -1,0 +1,48 @@
+[
+  {
+    "schema": "sync-message",
+    "message": {
+      "version": 1,
+      "owner": "core-1",
+      "cursor": 1,
+      "events": [
+        {
+          "version": 1, "kind": "question", "source": "source-1", "owner": "core-1", "ownerSequence": 1,
+          "id": "event-1", "revision": 1, "account": "account-1", "object": "session-1", "occurrence": "ask-1",
+          "payload": { "question": "Choose a colour", "options": [{ "id": "blue", "label": "Blue" }] }
+        }
+      ],
+      "items": [
+        {
+          "version": 1,
+          "key": { "source": "source-1", "account": "account-1", "object": "session-1", "occurrence": "ask-1" },
+          "revision": 1, "freshness": "fresh", "kind": "ask",
+          "identityEvidence": ["recorded session and device"], "askId": "ask-1"
+        }
+      ]
+    }
+  },
+  {
+    "schema": "sync-message",
+    "message": {
+      "version": 1,
+      "owner": "core-2",
+      "cursor": 2,
+      "events": [
+        {
+          "version": 1, "kind": "receipt", "source": "source-1", "owner": "core-2", "ownerSequence": 2,
+          "id": "event-2", "revision": 1, "account": "account-1", "object": "session-1", "occurrence": "ask-1",
+          "payload": { "operationId": "operation-1", "deliveryLevel": "picked up", "proof": "The target acknowledged the operation." }
+        }
+      ],
+      "items": [
+        {
+          "version": 1,
+          "key": { "source": "source-1", "account": "account-1", "object": "session-1", "occurrence": "ask-1" },
+          "revision": 1, "freshness": "fresh", "kind": "ask",
+          "identityEvidence": ["recorded session and device"], "askId": "ask-1"
+        }
+      ]
+    }
+  }
+]

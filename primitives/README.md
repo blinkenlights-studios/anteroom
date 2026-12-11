@@ -20,6 +20,7 @@ These pages define shared language-neutral nouns. Boundary behavior lives in [co
 |[Delivery level](delivery-level.md)|The strongest send result proven so far.|[delivery-level.v1.schema.json](delivery-level.v1.schema.json)|[delivery-level.json](examples/delivery-level.json)|
 |[Grant and policy](grant-and-policy.md)|Explicit authority, denied by default.|[grant-and-policy.v1.schema.json](grant-and-policy.v1.schema.json)|[grant-and-policy.json](examples/grant-and-policy.json)|
 |[Snapshot and cursor contract](../contracts/snapshot-and-cursor.md)|A consistent read view and its position.|[snapshot.v1.schema.json](../contracts/snapshot.v1.schema.json)|[snapshot.json](examples/snapshot.json)|
+|[Core-to-core sync contract](../contracts/core-to-core-sync.md)|Read-only event and row copies per owner.|[sync-message.v1.schema.json](../contracts/sync-message.v1.schema.json)|[sync-message.json](examples/sync-message.json)|
 
 Future readers must validate records against their schema before using them; generated types are not validators. The shared schema and example list is also in [examples](examples/README.md).
 
