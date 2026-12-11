@@ -98,6 +98,7 @@ impl Core {
             return Err(Error("stale"));
         }
         let opening = matches!(kind, "question" | "approval");
+        self.adapter(source, if opening { "asks" } else { "signals" })?;
         require(
             ask.is_some() == opening && (opening || link.is_none()),
             "refused",

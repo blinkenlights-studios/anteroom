@@ -1,0 +1,189 @@
+use crate::{
+    intake::valid_id,
+    store::{Store, q},
+    *,
+};
+use std::{
+    collections::HashSet,
+    io::Read,
+    path::Path,
+    process::{Command, Stdio},
+    thread,
+    time::{Duration, Instant},
+};
+
+pub fn capability(manifest: &V, name: &str) -> Result<()> {
+    check("adapter", manifest)?;
+    require(
+        name != "control"
+            && manifest["capabilities"]
+                .list()
+                .iter()
+                .any(|v| v.s() == name),
+        "refused",
+    )?;
+    if name == "sends" {
+        require(
+            manifest["runMode"].s() != "read-only" && !manifest["sendRoutes"].list().is_empty(),
+            "refused",
+        )?;
+    }
+    Ok(())
+}
+
+/// Both arguments are fixed by the owning adapter. No request supplies argv.
+pub fn command_read(exe: &Path, args: &[&str], limit: usize, deadline: Duration) -> Result<V> {
+    require(exe.is_absolute(), "refused")?;
+    let mut child = Command::new(exe)
+        .args(args)
+        .stdin(Stdio::null())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::null())
+        .spawn()?;
+    let stdout = child.stdout.take().unwrap();
+    let reader = thread::spawn(move || {
+        let mut bytes = Vec::new();
+        let mut stream = stdout.take(limit as u64 + 1);
+        stream.read_to_end(&mut bytes)?;
+        std::io::copy(&mut stream.into_inner(), &mut std::io::sink())?;
+        Ok::<_, Error>(bytes)
+    });
+    let start = Instant::now();
+    loop {
+        if start.elapsed() >= deadline {
+            let _ = child.kill();
+            let _ = child.wait();
+            return Err(Error("stale"));
+        }
+        if reader.is_finished()
+            && let Some(status) = child.try_wait()?
+        {
+            require(status.success(), "stale")?;
+            break;
+        }
+        thread::sleep(Duration::from_millis(2));
+    }
+    let data = reader.join().map_err(|_| Error("stale"))??;
+    require(data.len() <= limit, "stale")?;
+    parse(std::str::from_utf8(&data).map_err(|_| Error("stale"))?)
+}
+
+pub fn render(card: &V) -> V {
+    let supported = matches!(card["kind"].s(), "decision" | "question");
+    let enabled =
+        supported && card["checked"].yes() && card["lookup"].yes() && card["complete"].yes();
+    obj!("text"=>&card["ask"]["title"],"openInSource"=>!enabled,
+        "actions"=>if enabled{card["ask"]["options"].clone()}else{V::Array(vec![])})
+}
+
+impl Core {
+    pub fn start_reader(&self, source: &str, cursor: i64) -> Result<()> {
+        require(
+            cursor >= 0 && self.db.get(&format!("source/{source}"))? != V::Null,
+            "refused",
+        )?;
+        let k = format!("reader/{source}");
+        require(self.db.get(&k)? == V::Null, "refused")?;
+        self.reader_lost(source)?;
+        self.db
+            .put(&k, &obj!("cursor"=>cursor,"cards"=>Vec::<V>::new()))
+    }
+    pub fn refresh(&mut self, source: &str, snapshot: &V) -> Result<()> {
+        let result = self.commit_read(source, snapshot);
+        if result.is_err() {
+            self.reader_lost(source)?;
+        }
+        result
+    }
+    fn commit_read(&self, source: &str, s: &V) -> Result<()> {
+        let name = format!("reader/{source}");
+        let old = self.db.get(&name)?;
+        require(
+            old != V::Null
+                && s["version"].n() == 1
+                && s["complete"].yes()
+                && s["cursor"].n() >= old["cursor"].n()
+                && matches!(s["cards"], V::Array(_)),
+            "stale",
+        )?;
+        let origin = self.db.get(&format!("source/{source}"))?;
+        require(origin["owner"].s() == self.owner, "refused")?;
+        let mut seen = HashSet::new();
+        let mut offers = HashSet::new();
+        let mut sql = String::from("BEGIN IMMEDIATE;");
+        let mut seq = self.log()?.len() as i64;
+        for card in s["cards"].list() {
+            let a = &card["ask"];
+            check("ask", a)?;
+            require(
+                a["source"].s() == source
+                    && a["owner"].s() == self.owner
+                    && a["kind"].s() == "question"
+                    && valid_id(a["sessionId"].s())
+                    && valid_id(card["occurrence"].s())
+                    && valid_id(a["id"].s())
+                    && seen.insert((a["sessionId"].s(), card["occurrence"].s()))
+                    && offers.insert(a["id"].s()),
+                "refused",
+            )?;
+        }
+        // Validate the entire list before mutating the source's projection.
+        for (opening, cards) in [(false, &old["cards"]), (true, &s["cards"])] {
+            for card in cards.list() {
+                let a = &card["ask"];
+                let opposite = if opening { &old["cards"] } else { &s["cards"] };
+                if let Some(other) = opposite.list().iter().find(|c| {
+                    c["occurrence"] == card["occurrence"] && c["ask"]["sessionId"] == a["sessionId"]
+                }) {
+                    require(other == card, "superseded")?;
+                    continue;
+                }
+                seq += 1;
+                let id = format!("reader/{seq}");
+                let (kind, payload) = if opening {
+                    sql.push_str(&format!(
+                        "INSERT INTO asks VALUES({},{},NULL);",
+                        q(a["id"].s()),
+                        q(&a.to_string())
+                    ));
+                    sql.push_str(&Store::set(
+                        &format!("binding/{id}"),
+                        &obj!("ask"=>a,"held"=>false),
+                    ));
+                    sql.push_str(&Store::set(&format!("card/{}", a["id"].s()), card));
+                    (
+                        "question",
+                        obj!("question"=>&a["title"],"options"=>&a["options"]),
+                    )
+                } else {
+                    ("status", obj!("state"=>"closed"))
+                };
+                let event = obj!("version"=>1,"kind"=>kind,"id"=>id,"source"=>source,"account"=>&origin["endpoint"]["accountId"],
+                    "object"=>&a["sessionId"],"occurrence"=>&card["occurrence"],"revision"=>&a["revision"],"owner"=>&*self.owner,"ownerSequence"=>seq,"payload"=>payload);
+                check("event", &event)?;
+                sql.push_str(&Store::insert(&event));
+            }
+        }
+        sql.push_str(&Store::set(&name, s));
+        sql.push_str(&Store::set(&format!("offline/{source}"), &false.into()));
+        sql.push_str("COMMIT;");
+        self.db.sql(&sql)?;
+        Ok(())
+    }
+}
+
+impl Core {
+    pub fn register_adapter(&self, peer: crate::policy::Peer, manifest: &V) -> Result<()> {
+        require(peer == crate::policy::Peer::Admin, "refused")?;
+        check("adapter", manifest)?;
+        let source = manifest["source"].s();
+        let origin = self.db.get(&format!("source/{source}"))?;
+        require(origin["runMode"] == manifest["runMode"], "refused")?;
+        self.db.put(&format!("adapter/{source}"), manifest)
+    }
+    pub fn adapter(&self, source: &str, name: &str) -> Result<V> {
+        let manifest = self.db.get(&format!("adapter/{source}"))?;
+        capability(&manifest, name)?;
+        Ok(manifest)
+    }
+}

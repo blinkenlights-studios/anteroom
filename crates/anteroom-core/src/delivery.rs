@@ -124,7 +124,17 @@ impl Core {
             return Ok(receipt);
         }
         let mut claim = String::new();
+        let manifest = self.adapter(source, "sends")?;
+        let ceiling = manifest["sendRoutes"].list()[0]["maxDeliveryLevel"].s();
+        require(rank(route.ceiling())? <= rank(ceiling)?, "refused")?;
         if !ask.is_empty() {
+            let card = self.db.get(&format!("card/{ask}"))?;
+            if card != V::Null {
+                require(
+                    !crate::adapters::render(&card)["openInSource"].yes(),
+                    "refused",
+                )?;
+            }
             require(self.db.winner(ask)? == V::Null, "already answered")?;
             let choice = if op["payload"].has("choice") {
                 op["payload"]["choice"].s()

@@ -17,3 +17,7 @@ Times are elapsed hours rounded to hundredths. Rust commands run inside the repo
 ## 4. serialize one-shot decisions and reconcile by operation ID (0.03 h)
 
 `cargo test --test decisions` passed 7, failed 0. Two concurrent callers produced one effect. Tested exact bytes, denied roles, stale and expired actions, claim and launch interruptions and evidence ceilings. Fixture peers and a counting route stand in for screen attestation and delivery.
+
+## 5. guard card readers and reviewed delivery routes (0.05 h)
+
+`cargo test --test routes` passed 8, failed 0. Intake and decision reruns passed 13, failed 0. Executed a bounded local command and deadline test. Fixture snapshots, panes, provider, scripted voice and capability lists replace vendor protocols and recognition.

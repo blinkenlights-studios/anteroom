@@ -37,7 +37,23 @@ pub const LATE: &str = "2031-01-01T00:00:00Z";
 
 pub fn core(d: &Scratch) -> Core {
     let c = Core::open(&d.0, "core-1").unwrap();
-    c.enroll("source-1", &example("source")).unwrap();
+    let src = example("source");
+    c.enroll(
+        "source-1",
+        &src.clone().with("runMode", "fixture").with(
+            "endpoint",
+            src["endpoint"].clone().with("targetId", "session-1"),
+        ),
+    )
+    .unwrap();
+    c.register_adapter(
+        Peer::Admin,
+        &example("adapter").with("runMode", "fixture").with(
+            "sendRoutes",
+            vec![obj!("preconditions"=>vec![V::from("reviewed")],"maxDeliveryLevel"=>"reply seen")],
+        ),
+    )
+    .unwrap();
     c
 }
 pub fn hold(c: &mut Core) {

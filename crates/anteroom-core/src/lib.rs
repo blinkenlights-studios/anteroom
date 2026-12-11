@@ -18,3 +18,6 @@ pub use intake::{Core, key};
 
 pub mod delivery;
 pub mod policy;
+
+pub mod adapters;
+pub mod drafts;
