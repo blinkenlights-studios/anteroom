@@ -97,4 +97,84 @@ for (const index of [0, 1, 4]) {
   options.push(structuredClone(options[0]));
   assert.throws(() => check(flow, flows.intake), /semantic contract failure/);
 }
+
+fc.assert(fc.property(fc.oneof(fc.constant('ask-1'), fc.stringMatching(/^ask-[a-z0-9]{1,12}$/)), (askId) => {
+  const flow = read('decision');
+  flow[1].message.target.askId = askId;
+  if (askId === flow[0].message.id) check(flow, flows.decision);
+  else assert.throws(() => check(flow, flows.decision), /decision target ask ID/);
+}), { seed: 20261223, numRuns: 1000 });
+
+// Decision flow review: both target occurrences must identify the original ask.
+fc.assert(fc.property(fc.oneof(fc.constant('ask-1'), fc.stringMatching(/^ask-[a-z0-9]{1,12}$/)), (occurrence) => {
+  const flow = read('decision');
+  flow[1].message.target.key.occurrence = occurrence;
+  flow[2].message.target.occurrence = occurrence;
+  if (occurrence === flow[0].message.id) check(flow, flows.decision);
+  else assert.throws(() => check(flow, flows.decision), /decision target occurrence/);
+}), { seed: 20261229, numRuns: 1000 });
+
+fc.assert(fc.property(fc.integer({ min: 0, max: 10000 }), fc.integer({ min: 0, max: 10000 }), (askRev, envelopeRev) => {
+  const flow = read('decision');
+  flow[0].message.revision = askRev;
+  flow[1].message.target.revision = envelopeRev;
+  flow[2].message.sourceContext.reviewRevision = envelopeRev;
+  if (askRev === envelopeRev) check(flow, flows.decision);
+  else assert.throws(() => check(flow, flows.decision), /decision target revision/);
+}), { seed: 20261224, numRuns: 1000 });
+
+fc.assert(fc.property(fc.oneof(fc.constant('operation-1'), fc.stringMatching(/^operation-[a-z0-9]{1,12}$/)), (id) => {
+  const flow = read('decision');
+  flow[1].message.operationId = id;
+  if (id === flow[2].message.id) check(flow, flows.decision);
+  else assert.throws(() => check(flow, flows.decision), /decision operation ID/);
+}), { seed: 20261225, numRuns: 1000 });
+
+fc.assert(fc.property(fc.oneof(fc.constantFrom('blue', 'green'), fc.stringMatching(/^[a-z0-9]{1,12}$/)), (choice) => {
+  const flow = read('decision');
+  flow[1].message.decision.choice = choice;
+  flow[2].message.payload.choice = choice;
+  flow[2].message.sourceContext.answers.choice = choice;
+  if (choice === 'blue' || choice === 'green') check(flow, flows.decision);
+  else assert.throws(() => check(flow, flows.decision));
+}), { seed: 20261226, numRuns: 1000 });
+
+// Decision flow review: only card actions and the original open offer are valid.
+for (const action of ['reply', 'card act', 'task message', 'steer', 'approval decision', 'follow-up']) {
+  const flow = read('decision');
+  flow[2].message.action = action;
+  if (action === 'reply') Object.assign(flow[2].message.target, { session: 'session-1', returnPath: 'request-1' });
+  if (action === 'card act') check(flow, flows.decision);
+  else assert.throws(() => check(flow, flows.decision), action === 'follow-up' ? /operation:/ : /decision operation action/);
+}
+fc.assert(fc.property(fc.oneof(fc.constant('open'), fc.stringMatching(/^[a-z]{1,20}$/)), (lifecycle) => {
+  const flow = read('decision');
+  flow[2].message.sourceContext.lifecycle = lifecycle;
+  if (lifecycle === 'open') check(flow, flows.decision);
+  else assert.throws(() => check(flow, flows.decision), /decision operation lifecycle/);
+}), { seed: 20261228, numRuns: 1000 });
+fc.assert(fc.property(fc.stringMatching(/^[a-zA-Z0-9 ]{1,30}$/), (label) => {
+  const flow = read('decision');
+  flow[2].message.sourceContext.options[0].label = label;
+  if (label === 'Blue') check(flow, flows.decision);
+  else assert.throws(() => check(flow, flows.decision), /decision operation options/);
+}), { seed: 20261227, numRuns: 1000 });
+for (const [mutate, reason] of [
+  [(flow) => { flow[2].message.action = 'steer'; }, /decision operation action/],
+  [(flow) => { flow[2].message.sourceContext.lifecycle = 'closed'; }, /decision operation lifecycle/],
+  [(flow) => { flow[2].message.sourceContext.options[0].label = 'Different action'; }, /decision operation options/],
+  [(flow) => { flow[1].message.decision.choice = 'red'; }, /decision choice must be offered/],
+  [(flow) => { flow[1].message.decision.choice = 'green'; }, /decision operation payload choice/],
+  [(flow) => { delete flow[1].message.decision; }, undefined],
+  [(flow) => { flow[1].message.decision = { text: 'Blue' }; }, undefined],
+  [(flow) => { flow[1].message.decision.scope = 'permanent'; }, undefined],
+  [(flow) => { flow[1].message.caller.kind = 'source'; }, undefined],
+  [(flow) => { flow[1].message.target.expiresAt = '2030-01-02T00:00:00Z'; }, /decision target expiry/],
+  [(flow) => { flow[2].message.target.occurrence = 'ask-other'; }, /decision operation target occurrence/],
+  [(flow) => { flow[1].message.target.key.occurrence = 'ask-other'; flow[2].message.target.occurrence = 'ask-other'; }, /decision target occurrence/],
+]) {
+  const flow = read('decision');
+  mutate(flow);
+  assert.throws(() => check(flow, flows.decision), reason);
+}
 console.log('Flow identity, choice, owner, sequence and cursor properties passed 1000 cases each.');

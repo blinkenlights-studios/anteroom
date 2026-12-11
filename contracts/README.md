@@ -10,7 +10,7 @@ These language-neutral pages define what crosses a boundary, who owns it, and ho
 |[Ask hold](ask-hold.md)|A live request held until a decision or timeout.|
 |[Core-to-core sync](core-to-core-sync.md)|Read-only event and row copies between cores.|
 |[Create task](create-task.md)|A deliberate request to create a provider item.|
-|[Decision channel](decision-channel.md)|A one-shot decision for an exact pending action.|
+|[Decision channel](decision-channel.md) ([v1 schema](decision-envelope.v1.schema.json))|A one-shot decision for an exact pending action.|
 |[Follow-up](follow-up.md)|A new turn sent to an idle session.|
 |[Intake and journal](intake-and-journal.md)|Source observations converted into durable events.|
 |[Local channels](local-channels.md)|Separate local paths for intake, decisions, and administration.|

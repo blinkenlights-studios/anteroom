@@ -9,6 +9,7 @@ These examples are synthetic fixtures for the version 1 schemas. Identifiers and
 |[actor.json](actor.json)|[actor.v1.schema.json](../actor.v1.schema.json)|
 |[adapter.json](adapter.json)|[adapter.v1.schema.json](../adapter.v1.schema.json)|
 |[ask.json](ask.json)|[ask.v1.schema.json](../ask.v1.schema.json)|
+|[decision-envelope.json](decision-envelope.json)|[decision-envelope.v1.schema.json](../../contracts/decision-envelope.v1.schema.json)|
 |[delivery-level.json](delivery-level.json)|[delivery-level.v1.schema.json](../delivery-level.v1.schema.json)|
 |[device.json](device.json)|[device.v1.schema.json](../device.v1.schema.json)|
 |[draft.json](draft.json)|[draft.v1.schema.json](../draft.v1.schema.json)|

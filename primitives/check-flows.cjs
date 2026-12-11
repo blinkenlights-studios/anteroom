@@ -15,8 +15,8 @@ for (const dir of ['primitives', 'contracts']) {
     ajv.addSchema(JSON.parse(fs.readFileSync(file, 'utf8')), pathToFileURL(file).href);
   }
 }
-const schemas = Object.fromEntries(['event', 'ask', 'item', 'draft', 'operation', 'snapshot'].map((name) => {
-  const dir = name === 'snapshot' ? 'contracts' : 'primitives';
+const schemas = Object.fromEntries(['event', 'ask', 'item', 'draft', 'operation', 'snapshot', 'decision-envelope'].map((name) => {
+  const dir = name === 'snapshot' || name === 'decision-envelope' ? 'contracts' : 'primitives';
   return [name, ajv.getSchema(pathToFileURL(path.join(root, dir, `${name}.v1.schema.json`)).href)];
 }));
 const read = (name) => JSON.parse(fs.readFileSync(path.join(__dirname, 'flows', `${name}.json`), 'utf8'));
@@ -73,6 +73,27 @@ function check(flow, types) {
     assert.deepEqual(Object.keys(second.cursor).sort(), owners.sort());
     for (const owner of owners) assert.ok(second.cursor[owner] > first.cursor[owner], 'cursor must advance');
     assert.deepEqual(first.items, second.items);
+  } else if (types[0] === 'ask') {
+    assert.equal(second.target.askId, first.id, 'decision target ask ID');
+    assert.equal(second.target.key.occurrence, first.id, 'decision target occurrence');
+    assert.equal(second.target.key.source, first.source, 'decision target source');
+    assert.equal(second.target.key.object, first.sessionId, 'decision target session');
+    assert.equal(second.target.revision, first.revision, 'decision target revision');
+    assert.equal(second.target.expiresAt, first.expiresAt, 'decision target expiry');
+    assert.ok(first.options.some((option) => option.id === second.decision.choice), 'decision choice must be offered');
+    assert.equal(third.id, second.operationId, 'decision operation ID');
+    assert.equal(third.action, 'card act', 'decision operation action');
+    assert.equal(third.sourceContext.lifecycle, 'open', 'decision operation lifecycle');
+    assert.deepEqual(third.sourceContext.options, first.options, 'decision operation options');
+    for (const key of ['source', 'account', 'object', 'occurrence']) {
+      assert.equal(third.target[key], second.target.key[key], `decision operation target ${key}`);
+    }
+    assert.equal(third.sourceContext.offer, second.target.askId, 'decision operation offer');
+    assert.equal(third.sourceContext.reviewRevision, second.target.revision, 'decision operation revision');
+    assert.equal(third.sourceContext.expiresAt, second.target.expiresAt, 'decision operation expiry');
+    assert.equal(third.payload.choice, second.decision.choice, 'decision operation payload choice');
+    assert.equal(third.sourceContext.answers.choice, second.decision.choice, 'decision operation answer choice');
+    assert.equal(third.state, 'recorded', 'decision operation state');
   } else {
     assert.equal(first.kind, 'follow-up');
     assert.equal(first.reviewed, true);
@@ -95,12 +116,18 @@ const flows = {
   intake: ['event', 'ask', 'item', 'draft', 'operation', 'event'],
   snapshots: ['snapshot', 'snapshot'],
   delivery: ['draft', 'operation', 'event'],
+  decision: ['ask', 'decision-envelope', 'operation'],
 };
 for (const [name, types] of Object.entries(flows)) {
   check(read(name), types);
   const broken = read(`${name}-broken`);
   validateSteps(broken, types);
-  const reasons = { intake: /intake ask ID/, snapshots: /cursor must advance/, delivery: /delivery receipt ID/ };
+  const reasons = {
+    intake: /intake ask ID/,
+    snapshots: /cursor must advance/,
+    delivery: /delivery receipt ID/,
+    decision: /decision target ask ID/,
+  };
   assert.throws(() => check(broken, types), reasons[name], `${name} broken copy must fail for its intended reason`);
   console.log(`${name}: valid flow passed; broken flow rejected`);
 }
