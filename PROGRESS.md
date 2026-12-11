@@ -21,3 +21,7 @@ Times are elapsed hours rounded to hundredths. Rust commands run inside the repo
 ## 5. guard card readers and reviewed delivery routes (0.05 h)
 
 `cargo test --test routes` passed 8, failed 0. Intake and decision reruns passed 13, failed 0. Executed a bounded local command and deadline test. Fixture snapshots, panes, provider, scripted voice and capability lists replace vendor protocols and recognition.
+
+## 6. sync read-only replicas and route paired screens to the owner (0.06 h)
+
+`cargo test --test sync` passed 8, failed 0 across both packages. Six Rust scenarios and two transport tests include two independent core processes, one hook result, a losing screen and empty matching final lists. A local harness connects fixed peer roles. Phone, network partition and invitation identity are simulated.

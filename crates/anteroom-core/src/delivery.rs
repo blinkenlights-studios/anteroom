@@ -88,6 +88,13 @@ impl Core {
             self.db.winner(t["askId"].s())? == V::Null,
             "already answered",
         )?;
+        if self
+            .log()?
+            .iter()
+            .any(|e| e["kind"].s() == "answered" && key(e) == *k && e["revision"] == t["revision"])
+        {
+            return Err(Error("already answered"));
+        }
         let detail = self.detail(k, t["revision"].n(), now)?;
         require(detail["ask"]["id"] == t["askId"], "superseded")?;
         let answer = obj!("choice"=>&d["decision"]["choice"]);
