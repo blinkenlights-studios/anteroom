@@ -56,3 +56,71 @@ pub fn open_core() -> (Scratch, Core) {
     hold(&mut c);
     (dir, c)
 }
+
+use anteroom_core::{
+    delivery::{Route, proof},
+    policy::Peer,
+};
+pub fn permissions(c: &Core, id: &str, purposes: &[&str]) {
+    c.register(
+        Peer::Admin,
+        &example("device")
+            .with("id", id)
+            .with("mode", "control")
+            .with("expiresAt", "2035-01-01T00:00:00Z"),
+    )
+    .unwrap();
+    c.breaker(Peer::Admin, false).unwrap();
+    for p in purposes {
+        c.grant(
+            Peer::Admin,
+            id,
+            p,
+            &example("grant-and-policy")
+                .with("target", "source-1")
+                .with("destination", "core-1")
+                .with("action", if *p == "read" { "read" } else { "change" })
+                .with("expiresAt", "2035-01-01T00:00:00Z"),
+        )
+        .unwrap();
+    }
+}
+pub fn decision() -> V {
+    example("decision-envelope")
+}
+pub const SCREEN: Peer = Peer::Screen("device-1");
+pub struct Fake {
+    pub calls: usize,
+    pub level: &'static str,
+    pub ceiling: &'static str,
+    pub busy: bool,
+    pub link: Option<String>,
+}
+impl Default for Fake {
+    fn default() -> Self {
+        Self {
+            calls: 0,
+            level: "picked up",
+            ceiling: "picked up",
+            busy: false,
+            link: None,
+        }
+    }
+}
+impl Route for Fake {
+    fn ceiling(&self) -> &str {
+        self.ceiling
+    }
+    fn verify(&self, _: &V) -> Result<()> {
+        require(!self.busy, "refused")
+    }
+    fn send(&mut self, op: &V, link: Option<&str>) -> Result<V> {
+        self.calls += 1;
+        self.link = link.map(str::to_string);
+        self.lookup(op["id"].s())
+    }
+    fn lookup(&self, id: &str) -> Result<V> {
+        require(!self.level.is_empty(), "unknown")?;
+        Ok(proof(self.level, id))
+    }
+}

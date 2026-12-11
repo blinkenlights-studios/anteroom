@@ -251,3 +251,9 @@ impl Mailbox for FileMailbox {
         Ok(state["record"].clone())
     }
 }
+
+impl FileMailbox {
+    pub fn path_exists(&self, id: &str) -> Result<bool> {
+        Ok(self.path(id)?.try_exists()?)
+    }
+}

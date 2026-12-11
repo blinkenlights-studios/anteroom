@@ -13,3 +13,7 @@ Times are elapsed hours rounded to hundredths. Rust commands run inside the repo
 ## 3. bind live holds to journaled asks and project screen reads (0.02 h)
 
 `cargo test --test intake` passed 6, failed 0. Replayed rows, lost screens, core restart, pressure, stale reads, expiry and source settlement. The tests supply explicit link IDs, time and overload state. Process and socket loss are covered later.
+
+## 4. serialize one-shot decisions and reconcile by operation ID (0.03 h)
+
+`cargo test --test decisions` passed 7, failed 0. Two concurrent callers produced one effect. Tested exact bytes, denied roles, stale and expired actions, claim and launch interruptions and evidence ceilings. Fixture peers and a counting route stand in for screen attestation and delivery.
