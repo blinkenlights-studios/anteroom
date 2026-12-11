@@ -1,0 +1,105 @@
+{
+  "version": 1,
+  "name": "Failed transaction keeps last snapshot",
+  "steps": [
+    {
+      "operation": "write-snapshot",
+      "arguments": {
+        "snapshot": {
+          "version": 1,
+          "items": [
+            {
+              "version": 1,
+              "key": {
+                "source": "source-1",
+                "account": "account-1",
+                "object": "session-1",
+                "occurrence": "ask-1"
+              },
+              "revision": 1,
+              "freshness": "fresh",
+              "kind": "ask",
+              "identityEvidence": [
+                "recorded session and device"
+              ],
+              "askId": "ask-1"
+            }
+          ],
+          "cursor": {
+            "core-1": 1
+          }
+        }
+      },
+      "expected": {
+        "outcome": "ok"
+      }
+    },
+    {
+      "operation": "write-snapshot",
+      "arguments": {
+        "snapshot": {
+          "version": 1,
+          "items": [
+            {
+              "version": 1,
+              "key": {
+                "source": "source-1",
+                "account": "account-1",
+                "object": "session-1",
+                "occurrence": "ask-1"
+              },
+              "revision": 1,
+              "freshness": "fresh",
+              "kind": "ask",
+              "identityEvidence": [
+                "recorded session and device"
+              ],
+              "askId": "ask-1"
+            }
+          ],
+          "cursor": {
+            "core-1": 2
+          }
+        }
+      },
+      "expected": {
+        "outcome": "crash"
+      },
+      "failpoint": "before-commit",
+      "reopen": true
+    },
+    {
+      "operation": "inspect",
+      "arguments": {},
+      "expected": {
+        "outcome": "ok",
+        "snapshot": {
+          "version": 1,
+          "items": [
+            {
+              "version": 1,
+              "key": {
+                "source": "source-1",
+                "account": "account-1",
+                "object": "session-1",
+                "occurrence": "ask-1"
+              },
+              "revision": 1,
+              "freshness": "fresh",
+              "kind": "ask",
+              "identityEvidence": [
+                "recorded session and device"
+              ],
+              "askId": "ask-1"
+            }
+          ],
+          "cursor": {
+            "core-1": 1
+          }
+        },
+        "externalCalls": 0
+      }
+    }
+  ],
+  "port": "journal"
+}

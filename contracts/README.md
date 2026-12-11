@@ -20,6 +20,7 @@ These language-neutral pages define what crosses a boundary, who owns it, and ho
 |[Reply delivery](reply-delivery.md)|A reviewed draft sent to its exact target.|
 |[Snapshot and cursor](snapshot-and-cursor.md) ([v1 schema](snapshot.v1.schema.json))|A consistent read view and its position.|
 |[Source route](source-route.md)|A core-owned reader and reviewed operation path.|
+|[Storage ports](storage-ports.md)|Journal, ask store, mailbox, and reusable behavior scenarios.|
 |[Transport](transport.md)|How a screen or core reaches another core.|
 |[Voice input](voice-input.md)|Editable text supplied to a bound field.|
 
@@ -35,6 +36,6 @@ These language-neutral pages define what crosses a boundary, who owns it, and ho
 
 ## Conformance
 
-The current `npm test` validates every version 1 schema and example, every rejection fixture, and the primitive semantic rules in `primitives/check-conformance.cjs`. It does not exercise the runtime behavior specified on these pages.
+The [cross-field and flow conformance rules](conformance-rules.md) map the Node assertions to contract text, fixtures, and error messages. The current `npm test` validates every version 1 schema and example, every rejection fixture, primitive semantic rules in `primitives/check-conformance.cjs`, and flow properties through `primitives/check-flow-properties.cjs`, which exercises `primitives/check-flows.cjs`. It validates storage scenario documents against their schema, but does not execute the runtime behavior specified on these pages.
 
 Before a route is used, a shared behavioral suite must exercise each contract's rules and refusals against the core and every target adapter. It must not treat generated types as input validation.

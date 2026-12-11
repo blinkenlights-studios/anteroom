@@ -536,6 +536,29 @@ for (const schema of schemas) {
   }
 }
 
+const storageScenarios = listFiles(path.join(projectRoot, 'contracts', 'storage-scenarios'))
+  .filter((filePath) => filePath.endsWith('.json')).sort();
+assert.ok(storageScenarios.length > 0, 'Storage scenarios must not be empty');
+const validateStorageScenario = ajv.getSchema(schemas.find((schema) => schema.stem === 'storage-scenario').uri);
+const scenarioExample = readJson(path.join(examplesDir, 'storage-scenario.json'));
+// Scenario outcomes use the refusal vocabulary in contracts/README.md.
+for (const outcome of ['stale', 'already answered', 'owner offline', 'contested', 'queued offline',
+  'unknown', 'expired', 'superseded', 'refused', 'ok']) {
+  const scenario = cloneJson(scenarioExample);
+  scenario.steps[0].expected = { outcome };
+  assert.equal(validateStorageScenario(scenario), true, `Scenario outcome ${outcome} must be accepted`);
+}
+for (const outcome of ['success', 'already-answered', '', null]) {
+  const scenario = cloneJson(scenarioExample);
+  scenario.steps[0].expected = { outcome };
+  assert.equal(validateStorageScenario(scenario), false, `Scenario outcome ${outcome} must be rejected`);
+}
+for (const filePath of storageScenarios) {
+  assert.equal(validateStorageScenario(readJson(filePath)), true,
+    `${path.basename(filePath)}: ${JSON.stringify(validateStorageScenario.errors)}`);
+}
+console.log(`Validated ${storageScenarios.length} storage scenarios against their schema; storage behavior is not executed.`);
+
 assert.equal(schemaInvalidFixtureCount >= schemas.length, true, 'Each schema needs a schema-invalid fixture');
 const allInvalidFiles = fs.readdirSync(invalidDir).filter((name) => name.endsWith('.json'));
 assert.deepEqual([...allInvalidFiles].sort(), [...consumedInvalids].sort(), 'Every rejection fixture must match a schema');

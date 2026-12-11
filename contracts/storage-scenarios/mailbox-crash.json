@@ -1,0 +1,57 @@
+{
+  "version": 1,
+  "name": "Reconcile after interrupted send",
+  "steps": [
+    {
+      "operation": "record-operation",
+      "arguments": {
+        "record": {
+          "version": 1,
+          "id": "operation-2",
+          "action": "follow-up",
+          "draftHash": "draft-hash-2",
+          "target": {
+            "source": "source-1",
+            "account": "account-1",
+            "object": "session-1",
+            "session": "session-1"
+          },
+          "payload": {
+            "text": "Please continue."
+          },
+          "state": "recorded"
+        }
+      },
+      "expected": {
+        "outcome": "ok",
+        "externalCalls": 0
+      }
+    },
+    {
+      "operation": "wake",
+      "arguments": {
+        "operationId": "operation-2"
+      },
+      "expected": {
+        "outcome": "crash",
+        "externalCalls": 1,
+        "wakeUps": 1
+      },
+      "failpoint": "after-launch-before-receipt",
+      "reopen": true
+    },
+    {
+      "operation": "reconcile",
+      "arguments": {
+        "operationId": "operation-2"
+      },
+      "expected": {
+        "outcome": "unknown",
+        "operationId": "operation-2",
+        "externalCalls": 1,
+        "wakeUps": 1
+      }
+    }
+  ],
+  "port": "mailbox"
+}

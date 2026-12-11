@@ -1,0 +1,43 @@
+{
+  "version": 1,
+  "name": "Acknowledged operation survives clean restart",
+  "steps": [
+    {
+      "operation": "record-operation",
+      "arguments": {
+        "record": {
+          "version": 1,
+          "id": "operation-2",
+          "action": "follow-up",
+          "draftHash": "draft-hash-2",
+          "target": {
+            "source": "source-1",
+            "account": "account-1",
+            "object": "session-1",
+            "session": "session-1"
+          },
+          "payload": {
+            "text": "Please continue."
+          },
+          "state": "recorded"
+        }
+      },
+      "expected": {
+        "outcome": "ok",
+        "operationId": "operation-2",
+        "externalCalls": 0
+      },
+      "reopen": true
+    },
+    {
+      "operation": "inspect",
+      "arguments": {},
+      "expected": {
+        "outcome": "ok",
+        "operationId": "operation-2",
+        "externalCalls": 0
+      }
+    }
+  ],
+  "port": "mailbox"
+}

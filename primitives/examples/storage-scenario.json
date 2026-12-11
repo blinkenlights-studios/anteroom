@@ -1,0 +1,128 @@
+{
+  "version": 1,
+  "name": "Journal replay and gap",
+  "steps": [
+    {
+      "operation": "append-event",
+      "arguments": {
+        "event": {
+          "version": 1,
+          "kind": "question",
+          "source": "source-1",
+          "owner": "core-1",
+          "ownerSequence": 1,
+          "id": "event-1",
+          "revision": 1,
+          "payload": {
+            "question": "Choose a colour",
+            "options": [
+              {
+                "id": "blue",
+                "label": "Blue"
+              },
+              {
+                "id": "green",
+                "label": "Green"
+              }
+            ]
+          },
+          "account": "account-1",
+          "object": "session-1",
+          "occurrence": "ask-1"
+        }
+      },
+      "expected": {
+        "outcome": "ok"
+      }
+    },
+    {
+      "operation": "append-event",
+      "arguments": {
+        "event": {
+          "version": 1,
+          "kind": "question",
+          "source": "source-1",
+          "owner": "core-1",
+          "ownerSequence": 1,
+          "id": "event-1",
+          "revision": 1,
+          "payload": {
+            "question": "Choose a colour",
+            "options": [
+              {
+                "id": "blue",
+                "label": "Blue"
+              },
+              {
+                "id": "green",
+                "label": "Green"
+              }
+            ]
+          },
+          "account": "account-1",
+          "object": "session-1",
+          "occurrence": "ask-1"
+        }
+      },
+      "expected": {
+        "outcome": "ok"
+      }
+    },
+    {
+      "operation": "read-journal",
+      "arguments": {
+        "owner": "core-1"
+      },
+      "expected": {
+        "outcome": "ok",
+        "eventIds": [
+          "event-1"
+        ]
+      }
+    },
+    {
+      "operation": "append-event",
+      "arguments": {
+        "event": {
+          "version": 1,
+          "kind": "question",
+          "source": "source-1",
+          "owner": "core-1",
+          "ownerSequence": 3,
+          "id": "event-3",
+          "revision": 1,
+          "payload": {
+            "question": "Choose a colour",
+            "options": [
+              {
+                "id": "blue",
+                "label": "Blue"
+              },
+              {
+                "id": "green",
+                "label": "Green"
+              }
+            ]
+          },
+          "account": "account-1",
+          "object": "session-1",
+          "occurrence": "ask-1"
+        }
+      },
+      "expected": {
+        "outcome": "stale"
+      }
+    },
+    {
+      "operation": "inspect",
+      "arguments": {},
+      "expected": {
+        "outcome": "stale",
+        "eventIds": [
+          "event-1"
+        ]
+      }
+    }
+  ],
+  "port": "journal"
+}
