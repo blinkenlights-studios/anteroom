@@ -25,3 +25,7 @@ Times are elapsed hours rounded to hundredths. Rust commands run inside the repo
 ## 6. sync read-only replicas and route paired screens to the owner (0.06 h)
 
 `cargo test --test sync` passed 8, failed 0 across both packages. Six Rust scenarios and two transport tests include two independent core processes, one hook result, a losing screen and empty matching final lists. A local harness connects fixed peer roles. Phone, network partition and invitation identity are simulated.
+
+## 7. correlate wake receipts and derive the plain brief (0.03 h)
+
+`cargo test --test views_and_wakes` passed 5, failed 0. Sync rerun passed 8, failed 0. Tested bounded opaque entries, authorization, expiry and offsets, evidence links and manifest refusals. No real encryption, push transport, signing or third-party code.

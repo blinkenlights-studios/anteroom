@@ -69,7 +69,7 @@ impl Core {
         if let Some(result) = self.repeated(id, raw, &device)? {
             return Ok(result);
         }
-        require(draft["expiresAt"].s() > now, "expired")?;
+        require(crate::wire::current(&draft["expiresAt"], now)?, "expired")?;
         let origin = self.db.get(&format!("source/{source}"))?;
         let mut target = obj!("source"=>source,"account"=>&origin["endpoint"]["accountId"],"object"=>session,"session"=>session);
         let mut payload = obj!("text"=>&draft["text"]);

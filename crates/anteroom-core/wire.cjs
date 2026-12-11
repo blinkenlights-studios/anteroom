@@ -31,13 +31,17 @@ function emit(v, depth = 0) {
     Object.entries(v).map(([k, x]) => emit(k) + emit(x, depth + 1)).join('');
 }
 
+const validDate = ajv.compile({ type: 'string', format: 'date-time' });
 require('node:readline').createInterface({ input: process.stdin }).on('line', line => {
   try {
     const [op, cursor, raw] = JSON.parse(line);
     const v = JSON.parse(raw);
     let result = v;
     if (op === 'hash') result = createHash('sha256').update(raw).digest('hex');
-    else if (op !== 'parse') {
+    else if (op === 'timestamp') {
+      if (typeof v !== 'string' || !validDate(v)) throw Error();
+      result = Date.parse(v);
+    } else if (op !== 'parse') {
       if (!schemas.has(op) || !ajv.validate(schemas.get(op), v) ||
           semanticErrors(v, op, { previousCursor: cursor }).length) throw Error();
       result = true;

@@ -195,7 +195,7 @@ impl Core {
     pub fn expire(&mut self, now: &str) -> Result<Vec<String>> {
         let mut returned = Vec::new();
         for (id, conn) in &self.holds {
-            if self.db.stored_ask(id)?["expiresAt"].s() <= now {
+            if !crate::wire::current(&self.db.stored_ask(id)?["expiresAt"], now)? {
                 returned.push(conn.clone());
             }
         }
@@ -216,7 +216,7 @@ impl Core {
                     check("ask", a)?;
                     let fresh = self.health(e["source"].s()).is_ok()
                         && (!b["held"].yes() || self.holds.contains_key(a["id"].s()))
-                        && a["expiresAt"].s() > now;
+                        && crate::wire::current(&a["expiresAt"], now)?;
                     let item = obj!("version"=>1,"key"=>&k,"kind"=>"ask","askId"=>&a["id"],"revision"=>&e["revision"],
                         "freshness"=>if fresh{"fresh"}else{"stale"},"identityEvidence"=>vec![e["id"].clone()]);
                     items.insert(k.to_string(), item);
@@ -247,7 +247,7 @@ impl Core {
             .find(|i| &i["key"] == k && i["revision"].n() == revision)
             .ok_or(Error("superseded"))?;
         let a = self.db.stored_ask(item["askId"].s())?;
-        require(a["expiresAt"].s() > now, "expired")?;
+        require(crate::wire::current(&a["expiresAt"], now)?, "expired")?;
         require(item["freshness"].s() == "fresh", "stale")?;
         Ok(obj!("key"=>k,"owner"=>&*self.owner,"ask"=>a.without("returnPath")))
     }

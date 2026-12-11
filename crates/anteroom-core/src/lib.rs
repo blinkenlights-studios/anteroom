@@ -23,3 +23,6 @@ pub mod adapters;
 pub mod drafts;
 
 pub mod sync;
+
+pub mod views;
+pub mod wake;

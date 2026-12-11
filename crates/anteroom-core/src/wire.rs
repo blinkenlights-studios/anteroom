@@ -246,3 +246,9 @@ pub fn validate(name: &str, v: &V, previous: Option<i64>) -> Result<()> {
         Err(Error("refused"))
     }
 }
+
+pub fn current(expires: &V, now: &str) -> Result<bool> {
+    let end = request("timestamp", &expires.to_string(), None)?;
+    let time = request("timestamp", &V::from(now).to_string(), None)?;
+    Ok(end.n() > time.n())
+}

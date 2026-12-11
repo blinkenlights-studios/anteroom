@@ -16,7 +16,7 @@ impl Core {
     pub fn pair(&self, invite: &str, device: &V, now: &str) -> Result<()> {
         let k = format!("invite/{invite}");
         require(
-            device["mode"].s() == "read-only" && self.db.get(&k)?.s() > now,
+            device["mode"].s() == "read-only" && crate::wire::current(&self.db.get(&k)?, now)?,
             "refused",
         )?;
         self.db.put(&k, &false.into())?;
@@ -238,7 +238,7 @@ impl Companion {
             return Ok(entry);
         }
         let d = parse(entry["raw"].s())?;
-        let result = if d["target"]["expiresAt"].s() <= now {
+        let result = if !crate::wire::current(&d["target"]["expiresAt"], now)? {
             Err(Error("expired"))
         } else {
             self.0.put(&k, &entry.clone().with("state", "unknown"))?;

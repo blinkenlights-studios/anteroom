@@ -84,7 +84,7 @@ impl Core {
             device["id"].s() == id
                 && !device["revoked"].yes()
                 && !self.db.get(&format!("revoked/{id}"))?.yes()
-                && device["expiresAt"].s() > now,
+                && crate::wire::current(&device["expiresAt"], now)?,
             "refused",
         )?;
         let g = self.db.get(&grant_key(id, purpose, source))?;
@@ -93,7 +93,7 @@ impl Core {
             g["target"].s() == source
                 && g["destination"].s() == self.owner
                 && !g["revoked"].yes()
-                && g["expiresAt"].s() > now,
+                && crate::wire::current(&g["expiresAt"], now)?,
             "refused",
         )?;
         if purpose != "read" {

@@ -165,7 +165,7 @@ impl AskStore for Store {
     }
     fn answer(&self, id: &str, choice: &str, now: &str) -> Result<()> {
         let a = self.stored_ask(id)?;
-        require(a["expiresAt"].s() > now, "expired")?;
+        require(crate::wire::current(&a["expiresAt"], now)?, "expired")?;
         require(
             a["options"].list().iter().any(|o| o["id"].s() == choice),
             "refused",
