@@ -34,3 +34,25 @@ pub fn flow(name: &str, i: usize) -> V {
 }
 pub const NOW: &str = "2029-01-01T00:00:00Z";
 pub const LATE: &str = "2031-01-01T00:00:00Z";
+
+pub fn core(d: &Scratch) -> Core {
+    let c = Core::open(&d.0, "core-1").unwrap();
+    c.enroll("source-1", &example("source")).unwrap();
+    c
+}
+pub fn hold(c: &mut Core) {
+    c.ingest(
+        "source-1",
+        &example("event"),
+        Some(&example("ask")),
+        Some("link"),
+        false,
+    )
+    .unwrap();
+}
+pub fn open_core() -> (Scratch, Core) {
+    let dir = Scratch::new();
+    let mut c = core(&dir);
+    hold(&mut c);
+    (dir, c)
+}

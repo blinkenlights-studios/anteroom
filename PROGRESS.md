@@ -9,3 +9,7 @@ Times are elapsed hours rounded to hundredths. Rust commands run inside the repo
 ## 2. execute storage scenarios on SQLite and file mailboxes (0.07 h)
 
 `cargo test --test storage` passed 11, failed 0. Nine scenarios plus two regression tests. The initial Cargo dependency fetch hit HTTP 403 at `index.crates.io`. Remaining Rust commands are offline. Installed SQLite CLI and Node/Ajv supply desktop storage and JSON adapters. The callback counter models a wake.
+
+## 3. bind live holds to journaled asks and project screen reads (0.02 h)
+
+`cargo test --test intake` passed 6, failed 0. Replayed rows, lost screens, core restart, pressure, stale reads, expiry and source settlement. The tests supply explicit link IDs, time and overload state. Process and socket loss are covered later.

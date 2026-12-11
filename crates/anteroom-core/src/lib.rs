@@ -12,3 +12,6 @@ pub fn require(condition: bool, reason: &'static str) -> Result<()> {
         Err(Error(reason))
     }
 }
+
+pub mod intake;
+pub use intake::{Core, key};
