@@ -35,7 +35,7 @@ Every pull request runs language-neutral checks only:
 | `conventional commit title` | Validates the pull-request title against Conventional Commits |
 | `dco` | Requires a `Signed-off-by` trailer matching the author on every commit (Dependabot's own updates are accepted with their standard sign-off) |
 
-They run from [.github/workflows/ci.yml](.github/workflows/ci.yml) at pinned versions, downloading the binaries from their GitHub releases and verifying each download's SHA-256 checksum before use.
+The `linked issue` job runs from [.github/workflows/linked-issue.yml](.github/workflows/linked-issue.yml) on pull-request events. All other checks run from [.github/workflows/ci.yml](.github/workflows/ci.yml) at pinned versions, downloading the binaries from their GitHub releases and verifying each download's SHA-256 checksum before use.
 
 In addition, OSSF Scorecard analyzes the default branch weekly (see [.github/workflows/scorecard.yml](.github/workflows/scorecard.yml)), and Dependabot keeps the pinned GitHub Actions up to date (see [.github/dependabot.yml](.github/dependabot.yml)).
 

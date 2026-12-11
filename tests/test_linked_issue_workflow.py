@@ -161,6 +161,30 @@ class LinkedIssueWorkflowTests(unittest.TestCase):
         self.assertIn("must contain a directive line", result.stderr)
         self.assertEqual([], calls)
 
+    def test_html_comment_directives_are_ignored(self) -> None:
+        body = "\n".join(("<!--", "Refs #66", "Closes #10", "-->"))
+        result, calls = self.run_job(body, self.fixture_records())
+        self.assertEqual(1, result.returncode)
+        self.assertIn("must contain a directive line", result.stderr)
+        self.assertEqual([], calls)
+
+    def test_markdown_code_examples_are_ignored(self) -> None:
+        body = "\n".join(
+            (
+                "```markdown",
+                "Refs #66",
+                "```",
+                "",
+                "    Closes #10",
+                "",
+                "An inline example says `Fixes #66`.",
+            )
+        )
+        result, calls = self.run_job(body, self.fixture_records())
+        self.assertEqual(1, result.returncode)
+        self.assertIn("must contain a directive line", result.stderr)
+        self.assertEqual([], calls)
+
     def test_closed_issue_reference_fails(self) -> None:
         result, calls = self.run_job(
             "Closes #900000", {"900000": self.fixture_records()["900000"]}
@@ -241,6 +265,15 @@ class LinkedIssueWorkflowTests(unittest.TestCase):
                 "encloses #9001",
                 "refs#9002",
                 "Fixes #66abc",
+                "<!--",
+                "Refs #66",
+                "Fixes #10",
+                "-->",
+                "```markdown",
+                "Resolves #66",
+                "```",
+                "    Closes #10",
+                "An inline example says `Fixes #66`.",
             ]
             reference_count = random_source.randint(0, 5)
 

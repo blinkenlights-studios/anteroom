@@ -37,9 +37,51 @@ jobs:
           import re
 
           body = os.environ.get("PR_BODY", "")
-          pattern = r"^[ \t]*(?:closes|fixes|resolves|refs)[ \t]+#([0-9]+)\b"
-          for match in re.finditer(pattern, body, re.IGNORECASE | re.MULTILINE):
-              print(match.group(1))
+          directive = re.compile(
+              r"^ {0,3}(?:closes|fixes|resolves|refs)[ \t]+#([0-9]+)\b",
+              re.IGNORECASE,
+          )
+          references = []
+          fence = None
+          in_html_comment = False
+          for line in body.splitlines():
+              if fence is not None:
+                  closing = re.match(r"^ {0,3}(`+|~+)[ \t]*$", line)
+                  if (
+                      closing is not None
+                      and closing.group(1)[0] == fence[0]
+                      and len(closing.group(1)) >= fence[1]
+                  ):
+                      fence = None
+                  continue
+
+              if in_html_comment:
+                  if "-->" in line:
+                      in_html_comment = False
+                  continue
+
+              comment_start = line.find("<!--")
+              if comment_start >= 0:
+                  visible = line[:comment_start]
+                  if "-->" not in line[comment_start + 4 :]:
+                      in_html_comment = True
+              else:
+                  visible = line
+
+              opening = re.match(r"^ {0,3}(`{3,}|~{3,})", visible)
+              if opening is not None:
+                  marker = opening.group(1)
+                  fence = (marker[0], len(marker))
+                  continue
+              if visible.startswith("    ") or visible.startswith("\t"):
+                  continue
+
+              match = directive.match(visible)
+              if match is not None:
+                  references.append(match.group(1))
+
+          for number in references:
+              print(number)
           PY
           )
 
