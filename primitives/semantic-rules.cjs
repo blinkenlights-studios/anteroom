@@ -48,6 +48,7 @@ function validateSyncMessage(message, errors) {
   let previousSequence = -1;
   events.forEach((event, index) => {
     if (!event || typeof event !== 'object') return;
+    errors.push(...semanticErrors(event, 'event').map((error) => `events[${index}].${error}`));
     if (event.owner !== message.owner) {
       errors.push(`events[${index}].owner must match sync message owner`);
     }
