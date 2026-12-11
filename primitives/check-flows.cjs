@@ -8,6 +8,7 @@ const { draftChoiceBindingErrors } = require('./draft-choice-binding.cjs');
 
 const root = path.resolve(__dirname, '..');
 const ajv = new Ajv({ allErrors: true, strict: false });
+require("ajv-formats")(ajv, ["date-time"]);
 for (const dir of ['primitives', 'contracts']) {
   for (const name of fs.readdirSync(path.join(root, dir))) {
     if (!name.endsWith('.v1.schema.json')) continue;
@@ -15,8 +16,8 @@ for (const dir of ['primitives', 'contracts']) {
     ajv.addSchema(JSON.parse(fs.readFileSync(file, 'utf8')), pathToFileURL(file).href);
   }
 }
-const contractSchemas = new Set(['snapshot', 'sync-message']);
-const schemas = Object.fromEntries(['event', 'ask', 'item', 'draft', 'operation', 'snapshot', 'sync-message'].map((name) => {
+const contractSchemas = new Set(['snapshot', 'sync-message', 'decision-envelope', 'relay-envelope', 'transport', 'voice-message']);
+const schemas = Object.fromEntries(['event', 'ask', 'item', 'draft', 'operation', 'device', ...contractSchemas].map((name) => {
   const dir = contractSchemas.has(name) ? 'contracts' : 'primitives';
   return [name, ajv.getSchema(pathToFileURL(path.join(root, dir, `${name}.v1.schema.json`)).href)];
 }));
@@ -71,6 +72,44 @@ function check(flow, types) {
     assert.ok(sixth.ownerSequence > first.ownerSequence, 'owner sequence must advance');
     assert.equal(sixth.payload.deliveryLevel, 'picked up');
     for (const key of ['source', 'account', 'object', 'occurrence']) assert.equal(sixth[key], third.key[key]);
+  } else if (types[0] === 'ask') {
+    assert.equal(second.target.askId, first.id, 'decision ask ID');
+    assert.equal(second.target.key.source, first.source);
+    assert.deepEqual(third.target, second.target.key);
+    assert.equal(second.operationId, third.id);
+    assert.equal(third.action, 'card act');
+    assert.equal(third.sourceContext.offer, first.id);
+    assert.deepEqual(third.sourceContext.options, first.options);
+    assert.equal(third.sourceContext.reviewRevision, first.revision);
+    assert.equal(second.target.revision, first.revision);
+    assert.equal(second.target.expiresAt, first.expiresAt);
+    assert.equal(third.sourceContext.expiresAt, first.expiresAt);
+    assert.equal(second.decision.choice, third.payload.choice);
+    assert.equal(second.decision.choice, third.sourceContext.answers.choice);
+  } else if (types[0] === 'voice-message') {
+    assert.equal(first.kind, 'begin');
+    assert.equal(second.kind, 'final');
+    assert.equal(first.utteranceId, second.utteranceId);
+    assert.deepEqual(first.binding, second.binding);
+    assert.equal(first.binding.fieldVersion, third.revision, 'voice field version');
+    for (const key of ['fieldId', 'session', 'recipient', 'askId', 'occurrence']) {
+      assert.equal(first.binding[key], third[key]);
+    }
+    assert.equal(third.text, second.text);
+    assert.equal(third.reviewed, false);
+  } else if (types[0] === 'device') {
+    assert.equal(first.revoked, false);
+    assert.equal(second.deviceId, first.id);
+    assert.equal(third.deviceId, first.id);
+    assert.equal(third.transportKind, 'relay');
+    assert.equal(third.envelopeId, second.envelopeId);
+    assert.equal(third.envelopeVersion, second.version);
+    assert.equal(third.payload.cursor, second.cursor);
+    assert.equal(second.state, 'stored');
+    assert.equal(fourth.state, 'collected');
+    assert.ok(fourth.cursor > second.cursor);
+    assert.equal(fourth.receiptId, second.receiptId, 'relay receipt ID');
+    assert.deepEqual(fourth, { ...second, state: 'collected', cursor: fourth.cursor });
   } else if (types[0] === 'snapshot') {
     const owners = Object.keys(first.cursor);
     assert.equal(owners.length, 1);
@@ -98,6 +137,9 @@ function check(flow, types) {
 }
 
 const flows = {
+  decision: ['ask', 'decision-envelope', 'operation'],
+  voice: ['voice-message', 'voice-message', 'draft'],
+  'relay-transport': ['device', 'relay-envelope', 'transport', 'relay-envelope'],
   intake: ['event', 'ask', 'item', 'draft', 'operation', 'event'],
   snapshots: ['snapshot', 'snapshot'],
   delivery: ['draft', 'operation', 'event'],
@@ -108,6 +150,9 @@ for (const [name, types] of Object.entries(flows)) {
   const broken = read(`${name}-broken`);
   validateSteps(broken, types);
   const reasons = {
+    decision: /decision ask ID/,
+    voice: /voice field version/,
+    'relay-transport': /relay receipt ID/,
     intake: /intake ask ID/,
     snapshots: /cursor must advance/,
     delivery: /delivery receipt ID/,

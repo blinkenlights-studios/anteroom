@@ -1,0 +1,21 @@
+# Contract findings from the core tracer
+
+These choices define the experiment only. Paths start at the repository root. The named checks distinguish observable behavior from assumptions about real integrations.
+
+## Wire checks
+
+- `contracts/README.md` § Conformance and `primitives/check-flows.cjs` § flows. Discovery included the new schemas but skipped decision, relay-transport and voice flows. Require the same ask ID, correlated relay receipt and bound draft revision across their steps. Each corresponding `primitives/flows/*-broken.json` must fail its particular binding in `npm test`.
+- `contracts/relay-envelope.md` § Versions. The branch accepted February 30 because Ajv ignored the date-time format. Enable full calendar validation alongside the schema's offset rule. Check `relay-envelope-malformed-expiry.json` and `relay-envelope-offset-without-colon.json`.
+- `contracts/transport.md` § Rules and `primitives/semantic-rules.cjs` § semanticErrors. A schema-valid read-only change or unverified revocation must fail the two `transport-semantic-*` fixtures. A true flag is necessary but cannot establish identity.
+- `contracts/conformance-rules.md` § Flow assertion map. The GAP checks describe example journeys. A stricter snapshot fixture does not require every owner to advance on every read. Keep the strict example check in `snapshots-broken.json`, allow unchanged cursors in `sync` keep-alives.
+
+## Proposed local boundaries
+
+- `contracts/local-channels.md` § Rules and `contracts/transport.md` § Rules omit framing and caller proof. Use a four-byte big-endian length and up to 1 MiB of UTF-8 JSON per frame. Preconnected local peers have fixed roles. A caller cannot set its own role by sending a device ID. Test wrong channels and forged claims in decisions and process tests. Production attestation and encrypted pairing remain open.
+- `contracts/snapshot-and-cursor.md` § What crosses and `primitives/item.v1.schema.json` § properties. A union cursor identifies no row owner. Items lack the full command, options and expiry. Keep v1 unchanged and return owner and review detail separately by four-part key and revision. Disable incomplete actions. Exercise in intake and pair.
+- `contracts/decision-envelope.v1.schema.json` § target and decision vs `contracts/reply-delivery.md` § Rules. One choice and an ask ID cannot represent a text reply or every source offer. Give checked cards a source offer ID without holding a connection. Submit text as a reviewed draft on a separate message. Test routes and recover.
+- `contracts/source-route.md` § Rules and `primitives/operation.v1.schema.json` § required. Neither hash inputs nor draftless approval hashing are specified. Compare immutable request bytes separately from mutable delivery state. Use SHA-256 over compact sorted JSON of the reviewed fields excluding hash and review flag, or the decision for a draftless operation. Test decisions and routes.
+- `contracts/storage-ports.md` § Durability and recovery. SQLite and file writes do not share a transaction. Persist the claim and intent together, materialize by ID and mark launch before calling. Reconcile uncertain launches by read only, even if this strands an operation. Test storage and recover.
+- `contracts/core-to-core-sync.md` § Versions vs `contracts/storage-ports.md` § Journal. Increasing batches can skip earlier sequences. Use full authorized streams starting at 1, cursor 0 before intake, compare overlaps and reload on any unproved gap. Filtered streams need their own continuity proof. Test storage and sync.
+- `contracts/create-task.md` § Rules vs `primitives/grant-and-policy.v1.schema.json` and `primitives/operation.v1.schema.json` § action. Neither distinguishes create. Use a dedicated command with a separate grant purpose, preview and receipt. Test routes.
+- `docs/adr/0006-send-by-default-review-on-request.md` § Decision proposes sending on release. `contracts/voice-input.md` § Rules still requires editable text only. Preserve explicit review and Send. Test voice flow and routes.

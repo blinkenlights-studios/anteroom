@@ -97,6 +97,9 @@ function semanticErrors(document, schemaStem, context) {
         errors.push('acknowledgement.operationId must match record.id');
       }
     }
+  } else if (schemaStem === 'transport') {
+    if (!document.revocationChecked) errors.push('revocation must be checked');
+    if (document.mode === 'read-only' && document.action === 'change') errors.push('read-only change');
   } else if (schemaStem === 'sync-message') {
     validateSyncMessage(document, errors, context);
   }
