@@ -1,11 +1,11 @@
-//! Single-writer desktop ports. Each SQLite call is a separate connection.
-//! Use stdin so neither source text nor operation data appears in argv.
+//! Single-writer desktop ports. One connection per store, explicit write transactions.
 use crate::{Error, Result, V, check, obj, parse, require};
+use rusqlite::{Connection, OptionalExtension, Transaction, TransactionBehavior, params};
 use std::{
     fs::{self, File},
     io::Write,
     path::{Path, PathBuf},
-    process::{Command, Stdio},
+    time::Duration,
 };
 
 pub const BEFORE: &str = "before-commit";
@@ -28,98 +28,99 @@ pub trait Mailbox {
 }
 
 pub struct Store {
-    pub(crate) db: PathBuf,
+    conn: Connection,
 }
-pub(crate) fn q(text: &str) -> String {
-    // Hex avoids SQL quoting, shell dot commands and embedded line breaks.
-    use std::fmt::Write;
-    let mut sql = String::from("CAST(X'");
-    for b in text.as_bytes() {
-        write!(sql, "{b:02x}").unwrap();
+impl From<rusqlite::Error> for Error {
+    fn from(_: rusqlite::Error) -> Self {
+        Self("storage failure")
     }
-    sql.push_str("' AS TEXT)");
-    sql
 }
 impl Store {
     pub fn open(dir: &Path) -> Result<Self> {
         fs::create_dir_all(dir)?;
-        let this = Self {
-            db: dir.join("core.db"),
-        };
-        this.sql("CREATE TABLE IF NOT EXISTS events(owner TEXT, seq INTEGER, id TEXT, raw TEXT, PRIMARY KEY(owner,seq), UNIQUE(owner,id));
+        let conn = Connection::open(dir.join("core.db"))?;
+        conn.busy_timeout(Duration::from_secs(3))?;
+        conn.execute_batch("PRAGMA synchronous=FULL;
+        CREATE TABLE IF NOT EXISTS events(owner TEXT, seq INTEGER, id TEXT, raw TEXT, PRIMARY KEY(owner,seq), UNIQUE(owner,id));
         CREATE TABLE IF NOT EXISTS state(k TEXT PRIMARY KEY, raw TEXT);
+        CREATE TABLE IF NOT EXISTS grants(k TEXT,raw TEXT);
         CREATE TABLE IF NOT EXISTS asks(id TEXT PRIMARY KEY, raw TEXT, answer TEXT);")?;
-        Ok(this)
+        Ok(Self { conn })
     }
-    pub(crate) fn sql(&self, stmt: &str) -> Result<Vec<V>> {
-        let mut child = Command::new("sqlite3")
-            .args(["-batch", "-bail", "-init", "/dev/null"])
-            .arg(&self.db)
-            .stdin(Stdio::piped())
-            .stdout(Stdio::piped())
-            .stderr(Stdio::null())
-            .spawn()?;
-        let input = child.stdin.take().unwrap();
-        let write = writeln!(&input, ".timeout 3000\nPRAGMA synchronous=FULL;\n{stmt}");
-        drop(input);
-        let out = child.wait_with_output()?;
-        write?;
-        require(out.status.success(), "storage failure")?;
-        std::str::from_utf8(&out.stdout)
-            .map_err(|_| Error("storage failure"))?
-            .lines()
-            .map(parse)
-            .collect()
+    // All statements on this connection participate until commit or drop.
+    pub(crate) fn begin(&self) -> Result<Transaction<'_>> {
+        Ok(Transaction::new_unchecked(
+            &self.conn,
+            TransactionBehavior::Immediate,
+        )?)
+    }
+    pub(crate) fn readers(&self) -> Result<Vec<String>> {
+        let mut query = self
+            .conn
+            .prepare("SELECT substr(k,8) FROM state WHERE k GLOB 'reader/*'")?;
+        Ok(query
+            .query_map([], |r| r.get(0))?
+            .collect::<rusqlite::Result<_>>()?)
     }
     pub fn get(&self, k: &str) -> Result<V> {
-        Ok(self
-            .sql(&format!("SELECT raw FROM state WHERE k={};", q(k)))?
-            .pop()
-            .unwrap_or_default())
+        let value: Option<String> = self
+            .conn
+            .query_row("SELECT raw FROM state WHERE k=?", [k], |r| r.get(0))
+            .optional()?;
+        value.as_deref().map_or(Ok(V::Null), parse)
     }
     pub fn put(&self, k: &str, v: &V) -> Result<()> {
-        self.sql(&Self::set(k, v))?;
+        self.conn.execute(
+            "INSERT OR REPLACE INTO state VALUES(?,?)",
+            params![k, v.to_string()],
+        )?;
         Ok(())
     }
-    pub(crate) fn set(k: &str, v: &V) -> String {
-        format!(
-            "INSERT OR REPLACE INTO state VALUES({},{});",
-            q(k),
-            q(&v.to_string())
-        )
-    }
     pub fn stored_ask(&self, id: &str) -> Result<V> {
-        self.sql(&format!("SELECT raw FROM asks WHERE id={};", q(id)))?
-            .pop()
-            .ok_or(Error("refused"))
+        let value: String = self
+            .conn
+            .query_row("SELECT raw FROM asks WHERE id=?", [id], |r| r.get(0))
+            .optional()?
+            .ok_or(Error("refused"))?;
+        parse(&value)
     }
     pub fn winner(&self, id: &str) -> Result<V> {
-        Ok(self
-            .sql(&format!(
-                "SELECT json_quote(answer) FROM asks WHERE id={};",
-                q(id)
-            ))?
-            .pop()
-            .unwrap_or_default())
+        let value: Option<String> = self
+            .conn
+            .query_row("SELECT answer FROM asks WHERE id=?", [id], |r| r.get(0))
+            .optional()?
+            .flatten();
+        Ok(value.map(V::Text).unwrap_or_default())
     }
     pub fn stale(&self, owner: &str) -> Result<bool> {
         Ok(self.get(&format!("gap/{owner}"))?.yes())
     }
-    pub(crate) fn insert(event: &V) -> String {
-        format!(
-            "INSERT INTO events VALUES({},{},{},{});",
-            q(event["owner"].s()),
-            event["ownerSequence"].n(),
-            q(event["id"].s()),
-            q(&event.to_string())
-        )
+    pub(crate) fn insert(&self, event: &V) -> Result<()> {
+        self.conn.execute(
+            "INSERT INTO events VALUES(?,?,?,?)",
+            params![
+                event["owner"].s(),
+                event["ownerSequence"].n(),
+                event["id"].s(),
+                event.to_string()
+            ],
+        )?;
+        Ok(())
     }
-    fn commit(&self, stmt: &str, fail: &str) -> Result<()> {
+    pub(crate) fn claim(&self, id: &str, choice: &str) -> Result<()> {
+        let changed = self.conn.execute(
+            "UPDATE asks SET answer=? WHERE id=? AND answer IS NULL",
+            [choice, id],
+        )?;
+        require(changed == 1, "already answered")
+    }
+    fn commit(&self, fail: &str, write: impl FnOnce() -> Result<()>) -> Result<()> {
         require(matches!(fail, "" | BEFORE | AFTER), "unsupported failpoint")?;
-        // EOF with an open transaction rolls it back.
-        let end = if fail == BEFORE { "" } else { "COMMIT;" };
-        self.sql(&format!("BEGIN IMMEDIATE;{stmt}{end}"))?;
-        require(fail.is_empty(), "crash")
+        let tx = self.begin()?;
+        write()?;
+        require(fail != BEFORE, "crash")?;
+        tx.commit()?;
+        require(fail != AFTER, "crash")
     }
 }
 impl Journal for Store {
@@ -140,27 +141,29 @@ impl Journal for Store {
         if seq != rows.len() as i64 + 1 || rows.iter().any(|r| r["id"] == e["id"]) {
             return stale();
         }
-        self.commit(&Self::insert(e), fail)
+        self.commit(fail, || self.insert(e))
     }
     fn events(&self, owner: &str) -> Result<Vec<V>> {
-        self.sql(&format!(
-            "SELECT raw FROM events WHERE owner={} ORDER BY seq;",
-            q(owner)
-        ))
+        let mut query = self
+            .conn
+            .prepare("SELECT raw FROM events WHERE owner=? ORDER BY seq")?;
+        query
+            .query_map([owner], |r| r.get::<_, String>(0))?
+            .map(|row| parse(&row?))
+            .collect()
     }
     fn snapshot(&self, v: &V, fail: &str) -> Result<()> {
         check("snapshot", v)?;
-        self.commit(&Self::set("snapshot", v), fail)
+        self.commit(fail, || self.put("snapshot", v))
     }
 }
 impl AskStore for Store {
     fn open_ask(&self, a: &V) -> Result<()> {
         check("ask", a)?;
-        self.sql(&format!(
-            "INSERT INTO asks VALUES({},{},NULL);",
-            q(a["id"].s()),
-            q(&a.to_string())
-        ))?;
+        self.conn.execute(
+            "INSERT INTO asks VALUES(?,?,NULL)",
+            params![a["id"].s(), a.to_string()],
+        )?;
         Ok(())
     }
     fn answer(&self, id: &str, choice: &str, now: &str) -> Result<()> {
@@ -170,12 +173,7 @@ impl AskStore for Store {
             a["options"].list().iter().any(|o| o["id"].s() == choice),
             "refused",
         )?;
-        let changed = self.sql(&format!(
-            "UPDATE asks SET answer={} WHERE id={} AND answer IS NULL;SELECT changes();",
-            q(choice),
-            q(id)
-        ))?;
-        require(changed == [V::Int(1)], "already answered")
+        self.claim(id, choice)
     }
 }
 

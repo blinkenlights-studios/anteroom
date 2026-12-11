@@ -24,7 +24,7 @@ These choices define the experiment only. Paths start at the repository root. Th
 
 - `contracts/storage-ports.md` § Scenario format leaves the effect of a wake route to the adapter. In these fixtures one wake invokes one external callback. Count across reopen and never infer pickup. `storage::mailbox_crash`, `mailbox_reconcile` and `no_wake_route_does_not_launch_twice` cover both routes.
 - `contracts/README.md` § Conformance requires input validation. The offline adapter uses the same Ajv and semantic functions for Rust inputs. It accepts JSON with safe integer numbers and nesting up to 64 levels. `storage::wire_round_trip_and_rejection` covers UTF-8, malformed input, semantics and versions. Fractional fields and larger integers need a portable codec decision.
-- Cargo's default index configuration download at `index.crates.io/config.json` hit CONNECT 403. No alternate download was attempted. This Linux tracer uses the installed SQLite CLI, Node and the repository’s Ajv packages. Replace these process adapters for mobile. SQLite uses one writer per owner, full synchronization and a new connection per transaction. The failpoints simulate process interruption, not a power-cut test.
+- In round 1 Cargo's default index configuration download at `index.crates.io/config.json` hit CONNECT 403. No alternate download was attempted. R1 replaced the SQLite CLI with bundled rusqlite. The storage scenarios use a persistent connection per store, bound parameters, immediate write transactions and full synchronization. Node and the repository’s Ajv packages still supply wire checks on desktop. The failpoints simulate process interruption, not a power-cut test.
 
 ## Intake and live waits
 

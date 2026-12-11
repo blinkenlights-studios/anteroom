@@ -117,7 +117,7 @@ impl Core {
             }
         }
         let mut changed = BTreeSet::new();
-        let mut ownership = String::new();
+        let tx = self.db.begin()?;
         let mut sources = BTreeSet::new();
         for e in b["events"].list() {
             let source = e["source"].s();
@@ -127,9 +127,9 @@ impl Core {
                 if self.db.get(&format!("source/{source}"))? != V::Null
                     || (prior != V::Null && prior.s() != owner)
                 {
-                    ownership.push_str(&Store::set(&format!("contested/{source}"), &true.into()));
+                    self.db.put(&format!("contested/{source}"), &true.into())?;
                 } else {
-                    ownership.push_str(&Store::set(&k, &owner.into()));
+                    self.db.put(&k, &owner.into())?;
                 }
             }
             let seq = e["ownerSequence"].n();
@@ -165,11 +165,9 @@ impl Core {
             }
         }
         let copy = obj!("events"=>events.clone(),"items"=>rows.into_values().collect::<Vec<_>>(),"cursor"=>events.len() as i64);
-        self.db.sql(&format!(
-            "BEGIN IMMEDIATE;{ownership}{}{}COMMIT;",
-            Store::set(&format!("replica/{owner}"), &copy),
-            Store::set(&format!("lost/{owner}"), &false.into())
-        ))?;
+        self.db.put(&format!("replica/{owner}"), &copy)?;
+        self.db.put(&format!("lost/{owner}"), &false.into())?;
+        tx.commit()?;
         Ok(())
     }
     /// A cursor describes a whole snapshot, so resolve each actionable row

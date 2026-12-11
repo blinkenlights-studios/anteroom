@@ -1,6 +1,6 @@
 use crate::{
     policy::Peer,
-    store::{AFTER, LAUNCH, Mailbox, Store, q},
+    store::{AFTER, LAUNCH, Mailbox},
     *,
 };
 pub const LEVELS: [&str; 4] = ["recorded", "rung", "picked up", "reply seen"];
@@ -130,7 +130,7 @@ impl Core {
         if let Some(receipt) = self.repeated(id, s.raw, &device)? {
             return Ok(receipt);
         }
-        let mut claim = String::new();
+        let tx = self.db.begin()?;
         let manifest = self.adapter(source, "sends")?;
         let ceiling = manifest["sendRoutes"].list()[0]["maxDeliveryLevel"].s();
         require(rank(route.ceiling())? <= rank(ceiling)?, "refused")?;
@@ -148,11 +148,7 @@ impl Core {
             } else {
                 id
             };
-            claim = format!(
-                "UPDATE asks SET answer={} WHERE id={} AND answer IS NULL;",
-                q(choice),
-                q(ask)
-            );
+            self.db.claim(ask, choice)?;
         }
         let state = obj!("op"=>op,"raw"=>s.raw,"device"=>&*device,"purpose"=>s.purpose);
         let e = operation_event(
@@ -166,13 +162,12 @@ impl Core {
         check("event", &e)?;
         // A single owner serializes commands. The unique operation and sequence
         // constraints roll the whole transaction back on a competing insert.
-        self.db.sql(&format!(
-            "BEGIN IMMEDIATE;{claim}INSERT INTO state VALUES({},{});
-            {}COMMIT;",
-            q(&format!("claim/{id}")),
-            q(&state.to_string()),
-            Store::insert(&e)
-        ))?;
+        tx.execute(
+            "INSERT INTO state VALUES(?,?)",
+            [format!("claim/{id}"), state.to_string()],
+        )?;
+        self.db.insert(&e)?;
+        tx.commit()?;
         require(s.fail != AFTER, "crash")?;
         self.mailbox.record(op, "")?;
         let ready = (|| {
@@ -215,11 +210,10 @@ impl Core {
             "receipt",
         );
         check("event", &e)?;
-        self.db.sql(&format!(
-            "BEGIN IMMEDIATE;{}{}COMMIT;",
-            Store::insert(&e),
-            Store::set(&format!("receipt/{id}"), p)
-        ))?;
+        let tx = self.db.begin()?;
+        self.db.insert(&e)?;
+        self.db.put(&format!("receipt/{id}"), p)?;
+        tx.commit()?;
         Ok(p.clone())
     }
     pub fn reconcile(&self, id: &str, route: &dyn Route) -> Result<V> {

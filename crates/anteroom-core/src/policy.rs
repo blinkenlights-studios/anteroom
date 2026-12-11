@@ -1,8 +1,4 @@
-use crate::{
-    intake::valid_id,
-    store::{Store, q},
-    *,
-};
+use crate::{intake::valid_id, *};
 
 /// Assigned by the transport, never decoded from a request.
 #[derive(Copy, Clone, Debug, PartialEq, Eq)]
@@ -59,13 +55,10 @@ impl Core {
         let old = self.db.get(&k)?;
         require(!old["revoked"].yes(), "refused")?;
         // Preserve every grant revision. The current record only points at the latest policy.
-        self.db.sql(&format!(
-            "BEGIN IMMEDIATE; CREATE TABLE IF NOT EXISTS grants(k TEXT,raw TEXT);
-            INSERT INTO grants VALUES({},{});{}COMMIT;",
-            q(&k),
-            q(&g.to_string()),
-            Store::set(&k, g)
-        ))?;
+        let tx = self.db.begin()?;
+        tx.execute("INSERT INTO grants VALUES(?,?)", [&k, &g.to_string()])?;
+        self.db.put(&k, g)?;
+        tx.commit()?;
         Ok(())
     }
     pub fn breaker(&self, peer: Peer, hold: bool) -> Result<()> {

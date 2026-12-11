@@ -1,8 +1,4 @@
-use crate::{
-    intake::valid_id,
-    store::{Store, q},
-    *,
-};
+use crate::{intake::valid_id, store::AskStore, *};
 use std::{
     collections::HashSet,
     io::Read,
@@ -112,7 +108,7 @@ impl Core {
         require(origin["owner"].s() == self.owner, "refused")?;
         let mut seen = HashSet::new();
         let mut offers = HashSet::new();
-        let mut sql = String::from("BEGIN IMMEDIATE;");
+        let tx = self.db.begin()?;
         let mut seq = self.log()?.len() as i64;
         for card in s["cards"].list() {
             let a = &card["ask"];
@@ -143,16 +139,10 @@ impl Core {
                 seq += 1;
                 let id = format!("reader/{seq}");
                 let (kind, payload) = if opening {
-                    sql.push_str(&format!(
-                        "INSERT INTO asks VALUES({},{},NULL);",
-                        q(a["id"].s()),
-                        q(&a.to_string())
-                    ));
-                    sql.push_str(&Store::set(
-                        &format!("binding/{id}"),
-                        &obj!("ask"=>a,"held"=>false),
-                    ));
-                    sql.push_str(&Store::set(&format!("card/{}", a["id"].s()), card));
+                    self.db.open_ask(a)?;
+                    self.db
+                        .put(&format!("binding/{id}"), &obj!("ask"=>a,"held"=>false))?;
+                    self.db.put(&format!("card/{}", a["id"].s()), card)?;
                     (
                         "question",
                         obj!("question"=>&a["title"],"options"=>&a["options"]),
@@ -163,13 +153,12 @@ impl Core {
                 let event = obj!("version"=>1,"kind"=>kind,"id"=>id,"source"=>source,"account"=>&origin["endpoint"]["accountId"],
                     "object"=>&a["sessionId"],"occurrence"=>&card["occurrence"],"revision"=>&a["revision"],"owner"=>&*self.owner,"ownerSequence"=>seq,"payload"=>payload);
                 check("event", &event)?;
-                sql.push_str(&Store::insert(&event));
+                self.db.insert(&event)?;
             }
         }
-        sql.push_str(&Store::set(&name, s));
-        sql.push_str(&Store::set(&format!("offline/{source}"), &false.into()));
-        sql.push_str("COMMIT;");
-        self.db.sql(&sql)?;
+        self.db.put(&name, s)?;
+        self.db.put(&format!("offline/{source}"), &false.into())?;
+        tx.commit()?;
         Ok(())
     }
 }

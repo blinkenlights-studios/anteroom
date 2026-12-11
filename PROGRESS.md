@@ -41,3 +41,7 @@ Times are elapsed hours rounded to hundredths. Rust commands run inside the repo
 Use Node, npm, the SQLite CLI and the pinned Nix development shell on Linux. Keep the checkout and installed Node packages beside the build. On this workspace use a writable cache with `XDG_CACHE_HOME="$PWD/target/cache" CARGO_HOME="$PWD/target/cargo-home" nix develop --offline`. Run `npm ci --ignore-scripts` if dependencies are missing. Inside the shell run `npm test`, `cargo test --workspace` and `sh scripts/core-demo.sh`.
 
 The original checkout cannot create `.git/index.lock`. Use `git --git-dir=target/checkpoints.git --work-tree=. log -8 --oneline` for the local checkpoints. The incremental `tracer-core.bundle` contains the branch changes since `fd3af7c`. It requires that base commit. Keep the bundle if clearing build outputs.
+
+## R1. bundled SQLite (0.02 h)
+
+`cargo test --workspace --locked` passed all 55 tests with 0 failures and 0 ignored, including all nine storage scenarios. `sh scripts/core-demo.sh` passed 4 of 4. Cargo reached crates.io this round. The pinned shell now builds bundled SQLite through rusqlite. The file mailbox and offline Node validator remain. The SQLite CLI is no longer required.

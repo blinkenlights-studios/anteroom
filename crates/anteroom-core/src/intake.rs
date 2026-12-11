@@ -1,5 +1,5 @@
 use crate::{
-    store::{FileMailbox, Journal, Store, q},
+    store::{AskStore, FileMailbox, Journal, Store},
     *,
 };
 use std::{
@@ -48,10 +48,8 @@ impl Core {
             require(prior.s() == owner, "refused")?;
         }
         // An old cursor is not evidence that a command reader is still alive.
-        for source in
-            db.sql("SELECT json_quote(substr(k,8)) FROM state WHERE k GLOB 'reader/*';")?
-        {
-            db.put(&format!("offline/{}", source.s()), &true.into())?;
+        for source in db.readers()? {
+            db.put(&format!("offline/{source}"), &true.into())?;
         }
         Ok(Self {
             writer,
@@ -145,7 +143,7 @@ impl Core {
                 "refused",
             );
         }
-        let mut sql = String::new();
+        let tx = self.db.begin()?;
         if let Some(a) = ask {
             check("ask", a)?;
             require(
@@ -185,21 +183,13 @@ impl Core {
                     "refused",
                 )?;
             }
-            sql.push_str(&format!(
-                "INSERT INTO asks VALUES({},{},NULL);",
-                q(a["id"].s()),
-                q(&a.to_string())
-            ));
-            sql.push_str(&Store::set(
-                &binding,
-                &obj!("ask"=>a,"held"=>link.is_some()),
-            ));
+            self.db.open_ask(a)?;
+            self.db
+                .put(&binding, &obj!("ask"=>a,"held"=>link.is_some()))?;
         }
         let normalized = event.clone().with("ownerSequence", log.len() as i64 + 1);
-        self.db.sql(&format!(
-            "BEGIN IMMEDIATE;{sql}{}COMMIT;",
-            Store::insert(&normalized)
-        ))?;
+        self.db.insert(&normalized)?;
+        tx.commit()?;
         if let (Some(a), Some(conn)) = (ask, link) {
             self.holds.insert(a["id"].s().into(), conn.into());
         }
