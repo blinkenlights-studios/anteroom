@@ -3,6 +3,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const { pathToFileURL } = require('node:url');
 const Ajv = require('ajv');
+const { semanticErrors } = require('./semantic-rules.cjs');
 
 const root = path.resolve(__dirname, '..');
 const ajv = new Ajv({ allErrors: true, strict: false });
@@ -19,11 +20,16 @@ const schemas = Object.fromEntries(['event', 'ask', 'item', 'draft', 'operation'
 }));
 const read = (name) => JSON.parse(fs.readFileSync(path.join(__dirname, 'flows', `${name}.json`), 'utf8'));
 
-function check(flow, types) {
+function validateSteps(flow, types) {
   assert.deepEqual(flow.map((step) => step.schema), types, 'step order');
   for (const { schema, message } of flow) {
     assert.ok(schemas[schema](message), `${schema}: ${JSON.stringify(schemas[schema].errors)}`);
+    assert.deepEqual(semanticErrors(message), [], `${schema}: semantic contract failure`);
   }
+}
+
+function check(flow, types) {
+  validateSteps(flow, types);
   const [first, second, third, fourth, fifth, sixth] = flow.map((step) => step.message);
   if (types[0] === 'event') {
     assert.equal(first.kind, 'question');
@@ -34,7 +40,7 @@ function check(flow, types) {
     assert.deepEqual(first.payload.options, second.options);
     for (const key of ['source', 'account', 'object', 'occurrence']) assert.equal(first[key], third.key[key]);
     assert.equal(third.kind, 'ask');
-    assert.equal(third.askId, second.id);
+    assert.equal(third.askId, second.id, 'intake ask ID');
     assert.equal(third.revision, second.revision);
     assert.equal(fourth.askId, second.id);
     assert.equal(fourth.occurrence, third.key.occurrence);
@@ -64,25 +70,34 @@ function check(flow, types) {
     for (const owner of owners) assert.ok(second.cursor[owner] > first.cursor[owner], 'cursor must advance');
     assert.deepEqual(first.items, second.items);
   } else {
-    assert.equal(first.state, 'recorded');
-    assert.equal(first.deliveryLevel, 'recorded');
-    assert.equal(second.kind, 'receipt');
-    assert.equal(second.payload.operationId, first.id);
-    assert.equal(first.action, 'follow-up');
-    assert.equal(first.target.session, second.object);
-    for (const key of ['source', 'account', 'object']) assert.equal(second[key], first.target[key]);
-    assert.equal(second.payload.deliveryLevel, 'picked up');
+    assert.equal(first.kind, 'follow-up');
+    assert.equal(first.reviewed, true);
+    assert.equal(second.action, 'follow-up');
+    assert.equal(second.draftHash, first.hash);
+    assert.equal(second.target.session, first.session);
+    assert.equal(second.target.source, first.recipient);
+    assert.equal(second.payload.text, first.text);
+    assert.equal(second.state, 'recorded');
+    assert.equal(second.deliveryLevel, 'recorded');
+    assert.equal(third.kind, 'receipt');
+    assert.equal(third.payload.operationId, second.id, 'delivery receipt ID');
+    assert.equal(second.target.session, third.object);
+    for (const key of ['source', 'account', 'object']) assert.equal(third[key], second.target[key]);
+    assert.equal(third.payload.deliveryLevel, 'picked up');
   }
 }
 
 const flows = {
   intake: ['event', 'ask', 'item', 'draft', 'operation', 'event'],
   snapshots: ['snapshot', 'snapshot'],
-  delivery: ['operation', 'event'],
+  delivery: ['draft', 'operation', 'event'],
 };
 for (const [name, types] of Object.entries(flows)) {
   check(read(name), types);
-  assert.throws(() => check(read(`${name}-broken`), types), undefined, `${name} broken copy must fail`);
+  const broken = read(`${name}-broken`);
+  validateSteps(broken, types);
+  const reasons = { intake: /intake ask ID/, snapshots: /cursor must advance/, delivery: /delivery receipt ID/ };
+  assert.throws(() => check(broken, types), reasons[name], `${name} broken copy must fail for its intended reason`);
   console.log(`${name}: valid flow passed; broken flow rejected`);
 }
 
