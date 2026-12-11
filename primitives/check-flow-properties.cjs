@@ -45,6 +45,10 @@ fc.assert(fc.property(fc.oneof(fc.constantFrom('blue', 'green'), fc.stringMatchi
   if (choice === 'blue' || choice === 'green') check(flow, flows.intake);
   else assert.throws(() => check(flow, flows.intake));
 }), { seed: 20261214, numRuns: 1000 });
+const mismatchedAskOwner = read('intake');
+mismatchedAskOwner[1].message.owner = 'core-2';
+assert.throws(() => check(mismatchedAskOwner, flows.intake), /intake owner/, 'ask owner mismatch must be rejected');
+
 fc.assert(fc.property(fc.oneof(fc.constant('core-1'), fc.stringMatching(/^core-[a-z0-9]{1,12}$/)), (owner) => {
   const flow = read('intake');
   flow[5].message.owner = owner;
