@@ -23,7 +23,7 @@ The core defines the capability vocabulary. Each adapter implements only the cap
 
 ## Refusals and failure
 
-An undeclared capability is unavailable. A conformance test rejects an adapter that claims a delivery level it cannot prove.
+An undeclared capability is unavailable. A future behavioral conformance test must reject an adapter that claims a delivery level it cannot prove.
 
 ## Versions
 

@@ -11,11 +11,13 @@ An event maps to a Nostr record at the edge and maps back through a dedicated ad
 |Canonical event identifier|`tags`|Carry the core identifier in a structured tag so it remains stable across the wire mapping.|
 |Nostr event identifier|`id`|Use the identifier computed from the serialized Nostr event; deduplicate relay replay by it.|
 |Actor identity|`pubkey`|Verify the actor's signature before accepting the event.|
-|Event time|`created_at`|Use Unix seconds; use the revision for ordering within one second.|
+|Event time|`created_at`|EventV1 has no event-time field; its authoritative source and reverse mapping remain unresolved.|
 |Event kind|`kind`|The adapter owns the mapping and any registration.|
 |Source and occurrence identifiers|`tags`|Use structured tags; do not put secrets in tags.|
 |Event payload|`content`|Encode the agreed payload; avoid sensitive data on public relays.|
 |Canonical signature|`sig`|Verify before forwarding into the core.|
+
+EventV1 also has no owner-sequence field. The edge mapping cannot use wall-clock time or revision to establish owner event order; sequence preservation remains unresolved.
 
 ## Status and evidence
 

@@ -87,8 +87,8 @@ function semanticErrors(document, schemaStem) {
 
   if (schemaStem === 'ask') {
     validateOptionList(document.options, 'options', errors);
-  } else if (schemaStem === 'event') {
-    validateOptionList(document.payload && document.payload.options, 'payload.options', errors);
+  } else if (schemaStem === 'event' && document.payload && Object.hasOwn(document.payload, 'options')) {
+    validateOptionList(document.payload.options, 'payload.options', errors);
   } else if (schemaStem === 'operation') {
     validateOperation(document, '', errors);
   } else if (schemaStem === 'mailbox') {
@@ -165,6 +165,24 @@ function runSemanticProperties() {
   const eventExample = readJson(path.join(examplesDir, 'event.json'));
   const operationExample = readJson(path.join(examplesDir, 'operation.json'));
   const mailboxExample = readJson(path.join(examplesDir, 'mailbox.json'));
+  const eventSchema = schemas.find((schema) => schema.stem === 'event');
+  assert.ok(eventSchema, 'The EventV1 schema must be registered');
+  const validateEvent = ajv.getSchema(eventSchema.uri);
+  const statusEvent = cloneJson(eventExample);
+  statusEvent.kind = 'status';
+  statusEvent.payload = { state: 'idle' };
+  assert.equal(validateEvent(statusEvent), true, 'status events without options must pass EventV1 schema');
+  assert.deepEqual(semanticErrors(statusEvent, 'event'), [], 'status events without options must pass semantic validation');
+  assertProperty(
+    fc.property(fc.string({ minLength: 1, maxLength: 128 }), (state) => {
+      const status = cloneJson(eventExample);
+      status.kind = 'status';
+      status.payload = { state };
+      return validateEvent(status) && semanticErrors(status, 'event').length === 0;
+    }),
+    { numRuns: runs, seed: 20261218 },
+    'valid status events without options pass schema and semantic validation',
+  );
   const optionPathCases = [
     {
       schemaStem: 'ask',
@@ -368,4 +386,4 @@ require('./check-draft.cjs');
 require('./check-operation.cjs');
 const propertyRuns = runSemanticProperties();
 console.log(`Validated ${schemas.length} schemas, ${exampleCount} examples and ${invalidFixtureCount} rejection fixtures.`);
-console.log(`Choice and mailbox semantics passed ${propertyRuns} generated cases in each of seven seeded property runs.`);
+console.log(`Choice and mailbox semantics passed ${propertyRuns} generated cases in each of eight seeded property runs.`);
