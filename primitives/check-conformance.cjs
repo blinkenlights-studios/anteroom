@@ -378,6 +378,7 @@ const schemaPaths = ['primitives', 'contracts']
 assert.ok(schemaPaths.length > 0, 'No version 1 schemas were found');
 
 const ajv = new Ajv({ allErrors: true, strict: false });
+require('ajv-formats')(ajv);
 const schemas = schemaPaths.map((filePath) => {
   const schema = readJson(filePath);
   assert.equal(schema.$schema, 'http://json-schema.org/draft-07/schema#', `${path.basename(filePath)} must use Draft 7`);

@@ -64,6 +64,14 @@ function semanticErrors(document, schemaStem) {
         errors.push('acknowledgement.operationId must match record.id');
       }
     }
+  } else if (schemaStem === 'transport') {
+    if (document.mode === 'read-only' && document.action === 'change') {
+      errors.push('read-only transport cannot perform change actions');
+    }
+    if ((document.transportKind === 'remote' || document.transportKind === 'relay')
+      && document.revocationChecked !== true) {
+      errors.push('remote transport requires verified revocation status');
+    }
   }
 
   return errors;
