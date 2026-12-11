@@ -51,8 +51,9 @@ an acknowledged write or cause a second send.
 
 [StorageScenarioV1](storage-scenario.v1.schema.json) describes a named sequence
 of operations, arguments and expected outcomes for one named port. Outcomes use `ok` or one of the
-nine refusal words from [shared rules](README.md#shared-rules). Named crash
-failpoints and reopen describe a controlled interruption, not a timed delay.
+nine refusal words from [shared rules](README.md#shared-rules). A named crash
+failpoint causes a controlled interruption, not a timed delay; reopen restarts
+the store.
 The JSON schema checks the scenario's shape; it does not execute storage
 behavior. The future adapter-neutral runner must execute the steps and compare
 observable results and state, including after reopening. Each scenario starts
