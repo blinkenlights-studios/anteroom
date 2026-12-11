@@ -61,6 +61,12 @@ function validateSyncMessage(message, errors) {
   if (events.length > 0 && message.cursor !== previousSequence) {
     errors.push('cursor must match the last carried ownerSequence');
   }
+  for (const [index, item] of (Array.isArray(message.items) ? message.items : []).entries()) {
+    if (!item || !item.key || !events.some((event) => event && event.revision === item.revision
+      && ['source', 'account', 'object', 'occurrence'].every((key) => event[key] === item.key[key]))) {
+      errors.push(`items[${index}] must match a carried event identity and revision`);
+    }
+  }
 }
 
 function semanticErrors(document, schemaStem) {

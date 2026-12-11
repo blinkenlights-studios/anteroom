@@ -373,6 +373,11 @@ function runSemanticProperties() {
   const syncSchema = schemas.find((schema) => schema.stem === 'sync-message');
   assert.ok(syncSchema, 'The SyncMessageV1 schema must be registered');
   const validateSyncMessage = ajv.getSchema(syncSchema.uri);
+  const inconsistentSync = cloneJson(syncExample);
+  inconsistentSync.events[0].owner = 'core-2';
+  inconsistentSync.cursor = 999;
+  assert.equal(validateSyncMessage(inconsistentSync), true, 'Issue 73: schema alone cannot enforce bindings');
+  assert.equal(semanticErrors(inconsistentSync, 'sync-message').length, 2, 'Issue 73: implementations must reject both binding errors');
   assertProperty(
     fc.property(
       ownerArb,
@@ -408,6 +413,7 @@ function runSemanticProperties() {
         const message = cloneJson(syncExample);
         message.owner = syncOwner;
         message.cursor = cursor;
+        message.items = [];
         message.events = eventSpecs.map((spec, index) => {
           const event = cloneJson(eventExample);
           event.id = `event-${index + 1}`;

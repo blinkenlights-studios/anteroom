@@ -115,4 +115,16 @@ fc.assert(fc.property(fc.integer({ min: 0, max: 10000 }), fc.integer({ min: 0, m
   if (after > before) check(flow, flows.sync);
   else assert.throws(() => check(flow, flows.sync), /sync cursor must advance/);
 }), { seed: 20261222, numRuns: 1000 });
+// Issue 73: every carried row must be backed by an event in its message.
+for (const field of ['source', 'account', 'object', 'occurrence', 'revision', 'empty']) {
+  const flow = read('sync');
+  for (const { message } of flow) {
+    const row = structuredClone(message.items[0]);
+    if (field === 'empty') message.events = [];
+    else if (field === 'revision') row.revision = 999;
+    else row.key[field] = `unrelated-${field}`;
+    if (field !== 'empty') message.items.push(row);
+  }
+  assert.throws(() => check(flow, flows.sync), /semantic contract failure/, `unbacked ${field} must fail`);
+}
 console.log('Flow identity, choice, owner, sequence and cursor properties passed 1000 cases each.');
