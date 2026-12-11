@@ -44,6 +44,7 @@ jobs:
           references = []
           fence = None
           in_html_comment = False
+          inline_code_length = None
           for line in body.splitlines():
               if fence is not None:
                   closing = re.match(r"^ {0,3}(`+|~+)[ \t]*$", line)
@@ -55,27 +56,55 @@ jobs:
                       fence = None
                   continue
 
-              if in_html_comment:
-                  if "-->" in line:
-                      in_html_comment = False
-                  continue
-
-              comment_start = line.find("<!--")
-              if comment_start >= 0:
-                  visible = line[:comment_start]
-                  if "-->" not in line[comment_start + 4 :]:
-                      in_html_comment = True
-              else:
-                  visible = line
-
-              opening = re.match(r"^ {0,3}(`{3,}|~{3,})", visible)
-              if opening is not None:
+              line_started_in_comment = in_html_comment
+              line_started_in_code = inline_code_length is not None
+              opening = re.match(r"^ {0,3}(`{3,}|~{3,})", line)
+              if (
+                  not line_started_in_comment
+                  and not line_started_in_code
+                  and opening is not None
+              ):
                   marker = opening.group(1)
                   fence = (marker[0], len(marker))
+                  inline_code_length = None
                   continue
-              if visible.startswith("    ") or visible.startswith("\t"):
+              if (
+                  not line_started_in_comment
+                  and not line_started_in_code
+                  and (line.startswith("    ") or line.startswith("\t"))
+              ):
                   continue
 
+              comment_start = None
+              index = 0
+              while index < len(line):
+                  if in_html_comment:
+                      comment_end = line.find("-->", index)
+                      if comment_end < 0:
+                          break
+                      in_html_comment = False
+                      index = comment_end + 3
+                      continue
+                  if line.startswith("<!--", index) and inline_code_length is None:
+                      if comment_start is None:
+                          comment_start = index
+                      in_html_comment = True
+                      index += 4
+                      continue
+                  if line[index] == "`":
+                      marker = re.match(r"`+", line[index:])
+                      marker_length = len(marker.group())
+                      if inline_code_length is None:
+                          inline_code_length = marker_length
+                      elif marker_length == inline_code_length:
+                          inline_code_length = None
+                      index += marker_length
+                      continue
+                  index += 1
+
+              visible = line[:comment_start] if comment_start is not None else line
+              if line_started_in_comment or line_started_in_code:
+                  continue
               match = directive.match(visible)
               if match is not None:
                   references.append(match.group(1))

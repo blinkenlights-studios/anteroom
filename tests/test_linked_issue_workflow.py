@@ -47,6 +47,8 @@ def extract_job_script() -> str:
 
 
 class LinkedIssueWorkflowTests(unittest.TestCase):
+    """Exercise the approved rule, including comment and code-example exclusions."""
+
     @classmethod
     def setUpClass(cls) -> None:
         missing = [name for name in ("bash", "jq", "python3") if shutil.which(name) is None]
@@ -168,6 +170,19 @@ class LinkedIssueWorkflowTests(unittest.TestCase):
         self.assertIn("must contain a directive line", result.stderr)
         self.assertEqual([], calls)
 
+    def test_inline_code_comment_marker_does_not_hide_a_directive(self) -> None:
+        body = "The marker is `<!--`.\n\nRefs #66"
+        result, calls = self.run_job(body, {"66": self.fixture_records()["66"]})
+        self.assertEqual(0, result.returncode, result.stderr)
+        self.assertEqual([f"repos/{REPOSITORY}/issues/66"], calls)
+
+    def test_later_html_comment_hides_its_directive(self) -> None:
+        body = "Description <!-- first --> <!--\nRefs #66\n-->"
+        result, calls = self.run_job(body, self.fixture_records())
+        self.assertEqual(1, result.returncode)
+        self.assertIn("must contain a directive line", result.stderr)
+        self.assertEqual([], calls)
+
     def test_markdown_code_examples_are_ignored(self) -> None:
         body = "\n".join(
             (
@@ -178,6 +193,9 @@ class LinkedIssueWorkflowTests(unittest.TestCase):
                 "    Closes #10",
                 "",
                 "An inline example says `Fixes #66`.",
+                "`",
+                "Refs #66",
+                "`",
             )
         )
         result, calls = self.run_job(body, self.fixture_records())
@@ -274,6 +292,10 @@ class LinkedIssueWorkflowTests(unittest.TestCase):
                 "```",
                 "    Closes #10",
                 "An inline example says `Fixes #66`.",
+                "The marker is `<!--`.",
+                "Description <!-- first --> <!--",
+                "Refs #66",
+                "-->",
             ]
             reference_count = random_source.randint(0, 5)
 

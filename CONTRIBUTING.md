@@ -28,7 +28,7 @@ Every pull request runs language-neutral checks only:
 | Check | What it does |
 | --- | --- |
 | `actionlint` | Validates the workflow YAML and the shell fragments inside it |
-| `linked issue` | Checks that non-bot pull requests link an open issue with a directive line |
+| `linked issue` | Requires an open-issue directive except for `dependabot[bot]` and `github-actions[bot]`; other bots must also link an issue |
 | `markdownlint` | Lints Markdown files against `.markdownlint.jsonc` |
 | `typos` | Catches spelling mistakes across the repository |
 | `gitleaks` | Scans the git history for committed secrets |
