@@ -56,16 +56,17 @@ failpoints and reopen describe a controlled interruption, not a timed delay.
 The JSON schema checks the scenario's shape; it does not execute storage
 behavior. The future adapter-neutral runner must execute the steps and compare
 observable results and state, including after reopening. Each scenario starts
-with an empty store unless its steps establish state. The runner fixes its test
-clock at `2029-01-01T00:00:00Z` for these scenarios. Steps cannot address a
-different port. The scenarios use only fictional identifiers and data from
-public contract examples.
+with an empty store unless its steps establish state. The runner starts its test
+clock at `2029-01-01T00:00:00Z`. A step's optional `at` advances it to the given
+UTC time before the operation; the clock cannot move backwards. Steps cannot
+address a different port. The scenarios use only fictional identifiers and data
+from public contract examples.
 
-The scenario operations and argument fields are documented in the schema; a
-runner must reject a scenario it cannot interpret rather than silently skip a
-step. `append-event` and `read-journal` write and read an owner's events;
-`open-ask` and `answer-ask` store a held ask and submit its choice;
-`record-operation`, `wake`, and `reconcile` exercise the mailbox; and
+A runner must reject a scenario it cannot interpret rather than silently skip a
+step. `append-event` stores an event; `read-journal` returns an owner's ordered
+validated prefix. `open-ask` stores a held ask; `answer-ask` returns the result
+of submitting its choice. `record-operation` persists the mailbox record;
+`wake` signals its operation ID; and `reconcile` reads its delivery state.
 `write-snapshot` commits a snapshot. `inspect` reads observable state without
 making an external call. When present, `eventIds` is the ordered validated
 prefix, `answer` is the stored winning choice, and `snapshot` is the last good
@@ -73,6 +74,7 @@ snapshot. `externalCalls` and `wakeUps` are cumulative counts observed by the
 test harness, not claims about delivery. Omitted expected fields make no
 assertion about those fields.
 
+A step with `reopen: true` closes and reopens the store before the next step.
 A `crash` outcome records an interruption, not a refusal word. It requires a
 named failpoint and reopening before the next step. `before-commit` interrupts
 before the transaction commits; `after-commit-before-ack` interrupts after the

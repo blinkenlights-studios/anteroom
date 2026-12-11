@@ -54,7 +54,8 @@
             "additionalProperties": false
           },
           "failpoint": {"enum": ["before-commit", "after-commit-before-ack", "after-launch-before-receipt"]},
-          "reopen": {"type": "boolean"}
+          "reopen": {"type": "boolean"},
+          "at": {"type": "string", "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z$"}
         },
         "required": ["operation", "arguments", "expected"],
         "additionalProperties": false,
@@ -164,7 +165,7 @@
               "required": ["expected"]
             },
             "then": {"required": ["failpoint", "reopen"], "properties": {"reopen": {"const": true}}},
-            "else": {"not": {"anyOf": [{"required": ["failpoint"]}, {"required": ["reopen"]}]}}
+            "else": {"not": {"required": ["failpoint"]}}
           }
         ]
       }

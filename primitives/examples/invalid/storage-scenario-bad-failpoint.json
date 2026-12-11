@@ -6,9 +6,10 @@
       "operation": "inspect",
       "arguments": {},
       "expected": {
-        "outcome": "ok"
+        "outcome": "crash"
       },
-      "failpoint": "sometime"
+      "failpoint": "sometime",
+      "reopen": true
     }
   ],
   "port": "journal"

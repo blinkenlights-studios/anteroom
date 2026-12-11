@@ -439,7 +439,7 @@ const storageScenarios = listFiles(path.join(projectRoot, 'contracts', 'storage-
 assert.ok(storageScenarios.length > 0, 'Storage scenarios must not be empty');
 const validateStorageScenario = ajv.getSchema(schemas.find((schema) => schema.stem === 'storage-scenario').uri);
 const scenarioExample = readJson(path.join(examplesDir, 'storage-scenario.json'));
-// P10 requires the shared refusal vocabulary in scenario outcomes.
+// Scenario outcomes use the refusal vocabulary in contracts/README.md.
 for (const outcome of ['stale', 'already answered', 'owner offline', 'contested', 'queued offline',
   'unknown', 'expired', 'superseded', 'refused', 'ok']) {
   const scenario = cloneJson(scenarioExample);
