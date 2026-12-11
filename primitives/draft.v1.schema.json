@@ -24,6 +24,9 @@
       "type": "string",
       "minLength": 1
     },
+    "choice": {
+      "$ref": "./ask.v1.schema.json#/definitions/option/properties/id"
+    },
     "text": {
       "type": "string"
     },
@@ -73,7 +76,8 @@
           "anyOf": [
             { "required": ["question"] },
             { "required": ["askId"] },
-            { "required": ["occurrence"] }
+            { "required": ["occurrence"] },
+            { "required": ["choice"] }
           ]
         }
       },

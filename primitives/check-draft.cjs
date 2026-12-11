@@ -1,8 +1,15 @@
 const assert = require('node:assert/strict');
+const path = require('node:path');
+const { pathToFileURL } = require('node:url');
 const Ajv = require('ajv');
 const schema = require('./draft.v1.schema.json');
 const reply = require('./examples/draft.json');
-const validate = new Ajv({ strict: false }).compile(schema);
+const ajv = new Ajv({ strict: false });
+const askPath = path.resolve(__dirname, 'ask.v1.schema.json');
+const draftPath = path.resolve(__dirname, 'draft.v1.schema.json');
+ajv.addSchema(require(askPath), pathToFileURL(askPath).href);
+ajv.addSchema(schema, pathToFileURL(draftPath).href);
+const validate = ajv.getSchema(pathToFileURL(draftPath).href);
 
 // The follow-up contract describes a new turn without a pending ask.
 const followUp = {
@@ -18,6 +25,9 @@ const followUp = {
 };
 assert.equal(validate(followUp), true, JSON.stringify(validate.errors));
 assert.equal(validate(reply), true, JSON.stringify(validate.errors));
+const freeTextReply = structuredClone(reply);
+delete freeTextReply.choice;
+assert.equal(validate(freeTextReply), true, 'reply without a selected choice');
 for (const field of ['question', 'askId', 'occurrence']) {
   const invalidReply = structuredClone(reply);
   delete invalidReply[field];
@@ -25,4 +35,5 @@ for (const field of ['question', 'askId', 'occurrence']) {
   const invalidFollowUp = { ...followUp, [field]: reply[field] };
   assert.equal(validate(invalidFollowUp), false, `follow-up with ${field}`);
 }
-console.log('Reviewed follow-up and reply draft binding cases passed.');
+assert.equal(validate({ ...followUp, choice: 'blue' }), false, 'follow-up with a selected choice');
+console.log('Reviewed follow-up and reply drafts, including optional choices, passed.');

@@ -4,6 +4,11 @@ const path = require('node:path');
 const { pathToFileURL } = require('node:url');
 const Ajv = require('ajv');
 const fc = require('fast-check');
+const {
+  DRAFT_CHOICE_BINDING_ERROR,
+  DRAFT_HASH_BINDING_ERROR,
+  draftChoiceBindingErrors,
+} = require('./draft-choice-binding.cjs');
 
 const projectRoot = path.resolve(__dirname, '..');
 const examplesDir = path.join(__dirname, 'examples');
@@ -168,6 +173,40 @@ function runSemanticProperties() {
   const eventSchema = schemas.find((schema) => schema.stem === 'event');
   assert.ok(eventSchema, 'The EventV1 schema must be registered');
   const validateEvent = ajv.getSchema(eventSchema.uri);
+  const ownerArb = fc.oneof(
+    fc.string({ minLength: 1, maxLength: 12 }),
+    fc.constant(''),
+    fc.integer({ min: -2, max: 2 }),
+    fc.boolean(),
+    fc.constant(null),
+  );
+  const ownerSequenceArb = fc.oneof(
+    fc.integer({ min: -10, max: 10 }),
+    fc.constant(1.5),
+    fc.string({ maxLength: 4 }),
+    fc.boolean(),
+    fc.constant(null),
+  );
+  assertProperty(
+    fc.property(
+      ownerArb,
+      ownerSequenceArb,
+      fc.boolean(),
+      fc.boolean(),
+      (owner, ownerSequence, ownerPresent, sequencePresent) => {
+        const event = cloneJson(eventExample);
+        if (ownerPresent) event.owner = owner;
+        else delete event.owner;
+        if (sequencePresent) event.ownerSequence = ownerSequence;
+        else delete event.ownerSequence;
+        const expected = ownerPresent && typeof owner === 'string' && owner.length > 0
+          && sequencePresent && Number.isInteger(ownerSequence) && ownerSequence >= 0;
+        return validateEvent(event) === expected;
+      },
+    ),
+    { numRuns: runs, seed: 20261219 },
+    'every event has a nonempty authoritative owner and a nonnegative integer owner sequence',
+  );
   const statusEvent = cloneJson(eventExample);
   statusEvent.kind = 'status';
   statusEvent.payload = { state: 'idle' };
@@ -182,6 +221,46 @@ function runSemanticProperties() {
     }),
     { numRuns: runs, seed: 20261218 },
     'valid status events without options pass schema and semantic validation',
+  );
+
+  const bindingFixture = readJson(path.join(examplesDir, 'bindings', 'draft-operation-choice.json'));
+  const choiceBindingCases = fc.tuple(
+    optionIdArb,
+    optionIdArb,
+    optionIdArb,
+    fc.boolean(),
+    fc.boolean(),
+    fc.boolean(),
+    fc.boolean(),
+  );
+  assertProperty(
+    fc.property(
+      choiceBindingCases,
+      ([draftChoice, payloadChoice, answerChoice, draftPresent, payloadPresent, answerPresent, hashMatches]) => {
+        const pair = cloneJson(bindingFixture);
+        pair.draft.hash = 'reviewed-hash';
+        pair.operation.draftHash = hashMatches ? pair.draft.hash : 'stale-hash';
+        if (draftPresent) pair.draft.choice = draftChoice;
+        else delete pair.draft.choice;
+        if (payloadPresent) pair.operation.payload.choice = payloadChoice;
+        else delete pair.operation.payload.choice;
+        if (answerPresent) pair.operation.sourceContext.answers.choice = answerChoice;
+        else delete pair.operation.sourceContext.answers.choice;
+
+        const allAbsent = !draftPresent && !payloadPresent && !answerPresent;
+        const allPresent = draftPresent && payloadPresent && answerPresent;
+        const choicesMatch = draftChoice === payloadChoice && draftChoice === answerChoice;
+        const choiceMatches = allAbsent || (allPresent && choicesMatch);
+        const expectedErrors = [
+          !hashMatches && DRAFT_HASH_BINDING_ERROR,
+          !choiceMatches && DRAFT_CHOICE_BINDING_ERROR,
+        ].filter(Boolean).sort();
+        return JSON.stringify(draftChoiceBindingErrors(pair.draft, pair.operation).sort())
+          === JSON.stringify(expectedErrors);
+      },
+    ),
+    { numRuns: runs, seed: 20261220 },
+    'a reviewed draft hash and selected choice match the operation answer fields',
   );
   const optionPathCases = [
     {
@@ -390,4 +469,4 @@ assert.deepEqual([...allInvalidFiles].sort(), [...consumedInvalids].sort(), 'Eve
 require('./check-draft.cjs');
 require('./check-operation.cjs');
 console.log(`Validated ${schemas.length} schemas, ${exampleCount} examples and ${invalidFixtureCount} rejection fixtures.`);
-console.log(`Choice and mailbox semantics passed ${propertyRuns} generated cases in each of eight seeded property runs.`);
+console.log(`Choice, journal ownership and mailbox semantics passed ${propertyRuns} generated cases in each of ten seeded property runs.`);

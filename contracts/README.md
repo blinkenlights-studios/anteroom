@@ -25,7 +25,7 @@ These language-neutral pages define what crosses a boundary, who owns it, and ho
 
 ## Shared rules
 
-- Every event has one authoritative owner. Replicas may be stale and cannot resolve an event for its owner.
+- Every event has one authoritative owner and an owner-scoped sequence. Replicas may be stale and cannot resolve an event for its owner.
 - Persist a durable write before making an external call.
 - Under load, drop status events before higher-priority work; only a live ask may hold a connection.
 - Unavailable data is stale, never empty. A missing response is not approval.

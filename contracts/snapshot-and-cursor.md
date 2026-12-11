@@ -19,7 +19,7 @@ The core defines the snapshot and cursor. Each screen implements a read-only vie
 - Every screen derives the same row identity from the full source, account, object, and occurrence key.
 - A live observation may decorate an existing row but cannot create a durable row.
 - Freshness is tracked per source. A missing or incomplete read is stale, not empty.
-- The cursor records each owner's event sequence; ordering never depends on clocks.
+- The cursor records the last validated `ownerSequence` for each owner; ordering never depends on clocks, and sequences from different owners are independent.
 - Filtering and display state do not change source state.
 - A missing event or expired cursor triggers a full reload, never a partial success.
 

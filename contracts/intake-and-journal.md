@@ -4,7 +4,7 @@
 
 ## What crosses
 
-An enrolled source provides a structured observation. The core records a versioned event with a kind, source, identifiers, and revision.
+An enrolled source provides a structured observation. The core records a versioned event with a kind, source, authoritative `owner`, `ownerSequence`, identifiers, and revision.
 
 ## Status and evidence
 
@@ -21,6 +21,7 @@ The core defines the event schema. Each source adapter implements the reader and
 - Replaying an event with the same identifiers is idempotent.
 - Persist the normalized event before making an external call.
 - Reject or omit fields the versioned event format cannot represent; do not silently reinterpret them.
+- Every event's nonnegative `ownerSequence` orders its authoritative owner's journal; wall-clock time and revision do not establish event order.
 - A journal cursor proves continuity only for the prefix the reader has validated.
 
 ## Refusals and failure

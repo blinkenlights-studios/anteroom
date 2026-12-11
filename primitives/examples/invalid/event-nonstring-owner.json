@@ -1,0 +1,21 @@
+{
+  "version": 1,
+  "kind": "question",
+  "source": "source-1",
+  "owner": 1,
+  "ownerSequence": 1,
+  "id": "event-1",
+  "revision": 1,
+  "payload": {
+    "question": "Choose a colour",
+    "options": [
+      {
+        "id": "blue",
+        "label": "Blue"
+      }
+    ]
+  },
+  "account": "account-1",
+  "object": "session-1",
+  "occurrence": "ask-1"
+}

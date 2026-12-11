@@ -1,0 +1,40 @@
+{
+  "version": 1,
+  "id": "operation-1",
+  "action": "card act",
+  "draftHash": "hash-1",
+  "target": {
+    "source": "source-1",
+    "account": "account-1",
+    "object": "session-1",
+    "occurrence": "ask-1"
+  },
+  "payload": {
+    "choice": 42,
+    "options": {
+      "notify": false
+    }
+  },
+  "sourceContext": {
+    "offer": "ask-1",
+    "lifecycle": "open",
+    "options": [
+      {
+        "id": "blue",
+        "label": "Blue"
+      },
+      {
+        "id": "green",
+        "label": "Green"
+      }
+    ],
+    "answers": {
+      "choice": "blue"
+    },
+    "reviewRevision": 1,
+    "expiresAt": "2030-01-01T00:00:00Z",
+    "canonicalHash": "operation-hash-1"
+  },
+  "state": "recorded",
+  "deliveryLevel": "recorded"
+}

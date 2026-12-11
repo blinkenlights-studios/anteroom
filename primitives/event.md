@@ -22,7 +22,7 @@ One versioned, append-only fact from a source: what happened, not what a screen 
 
 ## Fields in words
 
-Version, kind, source, identifiers, revision, and a typed payload. Question payload options use the same stable option IDs and labels as asks. An event has exactly one authoritative owner.
+Version, kind, source, `owner` (the single authoritative owner), `ownerSequence`, identifiers, revision, and a typed payload. Question payload options use the same stable option IDs and labels as asks. The nonnegative `ownerSequence` orders events only within that owner's journal.
 
 ## Rules
 

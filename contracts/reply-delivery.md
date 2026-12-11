@@ -17,6 +17,7 @@ The core defines the operation record and receipt. The target adapter implements
 ## Rules
 
 - Revalidate the exact target, ask, and draft immediately before sending.
+- If a reviewed draft selects an option, preserve its ID in `DraftV1.choice`, `OperationV1.payload.choice`, and `OperationV1.sourceContext.answers.choice`; the operation's `draftHash` matches the draft hash.
 - A wake-up signal alone proves no delivery.
 - Reconcile an uncertain send by operation ID; never resend blindly.
 - Use the same route that raised the ask. Never type into an unverified target.

@@ -65,6 +65,11 @@
     "payload": {
       "type": "object",
       "minProperties": 1,
+      "properties": {
+        "choice": {
+          "$ref": "./ask.v1.schema.json#/definitions/option/properties/id"
+        }
+      },
       "additionalProperties": true
     },
     "sourceContext": {
@@ -86,6 +91,11 @@
         },
         "answers": {
           "type": "object",
+          "properties": {
+            "choice": {
+              "$ref": "./ask.v1.schema.json#/definitions/option/properties/id"
+            }
+          },
           "additionalProperties": true
         },
         "reviewRevision": {

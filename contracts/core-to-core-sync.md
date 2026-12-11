@@ -18,7 +18,8 @@ The owning core defines which records it exposes. The receiving core implements 
 
 - Ownership is fixed and never moves during synchronization.
 - Copies may lag; they never become authoritative because they arrived later.
-- Event order comes from the owner's sequence, not wall-clock timestamps.
+- Event order comes from `ownerSequence` within the same authoritative `owner`, not wall-clock timestamps or revision values.
+- A cursor records the last validated sequence for its owner; sequences from different owners are independent.
 - A replica cannot answer on behalf of the owner.
 
 ## Refusals and failure

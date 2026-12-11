@@ -12,13 +12,14 @@ A reply or follow-up held as a draft for review before sending. It is bound to t
 
 ## Fields in words
 
-The kind, session, recipient, exact text, revision, hash, expiry, and review state. A reply also has a question, ask ID, and occurrence ID. A follow-up uses kind `follow-up` and has none of those ask bindings; an omitted kind denotes a reply.
+The kind, session, recipient, exact text, revision, hash, expiry, and review state. A reply also has a question, ask ID, and occurrence ID, and may carry the selected option ID in `choice`. A follow-up uses kind `follow-up` and has none of those ask bindings or a choice; an omitted kind denotes a reply.
 
 ## Rules
 
 - The owner sees the exact content and recipient before sending.
 - Editing the content or target invalidates the earlier review.
 - Revalidate the target, revision, hash, and expiry immediately before sending.
+- When a draft carries `choice`, the operation preserves that offered option ID in `payload.choice` and `sourceContext.answers.choice`; the operation's `draftHash` matches the draft's hash.
 - A draft is never an approval or a send.
 
 ## Who creates and who reads

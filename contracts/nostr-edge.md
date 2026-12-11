@@ -17,7 +17,7 @@ An event maps to a Nostr record at the edge and maps back through a dedicated ad
 |Event payload|`content`|Encode the agreed payload; avoid sensitive data on public relays.|
 |Canonical signature|`sig`|Verify before forwarding into the core.|
 
-EventV1 also has no owner-sequence field. The edge mapping cannot use wall-clock time or revision to establish owner event order; sequence preservation remains unresolved.
+EventV1 carries its authoritative `owner` and owner-scoped `ownerSequence` for journal order. These fields do not provide wall-clock time; the source for Nostr `created_at` and its reverse mapping remains unresolved.
 
 ## Status and evidence
 

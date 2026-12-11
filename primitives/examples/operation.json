@@ -2,7 +2,7 @@
   "version": 1,
   "id": "operation-1",
   "action": "card act",
-  "draftHash": "draft-hash-1",
+  "draftHash": "hash-1",
   "target": {
     "source": "source-1",
     "account": "account-1",
