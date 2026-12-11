@@ -341,6 +341,11 @@ const schemas = schemaPaths.map((filePath) => {
   };
 });
 
+for (const stem of ['ask', 'event', 'operation', 'mailbox']) {
+  assert.ok(fs.existsSync(path.join(examplesDir, `${stem}.json`)), `Missing example for ${stem}`);
+}
+const propertyRuns = runSemanticProperties();
+
 let exampleCount = 0;
 let invalidFixtureCount = 0;
 let schemaInvalidFixtureCount = 0;
@@ -384,6 +389,5 @@ assert.deepEqual([...allInvalidFiles].sort(), [...consumedInvalids].sort(), 'Eve
 
 require('./check-draft.cjs');
 require('./check-operation.cjs');
-const propertyRuns = runSemanticProperties();
 console.log(`Validated ${schemas.length} schemas, ${exampleCount} examples and ${invalidFixtureCount} rejection fixtures.`);
 console.log(`Choice and mailbox semantics passed ${propertyRuns} generated cases in each of eight seeded property runs.`);
