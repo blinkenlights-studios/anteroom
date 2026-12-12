@@ -2,10 +2,59 @@ mod common;
 use common::Server;
 #[path = "common/mcp.rs"]
 mod mcp;
-use anteroom_core::obj;
-use anteroom_tracer::Scratch;
+use anteroom_core::{obj, parse};
+use anteroom_tracer::{Scratch, broker::Client};
 use mcp::*;
 use serde_json::json;
+use std::{
+    fs,
+    os::unix::fs::PermissionsExt,
+    thread,
+    time::{Duration, Instant},
+};
+
+#[test]
+fn first_binding_is_ready_and_old_bindings_retire() {
+    let d = Scratch::new().unwrap();
+    let exe = d.0.join("axi");
+    fs::write(&exe, include_bytes!("fixtures/axi.cjs")).unwrap();
+    fs::set_permissions(&exe, fs::Permissions::from_mode(0o700)).unwrap();
+    fs::write(d.0.join("list"), r#"{"count":0,"cards":[]}"#).unwrap();
+    let args = parse(&send("first").to_string()).unwrap();
+    let crew = d.0.join("bindings/crew");
+    let mut s = Server::launch(d, &["--axi", exe.to_str().unwrap(), "--agents", ROSTER]);
+    let start = Instant::now();
+    while !crew.exists() {
+        assert!(start.elapsed() < Duration::from_secs(10));
+        thread::sleep(Duration::from_millis(1));
+    }
+    let first = Client::open(&s.0.0, &crew)
+        .unwrap()
+        .call("send_message", &args)
+        .unwrap();
+    assert_eq!(first["message"]["id"].s(), "first");
+    for socket in ["read.sock", "decision.sock"] {
+        assert!(s.rpc(socket, obj!("op"=>"ready"))["ok"]["pid"].n() > 0);
+    }
+
+    let old = fs::read_to_string(&crew).unwrap();
+    let mut cfg: serde_json::Value =
+        serde_json::from_str(include_str!("fixtures/agents.json")).unwrap();
+    cfg["agents"].as_object_mut().unwrap().remove("reviewer");
+    cfg["goals"]["atlas"]["members"] = json!(["crew"]);
+    let path = s.0.0.join("reduced.json");
+    fs::write(&path, cfg.to_string()).unwrap();
+    s.restart(&[
+        "--axi",
+        exe.to_str().unwrap(),
+        "--agents",
+        path.to_str().unwrap(),
+    ]);
+    assert!(!s.0.0.join("bindings/reviewer").exists());
+    assert!(fs::read_to_string(crew).unwrap() != old);
+    let stale = obj!("binding"=>old,"tool"=>"read_thread","arguments"=>obj!("goalId"=>"atlas"));
+    assert_eq!(s.rpc("agent.sock", stale)["error"].s(), "refused");
+}
 
 #[test]
 fn bound_tools_and_cli() {

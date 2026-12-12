@@ -20,6 +20,7 @@ The core defines and serves the channels. Source adapters use intake, trusted sc
 - Local channel access is restricted to the intended operating-system account.
 - Intake cannot submit a decision or administer policy.
 - A local path is not proof of caller identity; decisions require the trusted-screen checks in the [decision channel](decision-channel.md).
+- On takeover the exclusive desktop owner retires the previous agent bindings, including those for removed members. Publish fresh bindings only after the read, decision and agent listeners have each answered a frame. A client may send immediately on publication.
 
 ## Refusals and failure
 
@@ -31,7 +32,7 @@ Channel messages use the versioned contract for their operation.
 
 ## Checks
 
-A future behavioral suite must verify channel separation, caller identity, and refusal of requests that cross channel boundaries.
+Check channel separation, caller identity and refusal of requests that cross channel boundaries. Test the first send on binding appearance without a separate readiness wait, and reject old tokens after restart.
 
 ## Related contracts
 

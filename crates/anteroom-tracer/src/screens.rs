@@ -83,6 +83,7 @@ impl Route for Sample {
 }
 
 struct Screens {
+    ready: bool,
     read_only: bool,
     broker: Option<crate::broker::Broker>,
     core: Core,
@@ -91,6 +92,7 @@ struct Screens {
 impl Screens {
     fn open(dir: &Path, feeds: Vec<Box<dyn Feed>>) -> Result<Self> {
         let c = Core::open(dir, "desktop")?;
+        crate::broker::Broker::retire(dir)?;
         let mut sources = BTreeMap::new();
         require(!feeds.is_empty(), "missing adapter")?;
         for feed in feeds {
@@ -144,6 +146,7 @@ impl Screens {
             c.db.put("desktop-feeds", &names)?;
         }
         Ok(Self {
+            ready: false,
             read_only: false,
             broker: None,
             core: c,
@@ -151,6 +154,7 @@ impl Screens {
         })
     }
     fn handle(&mut self, channel: &str, msg: &V) -> Result<V> {
+        require(self.ready, "starting")?;
         let c = &mut self.core;
         if channel == "agent" {
             return self
@@ -434,12 +438,7 @@ pub fn run(dir: &Path, args: &[String]) -> Result<()> {
     let mut state = Screens::open(dir, feeds)?;
     state.read_only = read_only;
     if let Some(cfg) = config {
-        state.broker = Some(crate::broker::Broker::open(
-            &state.core,
-            dir,
-            &cfg,
-            enabled,
-        )?);
+        state.broker = Some(crate::broker::Broker::open(&state.core, &cfg, enabled)?);
     }
     for (&name, feed) in &mut state.feeds {
         state.core.reader_lost(name)?;
@@ -447,40 +446,47 @@ pub fn run(dir: &Path, args: &[String]) -> Result<()> {
             state.core.reader_lost(name)?;
         }
     }
-    let agent = if state.broker.is_some() {
-        Some(bind(dir, "agent")?)
-    } else {
-        None
-    };
-    let server = Arc::new(Mutex::new(state));
-    if let Some(listener) = agent {
-        let local = server.clone();
-        thread::spawn(move || accept(local, listener, "agent"));
+    let mut roles = vec!["read", "decision"];
+    if state.broker.is_some() {
+        roles.push("agent");
     }
-    let monitor = server.clone();
-    thread::spawn(move || {
-        loop {
-            thread::sleep(Duration::from_millis(80));
-            let Ok(mut state) = monitor.lock() else { break };
-            let Screens {
-                core,
-                feeds,
-                broker,
-                ..
-            } = &mut *state;
-            for (&name, feed) in feeds.iter_mut() {
-                if feed.tick(core).is_err() {
-                    let _ = core.reader_lost(name);
-                }
-            }
-            if let Some(b) = broker {
-                let _ = b.tick(core, feeds);
+    let server = Arc::new(Mutex::new(state));
+    for role in roles {
+        let listener = bind(dir, role)?;
+        let local = server.clone();
+        thread::spawn(move || accept(local, listener, role));
+        // Exercise framing and the request handler before publishing any capability.
+        let link = UnixStream::connect(dir.join(format!("{role}.sock")))?;
+        link.set_read_timeout(Some(Duration::from_secs(5)))?;
+        write_frame(&link, &obj!("op"=>"ready"))?;
+        require(
+            read_frame(link)?["error"].s() == "starting",
+            "owner offline",
+        )?;
+    }
+    {
+        let mut state = server.lock().map_err(|_| Error("owner offline"))?;
+        if let Some(broker) = &mut state.broker {
+            broker.publish(dir)?;
+        }
+        state.ready = true;
+    }
+    loop {
+        thread::sleep(Duration::from_millis(80));
+        let mut state = server.lock().map_err(|_| Error("owner offline"))?;
+        let Screens {
+            core,
+            feeds,
+            broker,
+            ..
+        } = &mut *state;
+        for (&name, feed) in feeds.iter_mut() {
+            if feed.tick(core).is_err() {
+                let _ = core.reader_lost(name);
             }
         }
-    });
-    let read = bind(dir, "read")?;
-    let decision = bind(dir, "decision")?;
-    let other = server.clone();
-    thread::spawn(move || accept(other, read, "read"));
-    accept(server, decision, "decision")
+        if let Some(b) = broker {
+            let _ = b.tick(core, feeds);
+        }
+    }
 }

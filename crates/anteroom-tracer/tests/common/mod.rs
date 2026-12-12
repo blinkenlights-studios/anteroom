@@ -15,9 +15,12 @@ impl Drop for Server {
     }
 }
 impl Server {
-    pub fn start(d: Scratch, args: &[&str]) -> Self {
+    pub fn launch(d: Scratch, args: &[&str]) -> Self {
         let child = Self::spawn(&d, args);
-        let mut server = Self(d, child);
+        Self(d, child)
+    }
+    pub fn start(d: Scratch, args: &[&str]) -> Self {
+        let mut server = Self::launch(d, args);
         server.await_ready();
         server
     }

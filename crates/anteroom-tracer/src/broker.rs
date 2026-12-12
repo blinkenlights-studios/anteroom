@@ -80,13 +80,21 @@ fn only(v: &V, allowed: &[&str]) -> bool {
     matches!(v,V::Object(fields) if fields.keys().all(|k|allowed.contains(&k.as_str())))
 }
 impl Broker {
-    pub fn open(c: &Core, dir: &Path, config: &V, enabled: bool) -> Result<Self> {
-        use std::os::unix::fs::OpenOptionsExt;
+    // Only the exclusive owner may retire files in its private binding directory.
+    pub(crate) fn retire(dir: &Path) -> Result<()> {
         let path = dir.join("bindings");
-        if !path.try_exists()? {
-            fs::DirBuilder::new().mode(0o700).create(&path)?;
+        if path.try_exists()? {
+            crate::screens::private(&path)?;
+            for entry in fs::read_dir(path)? {
+                let entry = entry?;
+                if entry.file_type()?.is_file() && entry.metadata()?.len() == 64 {
+                    fs::remove_file(entry.path())?;
+                }
+            }
         }
-        crate::screens::private(&path)?;
+        Ok(())
+    }
+    pub fn open(c: &Core, config: &V, enabled: bool) -> Result<Self> {
         let mut destinations = std::collections::HashSet::new();
         let V::Object(agents) = &config["agents"] else {
             return Err(Error("refused"));
@@ -103,8 +111,21 @@ impl Broker {
             require(valid && destinations.insert(route.to_string()), "refused")?;
         }
         let roster = c.roster(Peer::Admin, config)?;
-        let mut bindings = BTreeMap::new();
-        for who in roster.agents().keys() {
+        Ok(Self {
+            roster,
+            bindings: BTreeMap::new(),
+            enabled,
+            retry: Instant::now(),
+        })
+    }
+    pub(crate) fn publish(&mut self, dir: &Path) -> Result<()> {
+        use std::os::unix::fs::OpenOptionsExt;
+        let path = dir.join("bindings");
+        if !path.try_exists()? {
+            fs::DirBuilder::new().mode(0o700).create(&path)?;
+        }
+        crate::screens::private(&path)?;
+        for who in self.roster.agents().keys() {
             let mut bytes = [0u8; 32];
             getrandom::fill(&mut bytes).map_err(|_| Error("binding failure"))?;
             let token = bytes.iter().map(|b| format!("{b:02x}")).collect::<String>();
@@ -119,14 +140,9 @@ impl Broker {
                 .open(&tmp)?;
             file.write_all(token.as_bytes())?;
             fs::rename(tmp, path.join(who))?;
-            bindings.insert(token, who.to_string());
+            self.bindings.insert(token, who.to_string());
         }
-        Ok(Self {
-            roster,
-            bindings,
-            enabled,
-            retry: Instant::now(),
-        })
+        Ok(())
     }
     pub fn tick(&mut self, c: &Core, feeds: &mut Feeds) -> Result<()> {
         if Instant::now() >= self.retry {
