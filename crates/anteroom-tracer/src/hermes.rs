@@ -1,0 +1,321 @@
+//! Hermes Webapp v1.0.2. The local bridge owns sign-in. Never log gateway data.
+use super::*;
+use crate::screens::{Feed, publish};
+use anteroom_core::intake::valid_id;
+use serde_json::{Value as Json, json};
+use std::net::{Ipv4Addr, SocketAddr, TcpStream};
+use time::{OffsetDateTime, format_description::well_known::Rfc3339};
+use tungstenite::{
+    Message, WebSocket,
+    client::{IntoClientRequest, client_with_config},
+    protocol::WebSocketConfig,
+};
+
+const SOURCE_ID: &str = "hermes";
+const PROTOCOL: &str = "hermes-gateway-v1";
+const WAIT: Duration = Duration::from_secs(5);
+const LOST: Error = Error("stale");
+
+struct Gateway {
+    socket: WebSocket<TcpStream>,
+    next: i64,
+}
+impl Gateway {
+    fn connect(port: u16) -> Result<Self> {
+        let addr = SocketAddr::from((Ipv4Addr::LOCALHOST, port));
+        let agent: ureq::Agent = ureq::Agent::config_builder()
+            .proxy(None)
+            .max_redirects(0)
+            .timeout_global(Some(WAIT))
+            .build()
+            .into();
+        let mut response = agent
+            .post(format!(
+                "http://{addr}/api/webapp/socket-ticket?socket=gateway"
+            ))
+            .send_empty()
+            .map_err(|_| LOST)?;
+        require(response.status().is_success(), "stale")?;
+        let body = response
+            .body_mut()
+            .with_config()
+            .limit(8192)
+            .read_to_string()
+            .map_err(|_| LOST)?;
+        let ticket: Json = serde_json::from_str(&body).map_err(|_| LOST)?;
+        let ticket = ticket["ticket"].as_str().ok_or(LOST)?;
+        require(
+            !ticket.is_empty()
+                && ticket
+                    .bytes()
+                    .all(|b| b.is_ascii_alphanumeric() || b"-_.".contains(&b)),
+            "stale",
+        )?;
+        let mut request = format!("ws://{addr}/api/ws")
+            .into_client_request()
+            .map_err(|_| LOST)?;
+        request.headers_mut().insert(
+            "sec-websocket-protocol",
+            format!("{PROTOCOL}, hermes-gateway-ticket.{ticket}")
+                .parse()
+                .map_err(|_| LOST)?,
+        );
+        let stream = TcpStream::connect_timeout(&addr, WAIT)?;
+        stream.set_read_timeout(Some(WAIT))?;
+        stream.set_write_timeout(Some(WAIT))?;
+        let config = WebSocketConfig::default()
+            .max_message_size(Some(8 * LIMIT))
+            .max_frame_size(Some(8 * LIMIT));
+        let (socket, reply) =
+            client_with_config(request, stream, Some(config)).map_err(|_| LOST)?;
+        require(
+            reply
+                .headers()
+                .get("sec-websocket-protocol")
+                .is_some_and(|v| v == PROTOCOL),
+            "stale",
+        )?;
+        Ok(Self { socket, next: 0 })
+    }
+    fn rpc(&mut self, method: &str, params: Json, events: &mut Vec<Json>) -> Result<Json> {
+        self.next += 1;
+        let request = json!({"jsonrpc":"2.0","id":self.next,"method":method,"params":params});
+        self.socket
+            .send(Message::text(request.to_string()))
+            .map_err(|_| LOST)?;
+        let start = Instant::now();
+        let mut event_bytes = 0;
+        loop {
+            require(start.elapsed() < WAIT, "stale")?;
+            let data = match self.socket.read().map_err(|_| LOST)? {
+                Message::Text(text) => text,
+                Message::Ping(_) | Message::Pong(_) => continue,
+                _ => return Err(LOST),
+            };
+            let frame: Json = serde_json::from_str(&data).map_err(|_| LOST)?;
+            require(frame["jsonrpc"] == "2.0", "stale")?;
+            if frame["method"] == "event" {
+                let event = &frame["params"];
+                if matches!(
+                    event["type"].as_str(),
+                    Some("approval.request" | "approval.settled")
+                ) {
+                    event_bytes += data.len();
+                    require(
+                        events.len() < 512 && event_bytes <= 8 * LIMIT && data.len() <= LIMIT,
+                        "stale",
+                    )?;
+                    events.push(event.clone());
+                }
+                continue;
+            }
+            if frame.get("method").is_some() {
+                continue;
+            }
+            require(
+                frame["id"] == self.next
+                    && frame["result"].is_object()
+                    && frame.get("error").is_none(),
+                "stale",
+            )?;
+            return Ok(frame["result"].clone());
+        }
+    }
+    fn read_pending(&mut self) -> Result<BTreeMap<String, V>> {
+        let mut events = vec![];
+        let list = self.rpc("session.active_list", json!({}), &mut events)?;
+        let mut pending = BTreeMap::new();
+        let start = Instant::now();
+        for row in list["sessions"].as_array().ok_or(LOST)? {
+            if row["status"] == "idle" {
+                continue;
+            }
+            let sid = row["id"].as_str().ok_or(LOST)?;
+            require(
+                valid_id(sid)
+                    && start.elapsed() < Duration::from_secs(15)
+                    && !pending.contains_key(sid),
+                "stale",
+            )?;
+            let snap = self.rpc(
+                "session.resume",
+                json!({"session_id":sid,"omit_messages":true}),
+                &mut events,
+            )?;
+            require(
+                snap["session_id"] == sid
+                    && snap["replay_epoch"].as_str().is_some_and(|s| !s.is_empty()),
+                "stale",
+            )?;
+            let generation = snap["execution_generation"].as_i64().ok_or(LOST)?;
+            let mut prompts = BTreeMap::new();
+            for p in snap["prompts"].as_array().ok_or(LOST)? {
+                if p["kind"] == "approval" {
+                    let id = p["prompt_id"].as_str().ok_or(LOST)?;
+                    require(
+                        p["execution_generation"] == generation
+                            && prompts.insert(id.to_owned(), p.clone()).is_none(),
+                        "stale",
+                    )?;
+                }
+            }
+            pending.insert(
+                sid.to_owned(),
+                (
+                    generation,
+                    snap["replay_epoch"].clone(),
+                    snap["last_sequence"].as_i64().ok_or(LOST)?,
+                    prompts,
+                ),
+            );
+        }
+        // A notification can overtake its resume reply. The snapshot already covers
+        // notifications through last_sequence for its own replay epoch.
+        for e in events {
+            let sid = e["session_id"].as_str().ok_or(LOST)?;
+            let Some((generation, epoch, seq, prompts)) = pending.get_mut(sid) else {
+                continue;
+            };
+            let p = &e["payload"];
+            let n = e["seq"].as_i64().ok_or(LOST)?;
+            require(e["replay_epoch"] == *epoch, "stale")?;
+            if n <= *seq || p["execution_generation"] != *generation {
+                continue;
+            }
+            *seq = n;
+            let id = p["prompt_id"].as_str().ok_or(LOST)?;
+            if e["type"] == "approval.settled" {
+                prompts.remove(id);
+            } else {
+                prompts.insert(id.to_owned(), p.clone());
+            }
+        }
+        let mut offers = BTreeMap::new();
+        for (sid, (_, _, _, prompts)) in pending {
+            for (id, p) in prompts {
+                require(valid_id(&id) && p["kind"] == "approval", "stale")?;
+                let cmd = p["command"].as_str().ok_or(LOST)?;
+                let title = p["description"]
+                    .as_str()
+                    .filter(|s| !s.is_empty())
+                    .unwrap_or("Review command");
+                let generation = p["execution_generation"].as_i64().ok_or(LOST)?;
+                require(
+                    (0..=9007199254740991).contains(&generation) && !cmd.is_empty(),
+                    "stale",
+                )?;
+                let choices = p["choices"].as_array().ok_or(LOST)?;
+                let mut options = vec![];
+                for (action, label) in [("once", "Allow once"), ("deny", "Deny")] {
+                    if choices.iter().any(|v| v == action) {
+                        options.push(obj!("id"=>action,"label"=>label));
+                    }
+                }
+                let binding = obj!("session"=>&*sid,"prompt"=>&*id,"generation"=>generation);
+                let occurrence = format!("hermes-{}", binding.hash()?);
+                let seconds = match p.get("timeout_s") {
+                    None | Some(Json::Null) => 86400,
+                    Some(v) => v.as_f64().filter(|t| *t >= 0.0).ok_or(LOST)?.min(86400.0) as i64,
+                };
+                let ask = obj!("version"=>1,"id"=>&*occurrence,"source"=>SOURCE_ID,"owner"=>"desktop","sessionId"=>&*sid,
+ "revision"=>generation,"returnPath"=>id,"kind"=>"permission","title"=>title,"detail"=>cmd,"options"=>options);
+                let card = obj!("ask"=>&ask,"occurrence"=>&*occurrence,"kind"=>"approval","checked"=>true,"subscribed"=>true,"complete"=>p.get("edit").is_none() && !ask["options"].list().is_empty(),"timeout"=>seconds);
+                offers.insert(occurrence, card);
+            }
+        }
+        Ok(offers)
+    }
+}
+pub struct Hermes {
+    port: u16,
+    gateway: Option<Gateway>,
+    offers: BTreeMap<String, V>,
+}
+impl Hermes {
+    pub fn new(port: u16) -> Self {
+        Self {
+            port,
+            gateway: None,
+            offers: BTreeMap::new(),
+        }
+    }
+}
+impl Feed for Hermes {
+    fn name(&self) -> &'static str {
+        SOURCE_ID
+    }
+    fn poll(&mut self, c: &mut Core) -> Result<()> {
+        let old = c.db.get("reader/hermes")?;
+        if old == V::Null {
+            c.start_reader(SOURCE_ID, 0)?;
+        }
+        let mut gateway = match self.gateway.take() {
+            Some(g) => g,
+            None => Gateway::connect(self.port)?,
+        };
+        let mut offers = gateway.read_pending()?;
+        for (id, card) in &mut offers {
+            // Re-reading the same prompt must never extend its local review window.
+            let deadline = if let Some(prev) = old["cards"]
+                .list()
+                .iter()
+                .find(|p| p["occurrence"].s() == id)
+            {
+                prev["ask"]["expiresAt"].clone()
+            } else {
+                let end = OffsetDateTime::now_utc() + time::Duration::seconds(card["timeout"].n());
+                V::from(end.format(&Rfc3339).map_err(|_| LOST)?)
+            };
+            *card = card
+                .clone()
+                .with("ask", card["ask"].clone().with("expiresAt", deadline));
+        }
+        publish(c, SOURCE_ID, offers.values().cloned().collect())?;
+        self.offers = offers;
+        self.gateway = Some(gateway);
+        Ok(())
+    }
+    fn before_decision(&mut self, core: &mut Core) -> Result<()> {
+        self.poll(core)
+    }
+}
+impl Route for Hermes {
+    fn ceiling(&self) -> &str {
+        "picked up"
+    }
+    fn verify(&self, op: &V) -> Result<()> {
+        let card = self
+            .offers
+            .get(op["target"]["occurrence"].s())
+            .ok_or(LOST)?;
+        let a = &card["ask"];
+        require(
+            self.gateway.is_some()
+                && card["complete"].yes()
+                && op["action"].s() == "approval decision"
+                && op["target"]["object"] == a["sessionId"]
+                && op["sourceContext"]["offer"] == a["id"]
+                && op["sourceContext"]["reviewRevision"] == a["revision"]
+                && matches!(op["payload"]["choice"].s(), "once" | "deny"),
+            "refused",
+        )
+    }
+    fn send(&mut self, op: &V, _: Option<&str>) -> Result<V> {
+        self.verify(op)?;
+        let ask = &self.offers[op["target"]["occurrence"].s()]["ask"];
+        let params = json!({"session_id":ask["sessionId"].s(),"execution_generation":ask["revision"].n(),
+ "prompt_id":ask["returnPath"].s(),"choice":op["payload"]["choice"].s()});
+        let mut gateway = self.gateway.take().ok_or(LOST)?;
+        let reply = gateway.rpc("approval.respond", params, &mut vec![])?;
+        require(reply["prompt_id"] == ask["returnPath"].s(), "unknown")?;
+        self.gateway = Some(gateway);
+        match reply["status"].as_str() {
+            Some("resolved") => Ok(proof("picked up", "gateway resolved this prompt")),
+            Some("already_resolved") => Err(Error("already answered")),
+            _ => Err(Error("unknown")),
+        }
+    }
+    fn lookup(&self, _: &str) -> Result<V> {
+        Err(Error("unknown"))
+    }
+}

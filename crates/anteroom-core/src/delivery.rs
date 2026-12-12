@@ -190,6 +190,12 @@ impl Core {
         require(self.mailbox.launch(id)?, "unknown")?;
         let result = route.send(op, self.holds.get(ask).map(String::as_str));
         require(s.fail != LAUNCH, "crash")?;
+        // A correlated terminal loss is stronger evidence than a transport timeout.
+        if result == Err(Error("already answered")) {
+            self.db
+                .put(&format!("receipt/{id}"), &obj!("state"=>"already answered"))?;
+            return Err(Error("already answered"));
+        }
         let receipt = result.map_err(|_| Error("unknown"))?;
         self.observe(op, &receipt, route.ceiling())
     }

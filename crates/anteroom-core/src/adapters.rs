@@ -74,9 +74,12 @@ pub fn command_bytes(
 }
 
 pub fn render(card: &V) -> V {
-    let supported = matches!(card["kind"].s(), "decision" | "question");
-    let enabled =
-        supported && card["checked"].yes() && card["lookup"].yes() && card["complete"].yes();
+    let available = match card["kind"].s() {
+        "decision" | "question" => card["lookup"].yes(),
+        "approval" => card["ask"]["kind"].s() == "permission" && card["subscribed"].yes(),
+        _ => false,
+    };
+    let enabled = available && card["checked"].yes() && card["complete"].yes();
     let mut result = obj!("text"=>&card["ask"]["title"],"openInSource"=>!enabled,
         "actions"=>if enabled{card["ask"]["options"].clone()}else{V::Array(vec![])});
     for field in ["questions", "recommended", "sourceVersion"] {
@@ -131,7 +134,8 @@ impl Core {
             require(
                 a["source"].s() == source
                     && a["owner"].s() == self.owner
-                    && a["kind"].s() == "question"
+                    && (a["kind"].s() == "question"
+                        || (a["kind"].s() == "permission" && card["kind"].s() == "approval"))
                     && valid_id(a["sessionId"].s())
                     && valid_id(card["occurrence"].s())
                     && valid_id(a["id"].s())
@@ -158,10 +162,14 @@ impl Core {
                     self.db
                         .put(&format!("binding/{id}"), &obj!("ask"=>a,"held"=>false))?;
                     self.db.put(&format!("card/{}", a["id"].s()), card)?;
-                    (
-                        "question",
-                        obj!("question"=>&a["title"],"options"=>&a["options"]),
-                    )
+                    if a["kind"].s() == "permission" {
+                        ("approval", obj!("command"=>&a["detail"]))
+                    } else {
+                        (
+                            "question",
+                            obj!("question"=>&a["title"],"options"=>&a["options"]),
+                        )
+                    }
                 } else {
                     ("status", obj!("state"=>"closed"))
                 };

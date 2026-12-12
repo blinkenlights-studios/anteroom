@@ -15,6 +15,9 @@ pub(crate) fn now() -> Result<String> {
 pub trait Feed: Route + Send {
     fn name(&self) -> &'static str;
     fn poll(&mut self, core: &mut Core) -> Result<()>;
+    fn before_decision(&mut self, _: &mut Core) -> Result<()> {
+        Ok(())
+    }
 }
 pub(crate) fn publish(c: &mut Core, name: &str, cards: Vec<V>) -> Result<()> {
     let old = c.db.get(&format!("reader/{name}"))?;
@@ -149,7 +152,19 @@ impl Screens {
                             c.reader_lost(name)?;
                         }
                     }
-                    c.snapshot(&now)
+                    c.snapshot(&crate::screens::now()?)
+                }
+                "sources" => {
+                    let mut states = V::object();
+                    for &name in self.feeds.keys() {
+                        let state = if c.db.get(&format!("reader/{name}"))? == V::Null {
+                            "unread"
+                        } else {
+                            c.health(name).map(|_| "fresh").unwrap_or_else(|e| e.0)
+                        };
+                        states = states.with(name, state);
+                    }
+                    Ok(states)
                 }
                 "detail" => {
                     let detail = c.detail(&msg["key"], msg["revision"].n(), &now)?;
@@ -181,6 +196,10 @@ impl Screens {
             _ => return Err(Error("refused")),
         };
         let route = self.feeds.get_mut(source).ok_or(Error("refused"))?.as_mut();
+        if route.before_decision(c).is_err() {
+            c.reader_lost(source)?;
+        }
+        let now = crate::screens::now()?;
         let peer = Peer::Screen(SCREEN);
         match op {
             "decide" => c.decide(peer, body, &now, route, ""),
@@ -257,6 +276,14 @@ pub fn run(dir: &Path, args: &[String]) -> Result<()> {
                 dir,
                 PathBuf::from(options.next().ok_or(Error("expected executable"))?),
             )?)),
+            "--hermes" => {
+                let port = options
+                    .next()
+                    .and_then(|s| s.parse::<u16>().ok())
+                    .filter(|p| *p > 0)
+                    .ok_or(Error("expected loopback port"))?;
+                feeds.push(Box::new(crate::hermes::Hermes::new(port)));
+            }
             "--fixture" => feeds.push(Box::new(Sample)),
             _ => return Err(Error("unknown source")),
         }

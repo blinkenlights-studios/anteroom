@@ -53,3 +53,7 @@ The original checkout cannot create `.git/index.lock`. Use `git --git-dir=target
 ## R3. Infinitary card reader and checked action (0.04 h)
 
 `AXI_FIXTURES="$HOME/handoffs/axi-fixtures" cargo test --test axi --test screens --test routes -- --include-ignored` passed 15 with 0 failures and 0 ignored. The external capture test is opt-in on other machines. It replayed one list and four full records through the fixture executable. The write fixture proved argument boundaries, the fresh version check, one launch on uncertainty and adapter receipt lookup. Clippy passed. No private capture is tracked. No installed vendor CLI or live service was used.
+
+## R4. Hermes Webapp approvals (0.07 h)
+
+Verified the annotated v1.0.2 tag resolves to `750c82d8` and read the ticket, WebSocket, session and prompt implementations. `cargo test --test hermes --test decisions --test routes --locked` passed 21 with 0 failures and 0 ignored. Clippy passed. The five gateway tests exercised ticket negotiation, resume, interleaved events, a win, a competing viewer, withdrawal, loss and a mismatched prompt. Only the loopback fake was contacted. The adapter polls on reads and rechecks subscriptions before decisions. It does not perform sign-in or hold real credentials.
