@@ -280,20 +280,13 @@ struct Batch {
     full: bool,
     shows: i64,
 }
-#[derive(Clone, Copy, PartialEq)]
-enum Check {
-    Watch,
-    // Confirm the open list and tasks. Show only new cards.
-    List,
-    Full,
-}
 impl Axi {
     // Only this worker blocks on the long poll and provider commands.
     fn batch(
         path: &Path,
         after: &str,
         first: bool,
-        check: Check,
+        force_full: bool,
         known: Option<Known>,
         previous: &V,
         last_check: Instant,
@@ -305,11 +298,9 @@ impl Axi {
                 Plan::default(),
             ),
         };
-        let full = first
-            || check == Check::Full
-            || plan.full
-            || known.is_none()
-            || stats["mode"].s() == "poll";
+        // A long poll can cross the minute boundary. Check both lists together.
+        let due = first || last_check.elapsed() >= Duration::from_secs(60);
+        let full = force_full || plan.full || known.is_none() || stats["mode"].s() == "poll";
         let (known, mut reshow, listed) = match known {
             Some(known) if !full => {
                 let mut reshow = plan.show;
@@ -323,9 +314,7 @@ impl Axi {
                         }
                     }
                     Some(rows.into_iter().map(|(id, _)| id).collect())
-                } else if check == Check::List
-                    || reshow.iter().any(|id| !known.cards.contains_key(id))
-                {
+                } else if due || reshow.iter().any(|id| !known.cards.contains_key(id)) {
                     Some(Self::card_ids(path)?)
                 } else {
                     None
@@ -371,7 +360,6 @@ impl Axi {
         } else {
             None
         };
-        let due = first || last_check.elapsed() >= Duration::from_secs(60);
         let refresh = due || stats["changes"].n() > 0 || stats["reloaded"].yes();
         let projects = refresh.then(|| {
             let rows = tasks(path)?;
@@ -463,7 +451,7 @@ impl Feed for Axi {
             &self.path,
             &cursor,
             true,
-            Check::Full,
+            true,
             None,
             &self.projects,
             self.last_check,
@@ -534,16 +522,9 @@ impl Feed for Axi {
             let path = self.path.clone();
             let last = c.db.get("axi-watch")?;
             // Reload everything when unsure. Otherwise confirm quiet lists once a minute.
-            let check = if self.last_full.elapsed() >= Duration::from_secs(300)
+            let force_full = self.last_full.elapsed() >= Duration::from_secs(300)
                 || c.health(NAME).is_err()
-                || last["mode"].s() == "poll"
-            {
-                Check::Full
-            } else if self.last_check.elapsed() >= Duration::from_secs(60) {
-                Check::List
-            } else {
-                Check::Watch
-            };
+                || last["mode"].s() == "poll";
             // A failed batch loses the cache, so the next one reads everything.
             let known = self.known.take();
             let previous = self.projects.clone();
@@ -553,7 +534,7 @@ impl Feed for Axi {
                     &path,
                     last["cursor"].s(),
                     false,
-                    check,
+                    force_full,
                     known,
                     &previous,
                     last_check,
