@@ -101,7 +101,7 @@ try {
   await wait('!!'+query('.chiefname'));
   assert.equal(await evaluate(query('.navcount')+'.textContent'),'2');
   assert.equal(await evaluate(query('.chiefname')+'.textContent'),'First mate');
-  assert.equal(await evaluate(query('.brief h3')+'.textContent'),'Clear skies for the morning walk');
+  assert.equal(await evaluate(query('.brief h3')+'.textContent'),'Base camp is ready');
   assert.equal(await evaluate(query('.task h2')+'.textContent'),'Map the north trail');
   assert.match(await evaluate(query('.treeitem.active')+'.innerText'),/North trail mapped/);
   assert.match(await evaluate(query('.task')+'.innerText'),/two miles/);
@@ -130,7 +130,7 @@ try {
   await capture('note');
   await click('go','agents');
   await click('card');
-  assert.match(await evaluate(query('.detail p')+'.innerText'),/Light rain/);
+  assert.match(await evaluate(query('.detail p')+'.innerText'),/Meet at the lodge/);
   await click('go','inbox');
   await click('layout','Stack');
   assert.equal(await evaluate(query('.detail h2')+'.textContent'),'Share the route map?');

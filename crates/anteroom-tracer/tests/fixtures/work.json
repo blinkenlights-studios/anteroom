@@ -1,4 +1,6 @@
 {
+  "allowance": [{ "provider": "Summit", "left": "62%", "pace": "on pace", "resets": "Tomorrow" },
+                { "provider": "Pine", "left": "24%", "pace": "fast", "resets": "In 2 hours" }],
   "projects": [
     { "key": "RIDGE", "name": "Ridge walk", "folder": "not-for-display", "repository": "local-only" },
     { "key": "CAMP", "name": "Base camp" }
@@ -9,6 +11,8 @@
       "status": "active", "goal": "Mark the shorter route and check the river crossing.",
       "outcome": "The north route saves two miles. The bridge check is still open.",
       "lines": [
+        { "at": "2026-06-01T09:19:00Z", "kind": "tool", "text": "not-for-display" },
+        { "at": "2026-06-01T09:17:00Z", "kind": "said", "text": "  " },
         { "at": "2026-06-01T08:32:00Z", "kind": "said", "text": "The trailhead sign is in place." },
         { "at": "2026-06-01T09:15:00Z", "kind": "report", "text": "North trail mapped. Checking the footbridge next." },
         { "at": "2026-06-01T08:55:00Z", "kind": "sent", "text": "Shared the first route sketch with camp." }

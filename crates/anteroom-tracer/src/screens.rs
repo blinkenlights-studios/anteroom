@@ -97,6 +97,8 @@ impl Route for Sample {
 
 struct Screens {
     ready: bool,
+    actions: bool,
+    messages: Option<crate::axi::Messages>,
     read_only: bool,
     broker: Option<crate::broker::Broker>,
     core: Core,
@@ -160,6 +162,8 @@ impl Screens {
         }
         Ok(Self {
             ready: false,
+            actions: false,
+            messages: None,
             read_only: false,
             broker: None,
             core: c,
@@ -176,10 +180,15 @@ impl Screens {
                 .ok_or(Error("refused"))?
                 .handle(c, &mut self.feeds, msg);
         }
+        if let Some(messages) = &mut self.messages {
+            messages.collect(c)?;
+        }
         let now = now()?;
         let op = msg["op"].s();
         if op == "ready" && matches!(channel, "read" | "decision") {
-            return Ok(obj!("pid"=>i64::from(std::process::id())));
+            return Ok(
+                obj!("pid"=>i64::from(std::process::id()),"actions"=>self.actions && !self.read_only),
+            );
         }
         if channel == "read" {
             for &name in self.feeds.keys() {
@@ -199,6 +208,31 @@ impl Screens {
                         require(matches!(msg["cursor"], V::Object(_)), "refused")?;
                     }
                     c.snapshot(&crate::screens::now()?)
+                }
+                "messages" if self.feeds.contains_key("infinitary") => {
+                    crate::axi::messages::history(c, self.messages.as_ref())
+                }
+                "journal" => {
+                    let mut entries = Vec::new();
+                    for event in c
+                        .log()?
+                        .iter()
+                        .rev()
+                        .filter(|e| e["kind"].s() == "operation")
+                        .take(50)
+                    {
+                        let id = event["payload"]["operationId"].s();
+                        let claim = c.db.get(&format!("claim/{id}"))?;
+                        let op = &claim["op"];
+                        if claim["device"].s() == SCREEN {
+                            let receipt =
+                                c.receipt(id).unwrap_or_else(|_| obj!("state"=>"unknown"));
+                            entries.push(obj!("id"=>id, "action"=>&op["action"],"source"=>&event["source"],
+                                "object"=>&event["object"], "text"=>if op["payload"].has("choice") {&op["payload"]["choice"]} else {&op["payload"]["text"]},
+                                "receipt"=>receipt));
+                        }
+                    }
+                    Ok(entries.into())
                 }
                 "work" if self.feeds.contains_key("infinitary") => crate::axi::work::screen(c),
                 "watch" if self.feeds.contains_key("infinitary") => {
@@ -236,6 +270,9 @@ impl Screens {
                 }
                 "receipt" => {
                     let id = msg["id"].s();
+                    if id.starts_with("msg-") && c.db.get(&format!("message/{id}"))? != V::Null {
+                        return crate::axi::messages::receipt(c, id, self.messages.as_ref());
+                    }
                     match c.receipt(id) {
                         Err(Error("unknown")) => {
                             let claim = c.db.get(&format!("claim/{id}"))?;
@@ -252,6 +289,14 @@ impl Screens {
         require(!self.read_only && channel == "decision", "refused")?;
         let body = msg["body"].s();
         let request = parse(body)?;
+        if op == "message" {
+            return self
+                .messages
+                .as_mut()
+                .ok_or(Error("refused"))?
+                .send(c, body, &request, &now);
+        }
+        require(!request["operationId"].s().starts_with("msg-"), "refused")?;
         let source = match op {
             "decide" | "form" => request["target"]["key"]["source"].s(),
             "reply" => request["draft"]["recipient"].s(),
@@ -400,13 +445,17 @@ pub fn run(dir: &Path, args: &[String]) -> Result<()> {
     let mut target = None;
     let mut enabled = false;
     let mut read_only = false;
+    let mut allow_actions = false;
+    let mut axi = None;
     let mut options = args.iter();
     while let Some(flag) = options.next() {
         match flag.as_str() {
-            "--axi" => feeds.push(Box::new(crate::axi::Axi::new(
-                dir,
-                PathBuf::from(options.next().ok_or(Error("expected executable"))?),
-            )?)),
+            "--axi" if axi.is_none() => {
+                axi = Some(PathBuf::from(
+                    options.next().ok_or(Error("expected executable"))?,
+                ))
+            }
+            "--allow-actions" => allow_actions = true,
             "--hermes" if hermes.is_none() => {
                 let port = options
                     .next()
@@ -435,7 +484,20 @@ pub fn run(dir: &Path, args: &[String]) -> Result<()> {
             _ => return Err(Error("unknown source")),
         }
     }
-    require(!read_only || !enabled, "conflicting modes")?;
+    require(
+        !read_only || !enabled && !allow_actions,
+        "conflicting modes",
+    )?;
+    let mut messages = None;
+    if let Some(path) = axi {
+        let mut feed = crate::axi::Axi::new(dir, path.clone())?;
+        if allow_actions {
+            let sender = crate::axi::Messages::new(path)?;
+            feed.action_path = sender.guard.clone();
+            messages = Some(sender);
+        }
+        feeds.push(Box::new(feed));
+    }
     if let Some(path) = jar {
         hermes = Some(hermes.ok_or(Error("expected --hermes"))?.with_jar(path)?);
     }
@@ -456,6 +518,8 @@ pub fn run(dir: &Path, args: &[String]) -> Result<()> {
     }
     let mut state = Screens::open(dir, feeds)?;
     state.read_only = read_only;
+    state.actions = allow_actions;
+    state.messages = messages;
     if let Some(cfg) = config {
         state.broker = Some(crate::broker::Broker::open(&state.core, &cfg, enabled)?);
     }
@@ -493,6 +557,14 @@ pub fn run(dir: &Path, args: &[String]) -> Result<()> {
     loop {
         thread::sleep(Duration::from_millis(80));
         let mut state = server.lock().map_err(|_| Error("owner offline"))?;
+        if let Screens {
+            messages: Some(messages),
+            core,
+            ..
+        } = &mut *state
+        {
+            messages.collect(core)?;
+        }
         let Screens {
             core,
             feeds,
@@ -509,3 +581,7 @@ pub fn run(dir: &Path, args: &[String]) -> Result<()> {
         }
     }
 }
+
+#[cfg(test)]
+#[path = "screens/native_tests.rs"]
+mod native_tests;

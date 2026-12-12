@@ -1,11 +1,13 @@
 //! Infinitary command reader. No shell or user-supplied executable from a frame.
 use super::*;
+pub(crate) mod messages;
 pub(crate) mod work;
 use crate::screens::{Feed, publish};
 use anteroom_core::{
     adapters::{command_bytes, command_read, render},
     intake::valid_id,
 };
+pub(crate) use messages::Messages;
 use std::collections::{BTreeSet, HashSet};
 use std::sync::Arc;
 
@@ -18,6 +20,7 @@ struct Known {
     order: Vec<String>,
 }
 pub struct Axi {
+    pub(crate) action_path: PathBuf,
     path: PathBuf,
     receipts: Store,
     worker: Option<thread::JoinHandle<Result<Batch>>>,
@@ -34,6 +37,7 @@ impl Axi {
             "expected absolute executable path",
         )?;
         Ok(Self {
+            action_path: path.clone(),
             path,
             worker: None,
             retry: Instant::now(),
@@ -277,6 +281,7 @@ struct Batch {
     known: Known,
     cards: Option<Vec<V>>,
     projects: Option<Result<(i64, Vec<V>)>>,
+    allowance: Option<V>,
     full: bool,
     shows: i64,
 }
@@ -369,6 +374,7 @@ impl Axi {
             ))
         });
         Ok(Batch {
+            allowance: refresh.then(|| work::allowance(path).unwrap_or_default()),
             stats,
             known,
             cards,
@@ -393,11 +399,14 @@ impl Axi {
                     .collect();
                 let chief = display
                     .iter()
-                    .find(|card| card["from"].s() == "your first mate")
+                    .rfind(|card| card["from"].s() == "your first mate")
                     .map(|card| card["id"].clone())
                     .unwrap_or_default();
                 view = view.with("cards", display).with("chiefCardId", chief);
                 publish(c, NAME, cards)?;
+            }
+            if let Some(rows) = b.allowance {
+                view = view.with("allowance", rows);
             }
             if let Some(projects) = b.projects {
                 self.last_check = Instant::now();
@@ -586,7 +595,7 @@ impl Route for Axi {
         for answer in &answers {
             args.extend(["--answer", answer]);
         }
-        command_bytes(&self.path, &args, LIMIT, DEADLINE)?;
+        command_bytes(&self.action_path, &args, LIMIT, DEADLINE)?;
         let receipt = proof("rung", "versioned card command exited successfully");
         self.receipts.put(&format!("exit/{id}"), &receipt)?;
         Ok(receipt)

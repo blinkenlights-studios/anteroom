@@ -1,83 +1,175 @@
 import SwiftUI
 
 struct Agents: View {
-    @Bindable var store: Store
-
+    let store: Store
     var body: some View {
         HStack(spacing: 0) {
-            Sidebar(title: "Agents") {
-                HStack {
-                    Text("Goals").eyebrow()
-                    Spacer()
-                    Toggle("Show expired", isOn: $store.showExpired)
-                        .toggleStyle(.checkbox).font(.system(size: 12)).foregroundStyle(Color.secondaryInk)
-                }
-                ForEach(store.goals) { goal in
-                    let waiting = store.snapshot.questions.contains { $0.key.object == goal.id }
-                    SelectionRow(selected: goal.id == store.goal?.id, action: { store.goalID = goal.id }) {
-                        HStack {
-                            Image(systemName: "checkmark.shield").foregroundStyle(Color.focus)
-                            Text(goal.id).font(.headline)
-                            Spacer()
-                            if waiting { Text("Needs you").pill(.waiting) }
-                            else if goal.expired { Text("Expired").pill(.secondaryInk) }
+            if store.directory { Directory(store: store) }
+            else { ProjectTree(store: store) }
+            VStack(alignment: .leading, spacing: 14) {
+                header
+                Divider()
+                ScrollViewReader { position in
+                    ScrollView {
+                        VStack(alignment: .leading, spacing: 16) {
+                            if store.goal != nil || store.job != nil || store.completed {
+                                Button { store.navigate(.agents) } label: {
+                                    Label("Chief conversation", systemImage: "arrow.left").linkStyle()
+                                }
+                            }
+                            if let goal = store.goal {
+                                thread(goal)
+                            } else if let job = store.job {
+                                TaskDetail(store: store, job: job)
+                            } else if store.completed {
+                                Text("Completed").heading()
+                                let done = store.snapshot.jobs.filter { $0.lane == "done" }
+                                if done.isEmpty { Text("No recent completed tasks.").hint() }
+                                ForEach(done) { job in
+                                    PickRow(title: job.title, caption: job.outcome, icon: "checkmark.circle") {
+                                        store.openTask(job.key)
+                                    }
+                                }
+                            } else { conversation }
                         }
-                        Text("\(goal.messages.count) messages · \(goal.chief) leads")
-                            .foregroundStyle(Color.secondaryInk).font(.system(size: 13))
+                        .frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 3).padding(.vertical, 2)
+                    }.id(store.goalID ?? store.taskKey ?? (store.completed ? "done" : "home"))
+                    .onChange(of: store.inline) { _, open in
+                        if open { position.scrollTo("decision", anchor: .top) }
+                    }
+                    .onChange(of: store.goal?.messages.last?.presidentAnswer, initial: true) { _, answer in
+                        if answer != nil, let last = store.goal?.messages.last {
+                            position.scrollTo(last.id, anchor: .bottom)
+                        }
                     }
                 }
-                Text("Roster").eyebrow().padding(.top, 14)
-                ForEach(store.snapshot.agents) { agent in
-                    HStack(spacing: 10) {
-                        Image(systemName: agent.source == "infinitary" ? "infinity" : "bolt.fill")
-                            .foregroundStyle(Color.focus).frame(width: 34, height: 34)
-                            .background(Color.focus.opacity(0.1), in: RoundedRectangle(cornerRadius: 9))
-                        Text(agent.id).fontWeight(.semibold)
-                        Spacer()
-                        Text(agent.id == store.snapshot.chief ? "Chief" : agent.source.capitalized)
-                            .font(.system(size: 13)).foregroundStyle(Color.secondaryInk)
+                Composer(store: store)
+            }.frame(maxWidth: .infinity).padding(.horizontal, 26).padding(.top, 20).padding(.bottom, 16)
+        }
+    }
+
+    private var header: some View {
+        VStack(alignment: .leading, spacing: 9) {
+            HStack(spacing: 14) {
+                Image(systemName: "infinity").font(.system(size: 30, weight: .semibold)).foregroundStyle(Color.focus)
+                    .frame(width: 55, height: 55).background(Color.focus.opacity(0.1), in: Circle())
+                    .overlay(Circle().stroke(Color.focus.opacity(0.6)))
+                    .overlay(alignment: .bottomTrailing) {
+                        Circle().fill(store.snapshot.fresh ? Color.success : .waiting)
+                            .frame(width: 11, height: 11).padding(3)
+                    }
+                Button { store.more(.chief) } label: {
+                    VStack(alignment: .leading, spacing: 1) {
+                        Text("Chief of staff").eyebrow(.focus)
+                        HStack {
+                            Text("First mate").heading()
+                            Image(systemName: "chevron.down").hint()
+                        }
                     }
                 }
+                Spacer()
+                Button { store.present(.live) } label: {
+                    Label("Live call", systemImage: "waveform").linkStyle().padding(12)
+                        .panel(Color.focus.opacity(0.08), stroke: Color.focus.opacity(0.4))
+                }.disabled(!store.canMessage)
             }
-            if let goal = store.goal {
-                thread(goal).id(goal.id)
-            } else {
-                Text(store.snapshot.chief == nil ? "No agent roster available." : "No active goals.")
-                    .foregroundStyle(Color.secondaryInk).frame(maxWidth: .infinity)
+            HStack {
+                Text(store.snapshot.work == nil ? "Infinitary unavailable" : "Infinitary · All projects").hint()
+                Spacer()
+                Health(store: store)
             }
         }
     }
 
-    private func thread(_ goal: Goal) -> some View {
-        VStack(alignment: .leading, spacing: 0) {
-            VStack(alignment: .leading, spacing: 10) {
-                Label("Private goal thread", systemImage: "lock.shield").eyebrow(.focus)
-                HStack(alignment: .firstTextBaseline) {
-                    Text(goal.id).font(.system(size: 28, weight: .bold))
-                    Spacer()
-                    Text("\(goal.expired ? "Ended" : "Until") \(deadline(goal.until).formatted())")
-                        .font(.system(size: 13)).foregroundStyle(Color.secondaryInk)
+    @ViewBuilder private var conversation: some View {
+        let messages = store.snapshot.messages.filter { $0.kind == "say" }
+        if let last = messages.last {
+            MessageBubble(message: last)
+        }
+        VStack(alignment: .leading, spacing: 10) {
+            HStack {
+                Label("Latest summary", systemImage: "sparkles").eyebrow(.focus)
+                Spacer()
+                if let summary = store.snapshot.summary {
+                    Button("Open card  →") { store.openCard(summary.id) }.linkStyle()
                 }
-                HStack(spacing: 12) {
-                    Text("Chief · \(goal.chief)").pill(.focus)
-                    Text(goal.members.joined(separator: "  ·  ")).foregroundStyle(Color.secondaryInk)
-                }
-            }.padding(.bottom, 18)
-            Divider()
-            ScrollView {
-                VStack(alignment: .leading, spacing: 0) {
-                    if goal.messages.isEmpty {
-                        Text("No messages yet.").foregroundStyle(Color.secondaryInk)
-                    }
-                    ForEach(goal.messages) { entry in
-                        MessageRow(entry: entry, store: store)
-                    }
-                }.frame(maxWidth: .infinity, alignment: .leading).padding(.vertical, 18)
             }
-        }.padding(.horizontal, 30).padding(.top, 24)
+            if let summary = store.snapshot.summary {
+                Text(summary.title).font(.system(size: 19, weight: .bold))
+                Text(summary.body).lineLimit(4).textSelection(.enabled)
+                if let note = store.snapshot.work?.cards.last(where: { $0.kind == "note" && $0.id != summary.id }) {
+                    Button { store.openCard(note.id) } label: {
+                        HStack {
+                            Text("FYI").eyebrow(Color(hex: 0xc6b6ff))
+                            Text(note.title).hint().lineLimit(1)
+                        }
+                    }
+                }
+            } else { Text("No open cards from the first mate.").hint() }
+            Divider()
+            HStack(spacing: 20) {
+                if let first = store.goals.first {
+                    Button("Goal thread  →") { store.navigate(.agents, id: first.id) }
+                }
+                Button { store.completed = true } label: {
+                    Label("Completed", systemImage: "checkmark.circle")
+                }
+            }.linkStyle()
+        }
+        .padding(19).panel(Color(hex: 0x10202e), stroke: Color.focus.opacity(0.4))
+        if let card = store.snapshot.work?.cards.first(where: { store.snapshot.offers[$0.id]?.actionable == true }) {
+            if store.inline {
+                Button("Close decision") { store.inline = false }.linkStyle().id("decision")
+                CardDetail(store: store, card: card).id(store.snapshot.cards[card.id]?.key)
+            } else {
+                PickRow(title: card.title, caption: "Open inline · Decision") { store.inline = true }
+            }
+        }
+        if messages.count > 1 {
+            Text("Earlier messages").eyebrow()
+            ForEach(messages.dropLast().reversed()) { message in MessageBubble(message: message) }
+        }
+    }
+
+    @ViewBuilder private func thread(_ goal: Goal) -> some View {
+        HStack {
+            Text(goal.id).heading()
+            Spacer()
+            Text("Until \(timestamp(goal.until))").hint()
+        }
+        HStack {
+            Text("Chief · \(goal.chief)").pill(.focus)
+            Text(goal.members.joined(separator: "  ·  ")).hint()
+        }
+        if goal.messages.isEmpty { Text("No messages yet.").hint() }
+        ForEach(goal.messages) { entry in MessageRow(entry: entry, store: store) }
     }
 }
 
+struct MessageBubble: View {
+    let message: SentMessage
+    var body: some View {
+        HStack {
+            Spacer(minLength: 50)
+            VStack(alignment: .leading, spacing: 7) {
+                Text("President · \(age(message.at))").eyebrow(.focus)
+                Text(message.text).textSelection(.enabled)
+                HStack {
+                    Text(message.receipt.status).foregroundStyle(message.receipt.level == nil ? Color.waiting : .success)
+                    Text("· Mac").foregroundStyle(Color.secondaryInk)
+                    if let task = message.task { Text(task) }
+                    if let card = message.card { Text(card) }
+                }.font(.system(size: 13, weight: .semibold))
+            }.padding(14).panel(Color(hex: 0x102f38), stroke: .clear)
+        }
+        if let reply = message.receipt.reply {
+            VStack(alignment: .leading, spacing: 5) {
+                Text("First mate").eyebrow(.focus)
+                Text(reply).textSelection(.enabled)
+            }.padding(14).panel()
+        }
+    }
+}
 private struct MessageRow: View {
     let entry: Entry
     let store: Store

@@ -1,6 +1,7 @@
 {
   "version": 1,
   "freshness": "fresh",
+  "allowance": [{ "provider": "Summit", "left": "62%", "pace": "on pace", "resets": "Tomorrow" }],
   "projects": [{
     "key": "WALK",
     "name": "Trail guide",

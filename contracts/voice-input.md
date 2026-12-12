@@ -36,3 +36,5 @@ A future behavioral suite must verify field binding, editable output, cancellati
 ## Tracer proposal for the host screen
 
 Recognition still only edits the bound draft. The trusted screen owns the separate push-to-talk release gesture. Release authorizes one plain text message to the displayed destination and starts a three-second local undo timer. When it fires, submit the unchanged draft through the existing reply channel. Undo, editing or losing the host cancels it. Any action executed by Anteroom needs a separate confirmation of the exact action. No recognized words can count as that confirmation.
+
+In the Mac tracer release fills the editable field. Every turn, including Live call, needs a visible review and a separate confirmation before the three-second undo window begins. Stop cancels recording, staged turns and playback. A submitted turn cannot be recalled. Only the corresponding reply may play while that call is active.

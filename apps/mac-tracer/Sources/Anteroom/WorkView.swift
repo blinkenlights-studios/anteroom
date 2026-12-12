@@ -1,158 +1,167 @@
 import SwiftUI
 
-struct WorkView: View {
-    let store: Store
-    let work: Work
-
-    private var projects: [Work.Project] {
-        work.projects.sorted { ($0.latestAt ?? "") > ($1.latestAt ?? "") }
-    }
-
-    private var project: Work.Project? {
-        projects.first { $0.key == store.projectKey } ?? projects.first
-    }
-
-    private var job: Work.Job? {
-        project?.tasks.first { $0.key == store.taskKey } ?? project?.tasks.first
-    }
-
-    private var card: Work.Card? {
-        work.cards.first { $0.id == store.cardID } ??
-            work.cards.first { $0.id == work.chiefCardId } ?? work.cards.first
-    }
+struct ProjectTree: View {
+    @Bindable var store: Store
+    @State private var folded: Set<String> = []
+    @State private var expanded: Set<String> = []
+    @State private var hiddenCrew: Set<String> = []
 
     var body: some View {
-        HStack(spacing: 0) {
-            Sidebar(title: "Work") {
-                HStack(spacing: 12) {
-                    Button("Projects") { store.showingCards = false }
-                        .pill(store.showingCards ? .secondaryInk : .focus)
-                    Button("Cards · \(work.cards.count)") { store.showingCards = true }
-                        .pill(store.showingCards ? .focus : .secondaryInk)
-                }
-                if store.showingCards {
-                    ForEach(work.cards) { item in
-                        SelectionRow(selected: card?.id == item.id, action: { store.cardID = item.id }) {
-                            Text(item.from).eyebrow(item.id == work.chiefCardId ? .focus : .secondaryInk)
-                            Text(item.title).fontWeight(.semibold)
-                        }
-                    }
-                } else {
-                    projectList
+        Sidebar(title: "Agents") {
+            HStack {
+                Text("Projects").eyebrow()
+                Spacer()
+                Button { store.directory = true } label: {
+                    Label("Directory", systemImage: "person.2").linkStyle()
                 }
             }
-            ScrollView {
-                VStack(alignment: .leading, spacing: 16) {
-                    if store.showingCards {
-                        if store.snapshot.sources["infinitary"] != "fresh" {
-                            Text("Cards may be out of date.").foregroundStyle(Color.waiting)
-                        }
-                        if let card { cardDetail(card) }
-                        else { Text("No open cards.") }
-                    } else {
-                        if work.freshness != "fresh" {
-                            Text("Projects may be out of date.").foregroundStyle(Color.waiting)
-                        }
-                        if let job { taskDetail(job) }
-                        else { Text("No current or recent tasks.") }
-                    }
-                }
-                .frame(maxWidth: .infinity, alignment: .leading).padding(28)
+            if store.snapshot.work?.freshness == "stale" {
+                Text("Project list may be out of date.").foregroundStyle(Color.waiting)
             }
-            .id(store.showingCards ? card?.id : job?.key)
+            if store.snapshot.projects.isEmpty { Text("No projects available.").hint() }
+            VStack(spacing: 10) {
+                ForEach(store.snapshot.projects, id: \.key) { project in
+                    branch(project)
+                }
+            }
+            HStack {
+                Text("Agent threads").eyebrow()
+                Spacer()
+                if store.snapshot.goals.contains(where: \.expired) {
+                    Button(store.showExpired ? "Hide expired" : "Show expired") {
+                        store.showExpired.toggle()
+                    }.linkStyle()
+                }
+            }.padding(.top, 8)
+            ForEach(store.goals) { goal in
+                let waiting = store.snapshot.questions.contains { $0.key.object == goal.id }
+                PickRow(title: goal.id, caption: "\(goal.messages.count) messages · \(goal.chief) leads",
+                        icon: "checkmark.shield", selected: goal.id == store.goalID,
+                        badge: waiting ? "Needs you" : goal.expired ? "Expired" : "") {
+                    store.navigate(.agents, id: goal.id)
+                }
+            }
+            if store.goals.isEmpty { Text("No active threads.").hint() }
         }
     }
 
-    private var projectList: some View {
-        ForEach(projects, id: \.key) { item in
-            let open = project?.key == item.key
+    private func branch(_ project: Work.Project) -> some View {
+        let initial = project.key == store.snapshot.projects.first?.key || project.tasks.contains { $0.key == store.taskKey }
+        let open = !folded.contains(project.key) && (initial || expanded.contains(project.key))
+        return VStack(spacing: 0) {
             Button {
-                store.projectKey = item.key
-                store.taskKey = nil
+                if open { folded.insert(project.key); expanded.remove(project.key) }
+                else { expanded.insert(project.key); folded.remove(project.key) }
             } label: {
-                HStack {
-                    Image(systemName: open ? "folder.fill" : "folder").foregroundStyle(Color.focus)
-                    VStack(alignment: .leading, spacing: 4) {
-                        Text(item.name.isEmpty ? item.key : item.name).fontWeight(.bold)
-                        Text(item.summary).font(.system(size: 13)).foregroundStyle(Color.secondaryInk)
-                    }
-                    Spacer()
+                HStack(alignment: .firstTextBaseline) {
                     Image(systemName: open ? "chevron.down" : "chevron.right").font(.caption)
-                }.contentShape(Rectangle())
+                    VStack(alignment: .leading, spacing: 5) {
+                        HStack {
+                            Text(project.key).fontWeight(.heavy)
+                            Text(project.name).lineLimit(1)
+                            Spacer()
+                            if let latest = project.latestAt { Text(age(latest)).hint().lineLimit(1) }
+                        }
+                        Text(project.summary).hint()
+                    }
+                }.padding(13).background(Color(hex: 0x13212e)).contentShape(Rectangle())
             }
             if open {
-                ForEach(item.tasks, id: \.key) { task in
-                    SelectionRow(selected: task.key == job?.key, action: { store.taskKey = task.key }) {
-                        Text("\(task.key) · \(task.lane)").eyebrow(task.lane == "waiting" ? .waiting : .focus)
-                        Text(task.title).fontWeight(.semibold)
+                ForEach(project.tasks) { job in taskRow(job) }
+                if project.tasks.isEmpty { Text("No current or recent tasks.").hint().padding() }
+            }
+        }
+        .clipShape(RoundedRectangle(cornerRadius: 13)).panel(Color(hex: 0x0b1320))
+    }
+
+    private func taskRow(_ job: Work.Job) -> some View {
+        let open = !hiddenCrew.contains(job.key)
+        let color: Color = job.lane == "working" ? .success : job.lane == "waiting" ? .waiting : .focus
+        return VStack(alignment: .leading, spacing: 9) {
+            HStack {
+                Button {
+                    if open { hiddenCrew.insert(job.key) } else { hiddenCrew.remove(job.key) }
+                } label: {
+                    Image(systemName: open ? "chevron.down" : "chevron.right").font(.caption).padding(3)
+                }.help("Show or hide crew")
+                Button { store.openTask(job.key) } label: {
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text(job.title.isEmpty ? job.key : job.title).font(.system(size: 15, weight: .bold)).lineLimit(2)
+                        HStack {
+                            Dot(color: color)
+                            Text([job.key, job.lane.capitalized, job.activity].filter { !$0.isEmpty }.joined(separator: " · ")).hint()
+                        }
+                    }
+                    Spacer()
+                    Image(systemName: "chevron.right").hint()
+                }
+            }
+            if open {
+                HStack {
+                    Rectangle().fill(Color.line).frame(width: 1)
+                    Button { store.openTask(job.key) } label: {
+                        HStack(spacing: 10) {
+                            Image(systemName: "person").foregroundStyle(Color.focus)
+                                .frame(width: 30, height: 30).panel(Color.focus.opacity(0.08))
+                            VStack(alignment: .leading, spacing: 4) {
+                                Text("\(job.key) · Crew").font(.system(size: 14, weight: .bold))
+                                Text(job.lines.first?.text ?? job.crewState.capitalized).hint().lineLimit(2)
+                            }
+                            Spacer()
+                        }.padding(9).panel(Color(hex: 0x080e19), stroke: .clear)
+                    }
+                }.padding(.leading, 10)
+            }
+        }.padding(.leading, 24).padding(.trailing, 10).padding(.vertical, 11)
+            .background(job.key == store.taskKey ? Color.focus.opacity(0.1) : .clear)
+    }
+}
+
+struct TaskDetail: View {
+    let store: Store
+    let job: Work.Job
+
+    var body: some View {
+        HStack {
+            Text("\(job.key) · \(job.status)").eyebrow(.focus)
+            Spacer()
+            Text([job.lane, job.activity].filter { !$0.isEmpty }.joined(separator: " · ")).pill(.focus)
+        }
+        Text(job.title).font(.system(size: 24, weight: .bold))
+        if job.freshness != "fresh" { Text("Crew data may be out of date.").foregroundStyle(Color.waiting) }
+        VStack(alignment: .leading, spacing: 8) {
+            Text("Goal").eyebrow()
+            Text(job.goal.isEmpty ? "No goal supplied." : job.goal)
+            if !job.outcome.isEmpty {
+                Text("Outcome").eyebrow()
+                Text(job.outcome)
+            }
+        }.frame(maxWidth: .infinity, alignment: .leading).padding(16).panel(Color.panel)
+        HStack(alignment: .top, spacing: 24) {
+            VStack(alignment: .leading, spacing: 14) {
+                Text("Crew reports").eyebrow()
+                if job.lines.isEmpty { Text("No reports yet.").hint() }
+                ForEach(job.lines.indices, id: \.self) { index in
+                    let line = job.lines[index]
+                    VStack(alignment: .leading, spacing: 6) {
+                        HStack {
+                            Dot(color: .focus)
+                            Text(line.kind).eyebrow(.focus)
+                            Spacer()
+                            Text(timestamp(line.at)).hint()
+                        }
+                        Text(line.text).textSelection(.enabled)
                     }
                 }
-            }
-        }
-    }
-
-    @ViewBuilder private func taskDetail(_ task: Work.Job) -> some View {
-        HStack {
-            Text("\(task.key) · \(task.status)").eyebrow(.focus)
-            Spacer()
-            Text([task.lane, task.activity].filter { !$0.isEmpty }.joined(separator: " · ")).pill(.focus)
-        }
-        Text(task.title).font(.system(size: 25, weight: .bold))
-        if task.freshness != "fresh" {
-            Text("Task details and crew reports may be out of date.").foregroundStyle(Color.waiting)
-        }
-        if !task.goal.isEmpty { Text(task.goal) }
-        if !task.outcome.isEmpty {
-            Text(task.outcome).frame(maxWidth: .infinity, alignment: .leading).padding(14)
-                .panel(Color.focus.opacity(0.06))
-        }
-        Divider()
-        Text("Crew reports").eyebrow()
-        if task.lines.isEmpty { Text("No reports yet.").foregroundStyle(Color.secondaryInk) }
-        ForEach(task.lines.indices, id: \.self) { index in
-            let line = task.lines[index]
-            VStack(alignment: .leading, spacing: 5) {
-                HStack {
-                    Text(line.kind).eyebrow(line.kind == "report" ? .success : .secondaryInk)
-                    Text(deadline(line.at) == .distantPast ? line.at : deadline(line.at).formatted())
-                        .font(.system(size: 12)).foregroundStyle(Color.secondaryInk)
+            }.frame(maxWidth: .infinity, alignment: .leading)
+            VStack(alignment: .leading, spacing: 12) {
+                Text("Related cards").eyebrow()
+                let related = store.snapshot.work?.cards.filter { $0.from == job.key } ?? []
+                if related.isEmpty { Text("No open cards.").hint() }
+                ForEach(related) { card in
+                    PickRow(title: card.title, caption: card.kind.capitalized) { store.openCard(card.id) }
                 }
-                Text(line.text).textSelection(.enabled)
-            }
-        }
-        let related = work.cards.filter { $0.from == task.key }
-        if !related.isEmpty {
-            Divider()
-            Text("Related cards").eyebrow()
-            ForEach(related) { item in
-                Button {
-                    store.cardID = item.id
-                    store.showingCards = true
-                } label: {
-                    HStack {
-                        Text(item.title)
-                        Image(systemName: "arrow.right")
-                    }.foregroundStyle(Color.focus)
-                }
-            }
-        }
-    }
-
-    @ViewBuilder private func cardDetail(_ card: Work.Card) -> some View {
-        HStack {
-            Text("\(card.kind) · \(card.from)").eyebrow(.focus)
-            Spacer()
-            Label("Read-only", systemImage: "lock").pill(.secondaryInk)
-        }
-        Text(card.title).font(.system(size: 25, weight: .bold))
-        Text(card.body).textSelection(.enabled)
-        Divider()
-        Text("Thread").eyebrow()
-        Text(card.thread.isEmpty ? "No replies yet." : card.thread)
-            .frame(maxWidth: .infinity, alignment: .leading).padding(16).panel()
-        if !card.actions.isEmpty {
-            Text("Options in Infinitary").eyebrow()
-            Text(card.actions.joined(separator: "  ·  ")).foregroundStyle(Color.secondaryInk)
-        }
+            }.frame(width: 223, alignment: .leading)
+        }.padding(16).panel()
     }
 }

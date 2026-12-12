@@ -9,6 +9,8 @@
     <key>CFBundleShortVersionString</key><string>1.0</string>
     <key>CFBundleVersion</key><string>1</string>
     <key>LSMinimumSystemVersion</key><string>14.0</string>
+    <key>NSMicrophoneUsageDescription</key><string>Use the microphone for dictation and live calls with your first mate.</string>
+    <key>NSSpeechRecognitionUsageDescription</key><string>Transcribe speech on this Mac for you to review before sending.</string>
     <key>NSPrincipalClass</key><string>NSApplication</string>
 </dict>
 </plist>

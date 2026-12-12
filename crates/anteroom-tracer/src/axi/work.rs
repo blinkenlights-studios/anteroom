@@ -28,8 +28,40 @@ pub(super) fn card(raw: &V) -> V {
          "title"=>&raw["title"], "body"=>&raw["body"], "thread"=>thread, "actions"=>actions)
 }
 
+pub(super) fn allowance(path: &Path) -> Result<V> {
+    let data = command_read(path, &["allowance", "--json"], LIMIT, DEADLINE)?;
+    let V::Array(rows) = &data["allowance"] else {
+        return Err(Error("stale"));
+    };
+    let n = rows.len();
+    require(
+        data["count"].s() == format!("{n} of {n}")
+            || n == 0 && data["count"].s() == "0 providers signed in",
+        "stale",
+    )?;
+    let mut result = Vec::new();
+    for row in rows {
+        require(!row["provider"].s().trim().is_empty(), "stale")?;
+        result.push(
+            obj!("provider"=>row["provider"].s(),"left"=>row["left"].s(),
+            "pace"=>row["pace"].s(),"resets"=>row["resets"].s()),
+        );
+    }
+    Ok(result.into())
+}
+
 pub(super) fn stored(c: &Core) -> Result<V> {
-    let view = c.db.get("axi-work")?;
+    let mut view = c.db.get("axi-work")?;
+    // Discard old detail caches that could include tool output before reusing them.
+    if view["projects"]
+        .list()
+        .iter()
+        .flat_map(|p| p["tasks"].list())
+        .flat_map(|t| t["lines"].list())
+        .any(|line| !report(line))
+    {
+        view = view.with("projects", vec![]).with("freshness", "stale");
+    }
     if view == V::Null {
         return Ok(
             obj!("version"=>1,"freshness"=>"stale","projects"=>vec![],"chiefCardId"=>V::Null,"cards"=>vec![]),
@@ -88,6 +120,10 @@ fn details(path: &Path, row: &V, prior: &V) -> Result<V> {
     )
 }
 
+fn report(line: &V) -> bool {
+    matches!(line["kind"].s(), "said" | "report" | "sent") && !line["text"].s().trim().is_empty()
+}
+
 fn crew_lines(path: &Path, key: &str) -> Result<Vec<V>> {
     let crew = command_read(path, &["task", "crewmate", key, "--json"], LIMIT, DEADLINE)?;
     require(
@@ -96,12 +132,10 @@ fn crew_lines(path: &Path, key: &str) -> Result<Vec<V>> {
     )?;
     let mut lines = vec![];
     for line in crew["lines"].list() {
-        require(
-            !line["at"].s().is_empty()
-                && !line["kind"].s().is_empty()
-                && matches!(line["text"], V::Text(_)),
-            "stale",
-        )?;
+        if !report(line) {
+            continue;
+        }
+        require(!line["at"].s().is_empty(), "stale")?;
         lines.push(obj!("at"=>&line["at"], "kind"=>&line["kind"], "text"=>&line["text"]));
     }
     // The command prints UTC timestamps in the same ISO format.

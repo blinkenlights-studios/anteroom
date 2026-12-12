@@ -41,3 +41,7 @@ Check channel separation, caller identity and refusal of requests that cross cha
 ## Read-only desktop owner
 
 With a roster in read-only mode the screen can still read the roster, questions and historical threads. The roster response includes `readOnly`. Do not publish bindings, accept agent calls, dispatch pending work or accept decisions in this mode. A restart into read-only mode must preserve the previous thread and leave the agent listener unreachable. The [work view](snapshot-and-cursor.md#desktop-work-view) is read-only in every mode.
+
+## Native desktop messages
+
+The native launcher enables the reviewed [message operation](../CORE-API.md#native-messages) on the decision channel. Check source health, the screen grant and any selected task or card before launch. Pin a card to the same open occurrence and revision at confirmation. Use the separate action executable for first mate messages, card replies and versioned card actions. Record a message ID before launch. An identical repeat returns its status and a changed request with that ID fails. An interrupted launch stays unknown. Reads never dispatch. Keep read-only owners unable to launch any action.

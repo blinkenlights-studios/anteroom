@@ -10,6 +10,7 @@ valid_id() {
     case "$1" in ''|-*) return 1 ;; esac
 }
 case "$#:$1:$2" in
+  2:allowance:--json) : ;;
   6:watch:--for) check_watch "$2" "$3" "$4" "$5" "$6" ;;
   8:watch:--after) valid_id "$3" && check_watch "$4" "$5" "$6" "$7" "$8" ;;
   3:project:list|3:card:list) [ "$3" = --json ] ;;

@@ -61,7 +61,9 @@ Responses have one member, `{"ok":value}` or `{"error":"reason"}`. On the read s
 
 With `--axi`, request `{"op":"work"}` on the read socket or run `anteroom --dir "$dir" work`. The [work contract](contracts/snapshot-and-cursor.md#desktop-work-view) describes project counts, task details, crew lines and cards. Read the cached view even without a roster. Check its `freshness`, each task’s `freshness` and the card source in `sources`. Never use this view for an action.
 
-Use the [read-only Mac guard](scripts/app-live-guard.sh). In addition to the card commands and task list below, allow `project list --json`, `task show KEY --json` and `task crewmate KEY --json`. A card push, gap or quiet minute refreshes both lists. Unchanged task summaries reuse their details, so a report alone can lag until the task changes.
+The native launcher passes `--allow-actions`. The HTML observer uses `--read-only`. These modes conflict. Both sockets report `actions` in `ready`. The native mode looks for `app-actions-guard.sh` beside the configured read executable. Agent wakes still require their own `--allow-sends` switch.
+
+Use the [read-only Mac guard](scripts/app-live-guard.sh). In addition to the card commands and task list below, allow `allowance --json`, `project list --json`, `task show KEY --json` and `task crewmate KEY --json`. A card push, gap or quiet minute refreshes both lists. Unchanged task summaries reuse their details, so a report alone can lag until the task changes.
 
 ## Goal reads
 
@@ -106,9 +108,21 @@ For `form` copy `offerHash` from detail and supply one array per `render.questio
  "askId":"survey","revision":1,"expiresAt":"2030-01-01T00:00:00Z"}}
 ```
 
+## Native messages
+
+After explicit review, send `message` on the decision socket with a JSON string body. For example
+
+```json
+{"version":1,"operationId":"msg-hike","reviewed":true,"kind":"say","text":"Check the trail.","task":"RIDGE-14"}
+```
+
+Use a unique `msg-` ID. Omit optional task context for a general message. For card context include `card` with the snapshot item's `key` and `revision`. Use `kind: cardReply` with just that context to reply in the card thread. Only `say` accepts `wait: true` for a bounded first mate reply. New task sends words to the first mate. It cannot promise a task key. Card buttons use the existing checked decide and form paths. Agent answers use reply.
+
+Poll `receipt` by ID while the state is `waiting`. A successful command returns level `rung` and optionally `reply`. Never speak a timeout, an error or a card as the answer. The read operation `messages` returns the last 20 local sends in order with ID, timestamp, kind, text, context and receipt. It does not import other clients’ conversations. Read `journal` for up to 50 recent screen operations, newest first. Each entry contains the operation ID, action, source, object, choice or text, and receipt. These reads never send or retry.
+
 ## Push-to-talk
 
-Recognition edits the visible draft. The screen owns release. For plain text, start the three-second undo timer on release. Cancel on undo or edits. Submit the unchanged reply when due. For an action, show its exact effect and require separate confirmation before submitting. The Rust `PushToTalk` helper exercises host state with a supplied monotonic clock. The native host must provide gestures, recognition, scheduling and the final submission.
+Recognition edits the visible draft. The screen owns release. On Mac, release fills the editable draft. Start the three-second undo timer for a first mate message only after explicit review and confirmation. Cancel on undo or edits. Submit the unchanged reply when due. For an action, show its exact effect and require separate confirmation before submitting. The Rust `PushToTalk` helper exercises host state with a supplied monotonic clock. The native host must provide gestures, recognition, scheduling and the final submission.
 
 ## Outcomes
 

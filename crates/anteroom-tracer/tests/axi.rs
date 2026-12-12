@@ -653,7 +653,8 @@ fn work_is_read_only_and_shows_only_changed_tasks() {
         "refused"
     );
     assert_eq!(work["freshness"].s(), "fresh");
-    assert_eq!(work["chiefCardId"].s(), "weather");
+    assert_eq!(work["chiefCardId"].s(), "camp");
+    assert_eq!(work["allowance"].list()[0]["left"].s(), "62%");
     assert_eq!(work["cards"].list()[1]["from"].s(), "RIDGE-14");
     assert!(
         work["cards"].list()[1]["thread"]
@@ -749,6 +750,7 @@ fn work_is_read_only_and_shows_only_changed_tasks() {
                 | ("task", "list" | "show" | "crewmate")
                 | ("card", "show" | "list")
                 | ("project", "list")
+                | ("allowance", "--json")
         ));
     }
 }

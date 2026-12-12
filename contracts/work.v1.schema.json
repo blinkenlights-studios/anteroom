@@ -6,6 +6,20 @@
   "properties": {
     "version": { "type": "integer", "const": 1 },
     "freshness": { "$ref": "#/definitions/freshness" },
+    "allowance": {
+      "type": ["array", "null"],
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "provider": { "type": "string", "minLength": 1 },
+          "left": { "type": "string" },
+          "pace": { "type": "string" },
+          "resets": { "type": "string" }
+        },
+        "required": ["provider", "left", "pace", "resets"]
+      }
+    },
     "projects": { "type": "array", "items": { "$ref": "#/definitions/project" } },
     "chiefCardId": { "type": ["string", "null"] },
     "cards": { "type": "array", "items": { "$ref": "#/definitions/card" } }
@@ -57,8 +71,8 @@
             "additionalProperties": false,
             "properties": {
               "at": { "type": "string" },
-              "kind": { "type": "string" },
-              "text": { "type": "string" }
+              "kind": { "enum": ["said", "sent", "report"] },
+              "text": { "type": "string", "pattern": "\\S" }
             },
             "required": ["at", "kind", "text"]
           }

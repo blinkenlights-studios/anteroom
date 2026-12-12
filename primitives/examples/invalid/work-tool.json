@@ -1,0 +1,21 @@
+{
+  "version": 1,
+  "freshness": "fresh",
+  "allowance": [{ "provider": "Summit", "left": "62%", "pace": "on pace", "resets": "Tomorrow" }],
+  "projects": [{
+    "key": "WALK",
+    "name": "Trail guide",
+    "counts": { "working": 1, "waiting": 0, "queued": 0, "done": 0 },
+    "latestAt": "2026-06-01T10:00:00Z",
+    "tasks": [{
+      "key": "WALK-1", "title": "Check the trail", "lane": "working", "activity": "running",
+      "freshness": "fresh", "status": "active", "goal": "Check both paths.", "outcome": "",
+      "lines": [{ "at": "2026-06-01T10:00:00Z", "kind": "tool", "text": "North path clear." }]
+    }]
+  }],
+  "chiefCardId": "forecast",
+  "cards": [{
+    "id": "forecast", "kind": "note", "from": "your first mate", "title": "Forecast",
+    "body": "Clear this morning.", "thread": "0 replies", "actions": []
+  }]
+}

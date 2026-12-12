@@ -11,7 +11,7 @@ struct AnteroomApp: App {
 }
 
 @MainActor
-final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCenterDelegate {
+final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, UNUserNotificationCenterDelegate {
     private let store = Store(directory: CommandLine.arguments.dropFirst().first.map {
         URL(fileURLWithPath: $0, isDirectory: true)
     })
@@ -20,7 +20,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         NSApp.setActivationPolicy(.regular)
-        window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 1120, height: 730),
+        window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 1280, height: 804),
                           styleMask: [.titled, .closable, .resizable, .miniaturizable, .fullSizeContentView],
                           backing: .buffered, defer: false)
         window.title = "Anteroom"
@@ -29,8 +29,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
         window.isMovableByWindowBackground = true
         window.isReleasedWhenClosed = false
         window.appearance = NSAppearance(named: .darkAqua)
-        window.contentView = NSHostingView(rootView: Dashboard(store: store))
-        window.center()
+        let host = NSHostingView(rootView: Dashboard(store: store))
+        host.sizingOptions = []
+        window.contentView = host
+        window.contentMinSize = NSSize(width: 1030, height: 670)
+        window.delegate = self
+        let name = "AnteroomDashboard"
+        if !window.setFrameUsingName(name) || window.frame.width < 1030 || window.frame.height < 670 {
+            window.setContentSize(NSSize(width: 1280, height: 804))
+            window.center()
+        }
+        window.setFrameAutosaveName(name)
         showWindow()
 
         statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
@@ -80,6 +89,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
         Task { await store.refresh() }
     }
 
+    func windowWillClose(_ notification: Notification) {
+        store.dismiss()
+        store.undo()
+    }
+
     private func showWindow() {
         NSApp.activate()
         if window.isMiniaturized { window.deminiaturize(nil) }
@@ -92,6 +106,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
     }
 
     private func notify(_ id: String) {
+        guard UserDefaults.standard.object(forKey: "urgentAlerts") as? Bool != false else { return }
         let content = UNMutableNotificationContent()
         content.title = "Urgent question"
         content.body = "An agent is waiting for your answer in Anteroom."
