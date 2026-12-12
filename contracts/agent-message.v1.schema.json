@@ -1,0 +1,28 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "AgentMessageV1",
+  "type": "object",
+  "additionalProperties": false,
+  "definitions": {
+    "id": { "type": "string", "pattern": "^[a-zA-Z0-9][a-zA-Z0-9_.-]{0,95}$" }
+  },
+  "properties": {
+    "version": { "type": "integer", "const": 1 },
+    "id": { "$ref": "#/definitions/id" },
+    "from": { "allOf": [{ "$ref": "#/definitions/id" }, { "not": { "const": "president" } }] },
+    "to": {
+      "type": "object",
+      "properties": { "agent": { "$ref": "#/definitions/id" }, "goal": { "$ref": "#/definitions/id" } },
+      "additionalProperties": false,
+      "minProperties": 1,
+      "maxProperties": 1
+    },
+    "goalId": { "$ref": "#/definitions/id" },
+    "kind": { "enum": ["guidance", "request", "finding", "escalation", "commission"] },
+    "urgency": { "enum": ["normal", "urgent"] },
+    "replyTo": { "$ref": "#/definitions/id" },
+    "expiresAt": { "type": "string", "format": "date-time" },
+    "body": { "type": "string", "minLength": 1, "maxLength": 2048, "pattern": "\\S", "not": { "pattern": "\\u0000" } }
+  },
+  "required": ["version", "id", "from", "to", "goalId", "kind", "urgency", "expiresAt", "body"]
+}

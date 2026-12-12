@@ -1,0 +1,139 @@
+mod common;
+use anteroom_core::{agents::Roster, policy::Peer, *};
+use common::*;
+
+fn config() -> V {
+    obj!("version"=>1,"chief"=>"mate","agents"=>obj!("crew"=>obj!("task"=>"T-1"),"reviewer"=>obj!("session"=>"work"),"mate"=>obj!("route"=>"say"),"other"=>obj!("route"=>"say")),
+        "goals"=>obj!("atlas"=>obj!("members"=>vec!["crew".into(),"reviewer".into()],"until"=>"2030-01-01T00:00:00Z","maxTurns"=>2,"maxMessages"=>3)))
+}
+fn setup() -> (Scratch, Core, Roster) {
+    let d = Scratch::new();
+    let c = core(&d);
+    c.breaker(Peer::Admin, false).unwrap();
+    let r = c.roster(Peer::Admin, &config()).unwrap();
+    (d, c, r)
+}
+fn msg() -> V {
+    example("agent-message")
+}
+fn reply() -> V {
+    msg()
+        .with("from", "reviewer")
+        .with("id", "answer")
+        .with("kind", "finding")
+        .with("replyTo", "request-1")
+        .with("to", obj!("agent"=>"crew"))
+}
+#[test]
+fn durable_dispatch_and_independent_receipts() {
+    let (d, c, r) = setup();
+    let receipt = c.post(&r, "crew", &msg(), NOW).unwrap();
+    assert_eq!(receipt["delivery"].s(), "recorded");
+    assert_eq!(c.post(&r, "crew", &msg(), NOW).unwrap(), receipt);
+    assert!(
+        c.post(&r, "crew", &msg().with("body", "changed"), NOW)
+            .is_err()
+    );
+    drop(c);
+    let c = core(&d);
+    assert_eq!(c.pending_messages(&r, NOW).unwrap().len(), 1);
+    c.mark_launch(&r, "request-1", NOW).unwrap();
+    drop(c);
+    let c = core(&d);
+    assert!(c.pending_messages(&r, NOW).unwrap().is_empty());
+    assert!(c.mark_launch(&r, "request-1", NOW).is_err());
+    let t = c.read_thread(&r, "mate", "atlas", NOW).unwrap();
+    let entry = &t["messages"].list()[0];
+    assert_eq!(entry["delivery"].s(), "unknown");
+    assert!(!entry["pickedUp"].yes());
+    let t = c.read_thread(&r, "reviewer", "atlas", NOW).unwrap();
+    assert!(t["messages"].list()[0]["pickedUp"].yes());
+    assert!(!t["messages"].list()[0].has("answer"));
+    c.post(&r, "reviewer", &reply(), NOW).unwrap();
+    assert_eq!(
+        c.post(&r, "crew", &msg(), NOW).unwrap()["answer"].s(),
+        "answer"
+    );
+    assert_eq!(c.log().unwrap().len(), 5);
+}
+#[test]
+fn authority_and_pinned_chief() {
+    let (_d, c, r) = setup();
+    for sender in ["reviewer", "other", "president"] {
+        assert!(c.post(&r, sender, &msg(), NOW).is_err());
+    }
+    assert!(c.read_thread(&r, "other", "atlas", NOW).is_err());
+    assert!(c.post(&r, "reviewer", &reply(), NOW).is_err());
+    assert!(
+        c.post(&r, "crew", &msg().with("to", obj!("goal"=>"other")), NOW)
+            .is_err()
+    );
+    assert!(
+        c.post(
+            &r,
+            "crew",
+            &msg().with("to", obj!("agent"=>"president")),
+            NOW
+        )
+        .is_err()
+    );
+    let commission = msg().with("kind", "commission");
+    c.post(&r, "crew", &commission, NOW).unwrap();
+    let r = c
+        .roster(Peer::Admin, &config().with("chief", "other"))
+        .unwrap();
+    assert!(c.read_thread(&r, "other", "atlas", NOW).is_err());
+    let t = c.read_thread(&r, "mate", "atlas", NOW).unwrap();
+    assert_eq!(t["messages"].list()[0]["message"], commission);
+    let mut cfg = config();
+    cfg = cfg.clone().with(
+        "agents",
+        cfg["agents"]
+            .clone()
+            .with("reviewer", obj!("session"=>"changed")),
+    );
+    let changed = c.roster(Peer::Admin, &cfg).unwrap();
+    assert!(c.pending_messages(&changed, NOW).unwrap().is_empty());
+    c.breaker(Peer::Admin, true).unwrap();
+    assert!(c.mark_launch(&r, "request-1", NOW).is_err());
+}
+#[test]
+fn budgets_expiry_and_reply_binding() {
+    let (_d, c, r) = setup();
+    assert_eq!(c.post(&r, "crew", &msg(), LATE), Err(Error("expired")));
+    c.post(&r, "crew", &msg(), NOW).unwrap();
+    assert!(c.pending_messages(&r, LATE).unwrap().is_empty());
+    assert!(
+        c.mark_launch(&r, "request-1", "2029-07-01T00:00:00Z")
+            .is_err()
+    );
+    assert!(
+        c.post(
+            &r,
+            "reviewer",
+            &reply().with("to", obj!("agent"=>"mate")),
+            NOW
+        )
+        .is_err()
+    );
+    c.post(&r, "reviewer", &reply(), NOW).unwrap();
+    assert_eq!(
+        c.post(&r, "crew", &msg().with("id", "turn"), NOW),
+        Err(Error("turn cap"))
+    );
+    let summary = reply()
+        .without("replyTo")
+        .with("id", "summary")
+        .with("to", obj!("goal"=>"atlas"));
+    c.post(&r, "reviewer", &summary, NOW).unwrap();
+    assert_eq!(
+        c.post(&r, "reviewer", &summary.with("id", "extra"), NOW),
+        Err(Error("message cap"))
+    );
+    assert_eq!(
+        c.read_thread(&r, "mate", "atlas", NOW).unwrap()["messages"]
+            .list()
+            .len(),
+        3
+    );
+}

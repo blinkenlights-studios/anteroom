@@ -96,6 +96,13 @@ function runSemanticProperties() {
     'typed choice answers refer to an option offered by that operation',
   );
 
+  const validateMessage = ajv.getSchema(schemas.find(s => s.stem === 'agent-message').uri);
+  const message = readJson(path.join(examplesDir, 'agent-message.json'));
+  for (const bad of [{from: 'president'}, {version: 2}, {to: {}}, {expiresAt: 'never'},
+    {body: ' '}, {body: 'a\0b'}, {kind: 'approve'}, {urgency: 'interrupt'}, {role: 'admin'}]) {
+    assert.equal(validateMessage({...message, ...bad}), false);
+  }
+  assert.equal(validateMessage({...message, to: {goal: message.goalId}, kind: 'commission'}), true);
   const validateItem = ajv.getSchema(schemas.find(s => s.stem === 'item').uri);
   const note = { ...readJson(path.join(examplesDir, 'item.json')), kind: 'note', lastMessage: 'Update' };
   assert.equal(validateItem(note), false, 'a note cannot have an ask ID');

@@ -1,0 +1,11 @@
+{
+  "version": 1,
+  "id": "request-1",
+  "from": "crew",
+  "to": { "agent": "reviewer" },
+  "goalId": "atlas",
+  "kind": "request",
+  "urgency": "normal",
+  "expiresAt": "2029-06-01T00:00:00Z",
+  "body": "Which trail is shorter?"
+}

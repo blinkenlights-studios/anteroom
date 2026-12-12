@@ -2,6 +2,7 @@
 //! One authoritative desktop owner per directory. See FINDINGS.md for the
 //! tracer's wire assumptions and Linux-only backing adapters.
 pub mod adapters;
+pub mod agents;
 pub mod delivery;
 pub mod drafts;
 pub mod intake;

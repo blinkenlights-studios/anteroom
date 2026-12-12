@@ -75,3 +75,7 @@ Reproduced the wrong row kind, an early I/O failure with orphan sockets and the 
 ## Round 3 · R2. Streams (0.04 h)
 
 `AXI_WATCH="$HOME/handoffs/axi-watch" AXI_FIXTURES="$HOME/handoffs/axi-fixtures" cargo test --locked --test axi --test hermes --test screens -- --include-ignored` passed 19, failed 0. Clippy passed with warnings denied. Replayed both external watch captures and tested restart cursors, reload, fallback, stale reads, an unsolicited settlement and Hermes reconnect. Background watches and subscriptions use fakes. Source discovery refreshes periodically. Screen reads use the cache. No live traffic.
+
+## Round 3 · R3. Agent mailbox (0.04 h)
+
+`npm test` passed 21 schemas, 21 examples, 56 rejection fixtures and all flows. `cargo test --locked --test agents` passed 3, failed 0. Clippy passed. Tests cover restart before and after launch, independent pickup and reply, sender, membership, chief continuity, route changes, expiry, breaker and two budgets. Dispatch is simulated at the launch boundary in this milestone.
