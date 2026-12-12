@@ -199,14 +199,27 @@ impl Broker {
 }
 
 pub struct Client {
-    socket: PathBuf,
-    binding: String,
+    dir: PathBuf,
+    binding: PathBuf,
 }
 impl Client {
     pub fn open(dir: &Path, binding: &Path) -> Result<Self> {
-        use std::os::unix::fs::{MetadataExt, OpenOptionsExt};
         crate::screens::private(dir)?;
-        let meta = binding.symlink_metadata()?;
+        Ok(Self {
+            dir: dir.to_owned(),
+            binding: binding.to_owned(),
+        })
+    }
+    pub fn call(&self, tool: &str, args: &V) -> Result<V> {
+        use rustix::fs::OFlags;
+        use std::os::unix::fs::{MetadataExt, OpenOptionsExt};
+        // The host can outlive the owner. Validate the file we actually read on every call.
+        crate::screens::private(&self.dir)?;
+        let file = fs::File::options()
+            .read(true)
+            .custom_flags((OFlags::NOFOLLOW | OFlags::NONBLOCK).bits() as i32)
+            .open(&self.binding)?;
+        let meta = file.metadata()?;
         require(
             meta.is_file()
                 && meta.len() == 64
@@ -215,28 +228,17 @@ impl Client {
             "refused",
         )?;
         let mut token = String::new();
-        fs::File::options()
-            .read(true)
-            .custom_flags(rustix::fs::OFlags::NOFOLLOW.bits() as i32)
-            .open(binding)?
-            .take(65)
-            .read_to_string(&mut token)?;
+        file.take(65).read_to_string(&mut token)?;
         require(
             token.len() == 64 && token.bytes().all(|b| b.is_ascii_hexdigit()),
             "refused",
         )?;
-        Ok(Self {
-            socket: dir.join("agent.sock"),
-            binding: token,
-        })
-    }
-    pub fn call(&self, tool: &str, args: &V) -> Result<V> {
-        let link = UnixStream::connect(&self.socket)?;
+        let link = UnixStream::connect(self.dir.join("agent.sock"))?;
         link.set_read_timeout(Some(Duration::from_secs(45)))?;
         link.set_write_timeout(Some(Duration::from_secs(10)))?;
         write_frame(
             &link,
-            &obj!("binding"=>&*self.binding,"tool"=>tool,"arguments"=>args),
+            &obj!("binding"=>token,"tool"=>tool,"arguments"=>args),
         )?;
         let reply = read_frame(link).map_err(|_| Error("unknown"))?;
         Ok(if reply.has("ok") {

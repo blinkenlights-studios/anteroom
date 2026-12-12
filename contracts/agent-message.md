@@ -26,7 +26,9 @@ Urgent President escalations open a local question and record a generic push stu
 
 ## Local tools
 
-The stdio server reads one owner-issued binding at launch. Each private IPC exchange authorizes one tool for that binding. Rotate the bindings on owner restart and restart clients. A tool argument cannot select its sender, route, version or authority. The fallback CLI uses the same channel. No tool accepts an operation for the President to execute.
+The stdio server keeps the binding path chosen at launch. Read and validate the current owner-issued token at that path for each tool call. Each private IPC exchange authorizes one tool. On owner restart rotate all bindings and keep the stdio sessions open. A missing or invalid binding fails the call without falling back to a cached token. A tool argument cannot select its sender, route, version or authority. The fallback CLI uses the same channel. No tool accepts an operation for the President to execute.
+
+In the restart check, keep both clients running while a request is outstanding. Require the same IDs and deadlines, the remaining message and turn budgets, one external wake per launched message and a linked answer readable by the original sender.
 
 - `send_message` accepts the wire fields except version and from. Use `replyTo` on a direct response.
 - `read_thread` takes only goalId. Reading marks pickup for pending messages addressed to this member.

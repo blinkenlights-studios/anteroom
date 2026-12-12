@@ -13,7 +13,7 @@ use tungstenite::{
 pub fn listen(status: &'static str, choice: &'static str) -> (u16, thread::JoinHandle<usize>) {
     let listener = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).unwrap();
     let port = listener.local_addr().unwrap().port();
-    let worker = thread::spawn(move || {
+    let connection = move || {
         let (mut ticket, _) = listener.accept().unwrap();
         let mut input = BufReader::new(&ticket);
         let mut line = String::new();
@@ -84,10 +84,11 @@ pub fn listen(status: &'static str, choice: &'static str) -> (u16, thread::JoinH
                     json!({"sessions":[{"id":"work","title":"Demo session","session_key":"work","status":"waiting","last_active":1000.25,"started_at":1000.1}]})
                 }
                 "session.events.since" => {
-                    assert_eq!(status, "replay");
+                    assert!(status == "replay" || choice == "restart");
+                    let seq = if choice == "restart" { 3 } else { 2 };
                     assert_eq!(
                         params,
-                        &json!({"session_id":"work","last_sequence":2,"replay_epoch":"epoch"})
+                        &json!({"session_id":"work","last_sequence":seq,"replay_epoch":"epoch"})
                     );
                     json!({"snapshot_required":true,"events":[]})
                 }
@@ -209,6 +210,14 @@ pub fn listen(status: &'static str, choice: &'static str) -> (u16, thread::JoinH
             assert_eq!(resumes, 2);
         }
         calls
+    };
+    let worker = thread::spawn(move || {
+        let count = connection();
+        if choice == "restart" {
+            count + connection()
+        } else {
+            count
+        }
     });
     (port, worker)
 }

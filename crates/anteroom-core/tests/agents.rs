@@ -144,6 +144,41 @@ fn authority_and_pinned_chief() {
     assert!(c.mark_launch(&r, "request-1", NOW).is_err());
 }
 #[test]
+fn restart_cannot_extend_a_goal_or_reset_its_limits() {
+    let (d, c, r) = setup();
+    let long = msg().with("expiresAt", LATE);
+    c.post(&r, "crew", &long, NOW).unwrap();
+    drop(c);
+
+    let c = core(&d);
+    let cfg = config();
+    for (field, value) in [
+        ("until", V::from(LATE)),
+        ("maxTurns", 3.into()),
+        ("maxMessages", 4.into()),
+    ] {
+        let changed = cfg["goals"]["atlas"].clone().with(field, value);
+        assert!(
+            c.roster(
+                Peer::Admin,
+                &cfg.clone().with("goals", obj!("atlas"=>changed))
+            )
+            .is_err()
+        );
+    }
+    let r = c.roster(Peer::Admin, &cfg).unwrap();
+    let until = cfg["goals"]["atlas"]["until"].s();
+    assert_eq!(c.pending_messages(&r, NOW).unwrap().len(), 1);
+    assert!(c.pending_messages(&r, until).unwrap().is_empty());
+    let t = c.read_thread(&r, "reviewer", "atlas", until).unwrap();
+    assert_eq!(t["messages"].list()[0]["message"], long);
+    assert!(!t["messages"].list()[0]["pickedUp"].yes());
+    assert_eq!(
+        c.post(&r, "crew", &long.with("id", "late"), until),
+        Err(Error("expired"))
+    );
+}
+#[test]
 fn budgets_expiry_and_reply_binding() {
     let (_d, c, r) = setup();
     assert_eq!(c.post(&r, "crew", &msg(), LATE), Err(Error("expired")));

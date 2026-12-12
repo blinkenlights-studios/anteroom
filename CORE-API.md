@@ -21,7 +21,7 @@ anteroom --dir "$dir" answer survey --action blue --pick tags=green
 kill "$pid"
 ```
 
-Send `{"op":"ready"}` on both sockets and require the same launching PID in each result. Socket paths survive crashes. Readiness covers the listeners. Check source freshness separately.
+Send `{"op":"ready"}` on both sockets and require the same launching PID in each result. Socket paths survive crashes. Readiness covers the listeners and, with `--agents`, publication of fresh [agent bindings](AGENT-API.md). Check source freshness separately.
 
 Count only `kind: ask` in Needs you. A `note` has no ask ID. Show its `lastMessage` title and use its key and revision to read `note.detail` or its occurrence with CLI show. Notes have no controls.
 

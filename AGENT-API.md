@@ -14,7 +14,9 @@ anteroom --dir "$dir" agent --binding "$dir/bindings/crew" read_thread '{"goalId
 
 Add `--axi /absolute/path/to/infinitary-axi` and/or `--hermes PORT` at launch to read providers. Explicit `--allow-sends` enables external agent wakes including previously recorded unexpired messages. Without it, local posts, pickup, human inbox asks and human replies still work. A screen's provider decisions have their own channel. Use a fresh directory when changing account, port or executable.
 
-The core creates mode-0600 launch bindings inside the private directory. Each stdio instance reads one at startup. Restart the clients after a core restart. Each request uses a single authenticated frame on `agent.sock`. Agent IPC cannot reach screen methods. Keep bindings, database, logs and screen sockets out of agent workspaces.
+The owner retires old bindings when it takes the writer lock. It publishes fresh mode-0600 files only after the read, decision and agent listeners answer frames. Each stdio instance reopens its configured binding on each call and uses one authenticated frame on `agent.sock`. Agent IPC cannot reach screen methods. Keep bindings, database, logs and screen sockets out of agent workspaces.
+
+Restart the owner with the same directory, sources and roster. Leave both hosts and their MCP processes running. Wait for the new PID to pass `ready`. A call during downtime can fail. Read the thread after recovery and reuse the original ID and arguments if needed. The owner retains the thread, budgets, deadlines and launch evidence.
 
 **Trust boundary.** Bindings protect the protocol. A process with the owner's filesystem access can read the other bindings and reach the decision listener. Use the prototype only with trusted local processes. A shared Infinitary integration represents one principal. Give it only goals and tools that all its crews may share. Any crew can acknowledge pickup for that identity.
 

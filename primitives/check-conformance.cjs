@@ -100,7 +100,7 @@ function runSemanticProperties() {
   const message = readJson(path.join(examplesDir, 'agent-message.json'));
   for (const bad of [{from: 'president'}, {version: 2}, {to: {}}, {expiresAt: 'never'},
     {body: ' '}, {body: 'a\0b'}, {kind: 'approve'}, {urgency: 'interrupt'}, {role: 'admin'},
-    {delivery: 'blocked'}, {retryAt: 0}, {pickedUp: true}]) {
+    {delivery: 'blocked'}, {retryAt: 0}, {pickedUp: true}, {binding: 'other'}]) {
     assert.equal(validateMessage({...message, ...bad}), false);
   }
   assert.equal(validateMessage({...message, to: {goal: message.goalId}, kind: 'commission'}), true);

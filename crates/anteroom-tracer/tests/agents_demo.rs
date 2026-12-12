@@ -31,19 +31,18 @@ fn through_anteroom() {
         r#"{"count":"1 of 1","tasks":[{"key":"T-1","lane":"working"}]}"#,
     )
     .unwrap();
-    let (port, gateway) = fake::listen("busy", "");
-    let mut s = Server::start(
-        d,
-        &[
-            "--axi",
-            exe.to_str().unwrap(),
-            "--hermes",
-            &port.to_string(),
-            "--agents",
-            ROSTER,
-            "--allow-sends",
-        ],
-    );
+    let (port, gateway) = fake::listen("busy", "restart");
+    let port = port.to_string();
+    let args = [
+        "--axi",
+        exe.to_str().unwrap(),
+        "--hermes",
+        &port,
+        "--agents",
+        ROSTER,
+        "--allow-sends",
+    ];
+    let mut s = Server::start(d, &args);
     let mut crew = Mcp::open(&s, "crew");
     let mut hermes = Mcp::open(&s, "reviewer");
     let goal = json!({"goalId":"atlas"});
@@ -53,7 +52,15 @@ fn through_anteroom() {
     assert_eq!(req["pickedUp"], false);
     println!("1. Crew requested a finding through MCP. Hermes queued trail.");
 
+    s.restart(&args);
+    assert_eq!(s.cli(&["sources"], true)["hermes"].s(), "fresh");
+    assert_eq!(
+        crew.call("read_thread", goal.clone())["messages"],
+        json!([req])
+    );
+    assert_eq!(req, crew.call("send_message", send("trail")));
     let t = hermes.call("read_thread", goal.clone());
+    assert_eq!(t["messages"].as_array().unwrap().len(), 1);
     let first = &t["messages"][0];
     assert_eq!(first["pickedUp"], true);
     assert_eq!(first["message"], req["message"]);
@@ -65,7 +72,9 @@ fn through_anteroom() {
     let reply = hermes.call("send_message", response.clone());
     assert_eq!(reply["delivery"], "rung");
     assert_eq!(reply, hermes.call("send_message", response));
-    println!("2. Hermes picked up trail and replied with finding.");
+    println!(
+        "2. After an owner restart, the same MCP clients resumed and linked finding to trail."
+    );
 
     let calls = fs::read_to_string(s.0.0.join("calls")).unwrap();
     let steers: Vec<Value> = calls
@@ -116,7 +125,7 @@ fn through_anteroom() {
     again["replyTo"] = json!("finding");
     assert_eq!(crew.call("send_message", again)["error"], "turn cap");
     assert_eq!(
-        crew.call("read_thread", goal)["messages"]
+        crew.call("read_thread", goal.clone())["messages"]
             .as_array()
             .unwrap()
             .len(),
@@ -127,16 +136,23 @@ fn through_anteroom() {
         "fresh"
     );
     // Reopen with the gateway offline. Neither the ask nor the calls may duplicate.
-    s.restart(&[
-        "--axi",
-        exe.to_str().unwrap(),
-        "--hermes",
-        &port.to_string(),
-        "--agents",
-        ROSTER,
-        "--allow-sends",
-    ]);
+    s.restart(&args);
     assert_eq!(s.cli(&["list"], true)["items"].list().len(), 1);
+    s.cli(
+        &["answer", "urgent-choose", "--text", "Take the north trail."],
+        true,
+    );
+    let t = crew.call("read_thread", goal);
+    assert_eq!(t["messages"][2]["message"]["id"], "choose");
+    assert_eq!(t["messages"][2]["presidentAnswer"], "Take the north trail.");
+    assert_eq!(crew.call("report_done", words("turn"))["error"], "turn cap");
+    for id in ["five", "six"] {
+        assert_eq!(hermes.call("report_done", words(id))["message"]["id"], id);
+    }
+    assert_eq!(
+        hermes.call("report_done", words("seven"))["error"],
+        "message cap"
+    );
     assert_eq!(
         fs::read_to_string(s.0.0.join("calls"))
             .unwrap()
@@ -146,5 +162,7 @@ fn through_anteroom() {
     );
     drop(s);
     assert_eq!(gateway.join().unwrap(), 1);
-    println!("6. The fifth turn hit the goal cap. One Hermes prompt and one steer total.");
+    println!(
+        "6. The asker read the reviewed answer. Both caps held. One Hermes prompt and one steer total."
+    );
 }

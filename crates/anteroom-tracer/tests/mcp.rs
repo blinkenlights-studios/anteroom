@@ -105,9 +105,15 @@ fn bound_tools_and_cli() {
         s.rpc("read.sock", obj!("op"=>"read_thread"))["error"].s(),
         "refused"
     );
-    s.restart(&["--agents", ROSTER]);
+    let file = s.0.0.join("bindings/crew");
+    let saved = s.0.0.join("saved");
+    fs::rename(&file, &saved).unwrap();
+    assert!(crew.call("read_thread", thread.clone())["error"].is_string());
+    fs::rename(&saved, &file).unwrap();
+    fs::set_permissions(&file, fs::Permissions::from_mode(0o644)).unwrap();
     assert_eq!(crew.call("read_thread", thread.clone())["error"], "refused");
-    let mut crew = Mcp::open(&s, "crew");
+    fs::set_permissions(&file, fs::Permissions::from_mode(0o600)).unwrap();
+    s.restart(&["--agents", ROSTER]);
     assert_eq!(
         crew.call("read_thread", thread)["messages"]
             .as_array()
