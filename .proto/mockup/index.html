@@ -1,0 +1,2738 @@
+<!doctype html>
+<!--
+  Anteroom design-notes.md, Stitch inbox-1 and phone-1, and the Stitch layout review.
+  Near-black #04060b, panels #090d16, raised #101725, text #e9f1ff / #a7b4cc / #8090ab.
+  Cyan #62f0ff for focus, violet #a78bfa for code, mint #5cf2a8 for success,
+  amber #ffc857 for waiting and rose #ff5f7e for urgent or failed states.
+  Avenir Next / Segoe UI with local sans fallbacks, monospace for labels, code and times.
+-->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; img-src data:; base-uri 'none'; form-action 'none'">
+<title>Anteroom · Interactive preview</title>
+<style>
+:root {
+  color-scheme: dark;
+  --base:#04060b; --panel:#090d16; --raised:#101725;
+  --ink:#e9f1ff; --body:#a7b4cc; --muted:#8090ab;
+  --cyan:#62f0ff; --violet:#a78bfa; --mint:#5cf2a8; --amber:#ffc857; --rose:#ff5f7e;
+  --line:#87c6ff25; --bright-line:#75dfff58;
+  --mono:ui-monospace,"SF Mono",Menlo,Consolas,monospace;
+  font: 16px/1.45 "Avenir Next","Segoe UI",system-ui,sans-serif;
+  color:var(--ink);
+  background:var(--base);
+}
+* {box-sizing:border-box}
+body,h1,h2,h3,p,pre {margin:0}
+body {
+  min-height:100svh;
+  background:
+    radial-gradient(ellipse at 16% 12%, #0c394666, transparent 47%),
+    radial-gradient(ellipse at 90% 30%, #28214e55, transparent 55%),
+    linear-gradient(#8abfff07 1px,transparent 1px) center / 44px 44px,
+    linear-gradient(90deg,#8abfff07 1px,transparent 1px) center / 44px 44px,#070b13;
+}
+button,textarea,input {font:inherit;color:inherit}
+button {border:0;background:none;cursor:pointer;padding:0;text-align:inherit}
+button:disabled {cursor:default}
+button:focus-visible,textarea:focus-visible,input:focus-visible {outline:2px solid var(--cyan);outline-offset:3px}
+[hidden] {display:none!important}
+button, .choice {touch-action:manipulation}
+svg {width:1.25em;height:1.25em;flex:none;vertical-align:middle;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
+.flex,.brand,.tool,.modes,.nav button,.health,.source,.meta,.kind,.tag,.action,.info,.line,.option,.clock,.stat {
+  display:flex;align-items:center;gap:8px;
+}
+.spread {justify-content:space-between}
+.eyebrow {font:600 12px/1.4 var(--mono);letter-spacing:.09em;text-transform:uppercase;color:var(--body)}
+.soft {color:var(--body)}
+.ok {color:var(--mint)}
+.warn {color:var(--amber)}
+.urgent {color:var(--rose)}
+.rule {border-top:1px solid var(--line)}
+/* Preview controls stay outside both simulated screens. */
+header {
+  position:relative;z-index:5;background:#060a11e6;border-bottom:1px solid var(--line);
+}
+.toolbar {
+  margin:auto;max-width:1900px;height:72px;padding:0 clamp(20px,3vw,58px);
+  display:grid;grid-template-columns:1fr auto 1fr;align-items:center;gap:12px;
+}
+.brand {gap:11px;font-size:21px;letter-spacing:-.65px;font-weight:650}
+.brand svg {width:31px;height:33px;color:var(--cyan);filter:drop-shadow(0 0 9px #62f0ff35)}
+.brand small {font:500 14px/1.2 "Avenir Next","Segoe UI",system-ui,sans-serif;letter-spacing:0;color:var(--body);border-left:1px solid #334055;padding:2px 0 2px 15px;margin-left:5px}
+.modes {border-radius:12px;padding:4px;background:#111824;border:1px solid var(--line);gap:2px}
+.tool {font-size:14px;font-weight:550;color:var(--body);border-radius:8px;min-height:34px;padding:6px 14px;justify-content:center}
+.tool[aria-pressed=true] {background:#223141;color:var(--ink);box-shadow:inset 0 0 0 1px #a0d3ff21,0 3px 6px #0003}
+.tool:hover,.icon-btn:hover,.nav button:hover {color:var(--ink);background:#d4eaff0c}
+.utils {justify-self:end;position:relative}
+#demo {background:var(--raised);border:1px solid #344156;color:var(--ink);min-height:39px;padding:6px 13px}
+#demo[aria-expanded=true],#demo.enabled {border-color:var(--bright-line);color:var(--cyan)}
+#demo.enabled:before {content:"";border-radius:50%;background:var(--amber);width:7px;height:7px}
+#settings {
+  position:absolute;top:calc(100% + 11px);right:0;width:min(320px,calc(100vw - 28px));background:#0e1522;
+  border:1px solid #33475c;box-shadow:0 16px 54px #000a;padding:12px;border-radius:16px;
+  max-height:calc(100dvh - 96px);overflow:auto;
+}
+#settings .eyebrow {padding:7px 10px 6px}
+#settings label {display:flex;align-items:center;gap:11px;cursor:pointer;padding:10px;border-radius:9px;font-size:15px}
+#settings label:hover {background:#152438}
+#settings .rule {padding-top:8px;margin-top:8px}
+input {margin:0;accent-color:var(--cyan);width:18px;height:18px;flex:none}
+.switch {margin-left:auto;appearance:none;cursor:pointer;width:35px;height:21px;border-radius:16px;background:#374357;padding:3px}
+.switch:checked {background:var(--cyan)}
+.switch:before {display:block;content:"";width:15px;height:15px;border-radius:50%;background:white}
+.switch:checked:before {background:#0d2025;transform:translateX(14px)}
+.demo-note {font-size:13px;color:var(--body);padding:8px 10px 3px}
+/* Two responsive device frames. At full size the displays are 412 x 915 and 1280 x 800. */
+.stage {
+  display:grid;grid-template-columns:clamp(326px,23vw,428px) minmax(0,1282px);
+  align-items:center;justify-content:center;gap:clamp(24px,3.1vw,66px);
+  width:100%;min-height:calc(100svh - 73px);padding:26px clamp(22px,3.2vw,64px);
+}
+.stage[data-view=phone] {grid-template-columns:minmax(0,428px)}
+.stage[data-view=mac] {grid-template-columns:minmax(0,1282px)}
+.stage[data-view=phone] .mac,.stage[data-view=mac] .phone {display:none}
+.device {
+  position:relative;min-width:0;isolation:isolate;background:var(--base);
+  box-shadow:0 28px 80px #0009,0 6px 18px #0005;
+  container-type:size;
+}
+.phone {
+  height:clamp(634px,min(51.2vw,100svh - 126px),931px);border:7px solid #020307;
+  border-radius:46px;box-shadow:0 0 0 1px #758399,0 0 0 3px #242d37,0 0 0 4px #465262,0 26px 75px #000b;
+}
+.phone:before,.phone:after {position:absolute;content:"";right:-13px;width:3px;background:#55606e;border-radius:0 2px 2px 0;top:19%;height:8%}
+.phone:after {top:30%;height:13%}
+.stage[data-view=phone] .phone {height:clamp(600px,100svh - 126px,931px)}
+.mac {height:clamp(596px,min(45.5vw,100svh - 148px),802px);border:1px solid #526075;border-radius:19px}
+.stage[data-view=mac] .mac {height:clamp(580px,100svh - 140px,802px)}
+.screen,.app {width:100%;height:100%;display:flex;flex-direction:column;min-height:0}
+.screen {overflow:hidden;position:relative;border-radius:inherit;background:linear-gradient(145deg,#0b1720 0%,#070b13 23%,#060912 75%,#0a0f1b)}
+.phone .screen {border-radius:39px;background:radial-gradient(ellipse 100% 32% at 15% 0,#0c2631,transparent),#060a11}
+.statusbar {display:flex;align-items:center;justify-content:space-between;position:relative;padding:10px 23px 5px;font-weight:650;font-size:14px;min-height:35px}
+.statusbar:after {content:"";position:absolute;left:50%;top:11px;width:14px;height:14px;background:black;border:1px solid #222a32;border-radius:50%;transform:translateX(-50%)}
+.statusbar svg {height:16px;width:68px;stroke-width:1.5}
+.gesture {background:var(--ink);opacity:.85;width:32%;margin:8px auto;height:4px;border-radius:9px}
+.macbar {display:flex;align-items:center;padding:0 24px;height:clamp(58px,8.6cqh,70px);flex:none;border-bottom:1px solid var(--line);background:linear-gradient(100deg,#101924,#0b101b 70%)}
+.lights {display:flex;gap:8px;margin-right:26px}
+.lights i {width:12px;height:12px;background:#ff6058;border-radius:50%}
+.lights i:nth-child(2) {background:#ffbc42}
+.lights i:last-child {background:#2bca52}
+.macbar .brand {font-size:18px;gap:8px;margin-right:clamp(24px,4cqw,60px)}
+.macbar .brand svg {width:25px;height:26px}
+.nav {height:100%;display:flex;align-items:stretch;gap:12px}
+.nav button {font-weight:600;position:relative;color:var(--body);font-size:15px;justify-content:center;padding:0 13px}
+.nav button[aria-current=page] {color:var(--cyan)}
+.nav button[aria-current=page]:after {content:"";background:var(--cyan);height:2px;position:absolute;bottom:0;right:4px;left:4px;border-radius:2px;box-shadow:0 -1px 12px #62f0ffa1}
+.nav svg {width:20px;height:20px}
+.health {margin-left:auto;color:var(--body);font-size:14px;gap:18px;white-space:nowrap}
+.stat {gap:7px}
+.stat:before {content:"";width:7px;height:7px;border-radius:50%;background:var(--mint);box-shadow:0 0 8px #5cf2a844}
+.stat.warn:before {background:var(--amber);box-shadow:none}
+.icon-btn {display:grid;place-items:center;width:36px;height:36px;flex:none;border-radius:10px;color:var(--body)}
+.icon-btn svg {width:19px;height:19px}
+.phone .nav {height:auto;flex:none;border-top:1px solid var(--line);padding:6px 16px 0;gap:0}
+.phone .nav button {flex:1;flex-direction:column;gap:3px;padding:4px;font-size:13px}
+.phone .nav button[aria-current=page]:after {top:-7px;bottom:auto;left:26%;right:26%}
+.phone .nav svg {width:23px;height:23px}
+.phone .health {font-size:13px;margin:0;gap:17px}
+.phone .health .icon-btn {margin-left:auto}
+.workspace {display:grid;grid-template-columns:51% 49%;flex:1;min-height:0}
+.workspace:has(.list>.center):has(.inspector .placeholder) {grid-template-columns:100%}
+.workspace:has(.list>.center) .inspector:has(.placeholder) {display:none}
+.list:has(>.center) {flex:1}
+.queue {min-height:0;min-width:0;display:flex;flex-direction:column;padding:0 clamp(16px,2.1cqw,28px)}
+.phone .queue {flex:1;padding:0 clamp(12px,4cqw,18px)}
+.heading {padding:clamp(14px,3cqh,24px) 0 clamp(13px,2.3cqh,20px)}
+h1 {display:flex;align-items:center;font-size:clamp(26px,2.45cqw,32px);line-height:1.25;letter-spacing:-1px;gap:12px;font-weight:650}
+.count {color:var(--cyan);font:600 16px/1 var(--mono);letter-spacing:0;padding:6px 9px;border:1px solid #62f0ff40;border-radius:10px;background:#62f0ff0d}
+.sort {font-size:14px;color:var(--body);gap:6px}
+.phone .heading {padding:12px 4px 10px}
+.phone h1 {font-size:29px}
+.phone .heading>.flex>.icon-btn {border:1px solid var(--line);background:#a9e8ff06}
+.phone .health {margin-top:9px}
+.list {overflow:auto;min-height:0;padding:2px 2px 20px;margin:0 -2px;scrollbar-width:thin;scrollbar-color:#304155 transparent}
+.row {
+  --edge:var(--line);
+  display:flex;align-items:center;gap:clamp(11px,1.2cqw,17px);padding:clamp(11px,1.6cqh,15px) clamp(12px,1.35cqw,19px);
+  position:relative;width:100%;background:#0d131f;border:1px solid var(--edge);border-radius:14px;
+  min-height:clamp(82px,11.65cqh,95px);text-align:left;
+}
+.row+.row {margin-top:clamp(7px,1.25cqh,11px)}
+.row:hover:not(:disabled) {--edge:var(--bright-line);background:#111d2b}
+.row.active,.row.active:hover:not(:disabled) {--edge:#62f0ffa8;background:linear-gradient(100deg,#0f303e,#0b1c28);box-shadow:inset 3px 0 var(--cyan),0 0 18px #62f0ff0b}
+.row:focus-visible {outline-offset:-2px}
+.row:disabled {filter:grayscale(1);opacity:.55}
+.row-copy {flex:1;min-width:0}
+.meta {color:var(--body);font-size:14px;flex-wrap:wrap;gap:6px;line-height:1.35}
+.meta b {color:#c5d3e7;font-weight:600}
+.meta .sep {color:#647690}
+.meta time {margin-left:auto;font-size:13px;font-variant-numeric:tabular-nums}
+.row-title {display:block;font-size:clamp(16px,1.4cqw,18px);font-weight:600;letter-spacing:-.3px;line-height:1.33;overflow-wrap:anywhere;margin-top:5px}
+.row .chevron {width:17px;height:17px;color:var(--muted)}
+.active .chevron {color:var(--cyan)}
+.kind {margin-top:5px;color:var(--body);font-size:13px;line-height:1.3;flex-wrap:wrap;gap:9px}
+.kind svg,.clock svg {height:15px;width:15px}
+.kind>span {display:inline-flex;align-items:center;gap:5px;min-width:0;overflow-wrap:anywhere}
+.kind .receipt-answer {white-space:pre-line}
+.kind>span+span {border-left:1px solid #314052;padding-left:10px}
+.avatar {flex:none;background:linear-gradient(135deg,#153348,#0a1c2d);color:#86d8ff;border:1px solid #77caff36;display:grid;place-items:center;border-radius:13px;width:44px;height:44px}
+.avatar.hermes {color:#bfaaff;background:linear-gradient(145deg,#332854,#17162d);border-color:#a78bfa42}
+.avatar svg {width:72%;height:72%}
+.phone .row {padding:12px 13px;gap:11px;align-items:flex-start}
+.phone .row+.row {margin-top:9px}
+.phone .row-title {font-size:16px}
+.phone .row .avatar {width:35px;height:35px;border-radius:11px;margin-top:1px}
+.phone .meta {font-size:13px;gap:5px}
+.phone .row .chevron {display:none}
+.banner {display:flex;color:var(--amber);padding:10px 12px;align-items:center;background:#ffc8570a;border:1px solid #ffc85740;font-size:14px;gap:8px;margin-bottom:11px;border-radius:12px}
+/* The inspector and the phone sheet render the same decision. */
+.inspector {
+  margin:clamp(14px,2.7cqh,23px) clamp(16px,2cqw,26px) clamp(14px,2.7cqh,23px) 0;
+  min-width:0;min-height:0;position:relative;border:1px solid #93c7f137;border-radius:17px;
+  background:radial-gradient(ellipse at 10% -15%,#102937 0,transparent 53%),var(--panel);
+}
+.inspector:before,.inspector:after {content:"";pointer-events:none;position:absolute;width:32px;height:32px;border:solid #62f0ff94}
+.inspector:before {top:-1px;left:-1px;border-radius:17px 0 0 0;border-width:2px 0 0 2px}
+.inspector:after {bottom:-1px;right:-1px;border-radius:0 0 17px 0;border-width:0 2px 2px 0}
+.detail {height:100%;overflow:auto;scrollbar-width:thin;scrollbar-color:#34445b transparent;display:flex;flex-direction:column;padding:clamp(18px,2.65cqw,36px);gap:clamp(16px,3cqh,26px)}
+.detail>* {flex:none}
+.detail-head {display:flex;align-items:center;gap:12px}
+.detail-head .avatar {width:48px;height:48px}
+.detail-head strong {font-size:17px;display:block;font-weight:650}
+.detail-head .soft {font-size:14px;display:block}
+.detail-head .clock {margin-left:auto;white-space:nowrap;gap:5px;font:550 13px var(--mono);padding:6px 9px;background:#ffc8570c;border:1px solid #ffc85736;border-radius:10px}
+.detail-head .clock.urgent {background:#ff5f7e0d;border-color:#ff5f7e45}
+.close {margin-left:auto}
+.clock+.close {margin-left:0}
+.context {padding-top:clamp(15px,3.1cqh,27px)}
+.context .eyebrow {display:flex;align-items:center;gap:8px;margin-bottom:11px;color:var(--cyan)}
+h2 {font-size:clamp(23px,2.35cqw,31px);line-height:1.23;letter-spacing:-.8px;font-weight:650;overflow-wrap:anywhere}
+.detail p,.center p {font-size:16px;line-height:1.55;color:var(--body);margin-top:12px;overflow-wrap:anywhere}
+.evidence,.answer,pre {background:#101927;border:1px solid var(--line);border-radius:13px;overflow-wrap:anywhere}
+.evidence {padding:16px 18px;display:flex;gap:12px;align-items:flex-start}
+.evidence>svg {color:#baa3ff;margin-top:2px}
+.evidence b {font-size:16px;letter-spacing:-.2px;font-weight:600}
+.info {color:var(--body);font-size:14px;flex-wrap:wrap;gap:6px 15px;margin-top:9px}
+.info span {display:inline-flex;align-items:center;gap:5px}
+.info svg {height:16px;width:16px}
+pre {white-space:pre-wrap;font:15px/1.55 var(--mono);padding:16px;color:#c9b4ff;background:#060911}
+pre .eyebrow {display:block;color:var(--body);margin-bottom:9px}
+.note {font-size:14px;color:var(--body);display:flex;align-items:flex-start;gap:9px;overflow-wrap:anywhere}
+.note svg {margin-top:2px;width:17px;height:17px}
+.actions {margin-top:auto;display:grid;gap:12px;padding-top:4px}
+.action {
+  border-radius:12px;border:1px solid #96bce03d;background:var(--raised);justify-content:center;
+  padding:13px 17px;min-height:50px;font-size:16px;line-height:1.35;font-weight:600;letter-spacing:-.2px;
+}
+.action.primary {background:var(--cyan);border-color:var(--cyan);color:#04151f;box-shadow:0 0 22px #62f0ff10}
+.action:hover:not(:disabled) {filter:brightness(1.15);border-color:var(--cyan)}
+.action:disabled {opacity:.38}
+.action.pick {justify-content:start;gap:11px;min-height:56px;flex-wrap:wrap}
+.pick>svg:last-child {margin-left:auto}
+.pick small {font-size:13px;font-weight:600;display:inline-flex;align-items:center;gap:4px;background:#00283615;border:1px solid #00283630;border-radius:7px;padding:3px 7px}
+.action small svg {height:15px;width:15px}
+.actions .note {margin-top:3px;justify-content:center}
+.pair {display:grid;gap:12px;grid-template-columns:2fr 3fr}
+.option {border-radius:11px;gap:12px;background:var(--raised);border:1px solid var(--line);padding:12px 14px;cursor:pointer;font-size:16px}
+.option:has(:checked) {border-color:var(--bright-line);background:#62f0ff0a}
+.fields {display:grid;gap:9px}
+textarea {display:block;resize:vertical;font-size:16px;width:100%;padding:14px;border:1px solid var(--bright-line);border-radius:12px;background:var(--base)}
+.answer {padding:17px 19px;display:grid;gap:13px}
+.answer strong {display:block;margin-top:5px;font-weight:600;white-space:pre-wrap;overflow-wrap:anywhere}
+.answer .rule {padding-top:12px}
+.result {text-align:center;margin:auto 0 0}
+.center {min-height:100%;display:grid;place-content:center;text-align:center;padding:26px 20px;color:var(--body)}
+.center h2 {font-size:22px;color:var(--ink)}
+.medallion {margin:0 auto 18px;display:grid;place-items:center;width:62px;height:62px;border-radius:50%;background:#a7b4cc09;border:1px solid currentColor}
+.medallion svg {width:30px;height:30px}
+.medallion.ok {box-shadow:0 0 30px #5cf2a81c;background:#5cf2a810}
+.spin {animation:turn 1.1s linear infinite}
+@keyframes turn {to {transform:rotate(360deg)}}
+.shade {position:absolute;inset:0;z-index:2;background:#020509b8;backdrop-filter:blur(3px);display:flex;align-items:end}
+.sheet {position:relative;display:flex;flex-direction:column;max-height:94%;width:100%;border-radius:25px 25px 0 0;border-top:1px solid var(--bright-line);background:linear-gradient(160deg,#112431 0,#0b121f 32%,var(--panel));overflow:hidden}
+.handle {height:4px;border-radius:8px;background:#657990;width:42px;margin:10px auto 0;flex:none}
+.phone .detail {height:auto;padding:16px 19px 13px;gap:17px;min-height:0}
+.phone .detail-head {gap:8px;flex-wrap:wrap}
+.phone .detail-head .avatar {width:38px;height:38px}
+.phone .detail-head .clock {font-size:12px;padding:5px 7px}
+.phone .context {padding-top:16px}
+.phone .detail-head strong {font-size:16px}
+.phone .detail-head .soft {font-size:13px}
+.phone .detail p {font-size:15px}
+.phone .detail .action {padding:12px;gap:7px;min-height:48px;font-size:15px}
+.phone .pick small {font-size:12px;padding:2px 5px}
+.phone .evidence {padding:13px}
+.phone .info {font-size:13px}
+.phone .result {margin-top:5px}
+.phone .note {font-size:13px}
+.phone .answer {padding:13px 14px}
+.phone .detail .pick>svg:first-child {display:none}
+.toast {
+  position:absolute;z-index:3;bottom:19px;left:50%;transform:translateX(-50%);
+  width:max-content;max-width:91%;border-radius:12px;background:#142438;border:1px solid #435a72;
+  box-shadow:0 7px 30px #0009;padding:11px 16px;font-size:14px;display:flex;align-items:center;gap:8px;
+}
+.phone .toast {bottom:79px}
+@container (max-height:710px) {
+  .mac .heading {padding:12px 0}
+  .mac .row {min-height:0;padding:9px 12px}
+  .mac .row-title {margin-top:2px}
+  .mac .kind {margin-top:3px}
+  .mac .detail {gap:14px;padding:21px}
+  .mac .actions {gap:9px}
+  .mac .context {padding-top:15px}
+  .mac .detail p {font-size:15px;margin-top:8px}
+  .mac .action {min-height:47px;padding:10px 13px}
+  .phone .heading {padding-top:6px}
+  .phone .row {padding:10px}
+}
+@container (max-width:980px) {
+  .mac .macbar {padding:0 17px}
+  .mac .nav {gap:0}
+  .mac .lights {margin-right:17px}
+  .mac .health {gap:10px;font-size:13px}
+  .mac .row .avatar {width:36px;height:36px;border-radius:10px}
+  .mac .row .chevron {display:none}
+  .mac .pick>svg:first-child {display:none}
+  .mac .sort {font-size:13px}
+  .mac .meta {font-size:13px}
+}
+@container (max-width:810px) {
+  .mac .lights,.mac .sort,.mac .macbar .brand span {display:none}
+  .mac .macbar .brand {margin-right:8px}
+  .mac .detail {padding:16px}
+  .mac .health .icon-btn {display:none}
+  .mac .queue {padding:0 11px}
+  .mac .detail-head {gap:7px;flex-wrap:wrap}
+  .mac .avatar {display:none}
+}
+@container (max-width:355px) {
+  .phone .row {padding:11px 10px;gap:9px}
+  .phone .row .avatar {width:31px;height:31px}
+  .phone .detail {padding:13px 14px}
+  .phone .detail-head .avatar {display:none}
+  .phone .pick small svg {display:none}
+  .phone .meta {gap:4px}
+}
+@media(max-width:1120px) {
+  .stage {grid-template-columns:318px minmax(645px,1fr);padding-inline:18px;gap:23px;justify-content:start}
+  .stage[data-view=phone],.stage[data-view=mac] {justify-content:center}
+  .stage[data-view=mac] {grid-template-columns:minmax(690px,1282px)}
+  .toolbar .brand small {display:none}
+}
+@media(max-width:840px) {
+  header {position:sticky;top:0}
+  .toolbar {padding:0 14px;gap:6px;height:62px}
+  .toolbar .brand span,.utils #reset span {display:none}
+  .tool {padding:6px 10px}
+  .stage {min-height:calc(100svh - 63px);padding-block:18px}
+  .stage[data-view=mac] {justify-content:start}
+  .stage[data-view=phone] .phone {height:clamp(525px,100svh - 102px,931px)}
+}
+@media(max-width:550px) {
+  .toolbar {grid-template-columns:auto 1fr}
+  .toolbar .brand,.modes svg,#demo svg {display:none}
+  .tool {font-size:13px;padding:5px 8px}
+  #demo {padding:5px 9px}
+  .utils {gap:2px}
+  .stage {padding-inline:10px}
+  .stage[data-view=phone] {padding-inline:7px}
+}
+@media(prefers-reduced-motion:reduce) {.spin {animation:none}}
+
+/* Navigation and shared page layouts */
+#settings {width:min(354px,calc(100vw - 22px));padding:10px}
+#settings label {padding:7px 10px;font-size:14px}
+#settings .tool {background:var(--raised);border:1px solid var(--line);flex:1}
+.nav {gap:2px}
+.macbar .brand {margin-right:2cqw}
+.macbar .nav button {padding:0 1cqw}
+.macbar .tools {margin-left:auto}
+.tools,.cluster,.lineup,.segment {display:flex;align-items:center;gap:8px}
+.tools {gap:3px}
+.cluster {flex-wrap:wrap}
+.tools button.new,.phone button.new {background:var(--cyan);color:#021014;font-weight:650;border-radius:999px;box-shadow:0 0 16px #62f0ff30}
+.macbar button.new {margin-left:8px;padding:9px 15px;font-size:14px}
+.phone .nav {padding:6px 5px 0}
+.phone .nav button {min-width:0;font-size:12px}
+.phone .nav button.new {width:49px;height:49px;margin:-14px 4px 0;flex:none;border:3px solid #080f19}
+.phone .nav button.new svg {width:26px;height:26px}
+.macbar .tools kbd {font:13px var(--mono)}
+.macbar .tools button:first-child {width:auto;padding:7px;gap:3px;display:flex}
+.health {font-size:13px;margin:7px 0 0;gap:16px}
+.phone .health {gap:11px;margin-top:5px}
+.health .icon-btn {width:25px;height:25px}
+.health .icon-btn svg {width:16px}
+.stat:empty {display:none}
+.page,.pane,.thread,.directory,.side,.paper,.dialog,.live,.scroll {min-width:0;min-height:0}
+.page,.pane,.thread,.directory,.side,.dialog,.live {display:flex;flex:1;flex-direction:column}
+.scroll,.dialog,.paper {overflow:auto;scrollbar-width:thin;scrollbar-color:#35485d transparent}
+.scroll,.paper {flex:1;padding:2px}
+.frame {display:grid;grid-template-columns:minmax(282px,33%) minmax(0,1fr);flex:1;min-height:0}
+.frame.wide {grid-template-columns:minmax(0,55%) minmax(0,45%)}
+.side,.pane,.page {padding:0 clamp(14px,2cqw,26px) 15px}
+.side {border-right:1px solid var(--line);background:#080f1a88}
+.phone .side {border:0}
+.pane {background:radial-gradient(ellipse at 70% 0,#121e323d,transparent 65%)}
+.pane>.heading,.page>.heading,.side>.heading {display:flex;align-items:center;justify-content:space-between;gap:6px}
+.heading h1 {font-size:clamp(23px,2.3cqw,30px);min-width:0;letter-spacing:-.7px;line-height:1.2;overflow-wrap:anywhere}
+.phone .heading h1 {font-size:24px}
+.phone .queue h1 {font-size:27px}
+.phone .heading {padding-inline:0}
+.phone .heading .tools {margin-left:auto}
+.stack {display:flex;flex-direction:column;gap:13px}
+.stack>* {flex:none;min-width:0}
+.box,.pickrow,.tile,.feature,.chatask {border-radius:14px;border:1px solid var(--line);background:var(--panel);padding:16px;min-width:0}
+.box,.pickrow,.tile,.feature,.chatask,.stack,.lineup,.cluster {overflow-wrap:anywhere}
+.box p,.dialog p,.small,.thread p,.pickrow small,.tile small,.feature p,.hint {font-size:14px;line-height:1.5;font-weight:450;color:var(--body);display:block}
+.small,.pickrow small,.tile small,.hint {font-size:13px}
+h3 {line-height:1.32;font-weight:620;font-size:18px;letter-spacing:-.4px}
+.stack h2 {font-size:22px}
+.sub {font:600 11.5px/1.4 var(--mono);letter-spacing:.09em;text-transform:uppercase;color:var(--body);display:block}
+.cyan,.link {color:var(--cyan)}
+.link {font-size:14px;display:inline-flex;gap:6px;align-items:center;font-weight:600;padding:5px 0}
+.link:hover {text-decoration:underline}
+.group {margin:16px 0 7px}
+.stack .group {margin:6px 0 -4px}
+.pickrow {width:100%;display:flex;gap:12px;align-items:center;text-align:left;padding:13px;background:#0d1421}
+.pickrow+.pickrow {margin-top:7px}
+.pickrow:hover,.tile:hover,.feature:hover,button.box:hover {border-color:var(--bright-line);background-color:#141e2e}
+.pickrow.active,.feature.active,.tile.active {background:#0c2632;border-color:var(--bright-line);box-shadow:inset 3px 0 var(--cyan)}
+.pickrow .avatar,.monogram {width:37px;height:37px;border-radius:12px}
+.pickrow strong {display:block;font-size:15px;line-height:1.35;font-weight:620}
+.pickrow small {margin-top:2px}
+.pickrow .chevron {color:var(--muted);width:16px;margin-left:auto}
+.monogram {display:grid;flex:none;place-items:center;font-size:15px;font-weight:650;font-family:var(--mono);color:var(--cyan);background:linear-gradient(150deg,#133844,#0c202a);border:1px solid #83eafa36}
+.monogram.violet {color:#cdbbff;background:linear-gradient(150deg,#37295d,#1b1733);border-color:#a78bfa44}
+.grow {flex:1;min-width:0}
+.badge {display:inline-flex;align-items:center;gap:6px;font-size:12px;font-weight:600;line-height:1.4;border:1px solid var(--line);background:#8faac410;padding:4px 8px;border-radius:100px;white-space:nowrap}
+.badge.warn {background:#ffc8570c;border-color:#ffc85726}
+.badge.urgent {background:#ff5f7e10;border-color:#ff5f7e33}
+.badge.ok {background:#5cf2a80d;border-color:#5cf2a82b}
+.action.compact,.segment button {font-size:14px;border-radius:10px;gap:6px;min-height:39px;padding:9px 13px;text-align:center}
+.action.compact svg {width:17px}
+.action.danger {border-color:#ff5f7e5e;color:var(--rose)}
+.segment {flex-wrap:wrap;gap:5px}
+.segment button {border:1px solid var(--line);color:var(--body);min-height:34px;padding:6px 12px}
+.segment button[aria-pressed=true] {background:#62f0ff12;color:var(--cyan);border-color:var(--bright-line)}
+select,input[type=text],input[type=search],input[type=time] {color:var(--ink);background:#090f1a;border-radius:10px;border:1px solid #819fbe4a;font:inherit;font-size:15px;min-width:0;width:100%;height:43px;padding:8px 11px}
+select {cursor:pointer}
+label.field {display:grid;gap:6px;font-size:14px;font-weight:550;color:var(--body)}
+input::placeholder,textarea::placeholder {color:#8a9bb3}
+.option {font-size:15px;flex-wrap:wrap}
+.option .switch {margin-left:auto}
+.switch:before {transition:transform .15s}
+textarea {min-height:72px;padding:12px}
+.stack .banner,.stack .rule {margin:0}
+.empty {padding:35px 16px;text-align:center;background:#090f19;border-radius:16px;border:1px dashed var(--bright-line)}
+.empty svg {color:var(--cyan);width:33px;height:33px;margin-bottom:10px}
+.empty p {margin:6px auto 12px;max-width:360px;color:var(--body);font-size:15px}
+.empty .action {margin:auto}
+.dense {gap:8px}
+.directory>.stack {padding:2px 2px 10px}
+.directory select {font-size:14px;height:37px;padding:5px 7px}
+.directory .pickrow {gap:9px;padding:12px 10px}
+.directory .pickrow small {font-size:13px}
+.directory .pickrow .badge {padding:2px 6px}
+.grid {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+.grid>.pickrow {margin:0}
+.feature {display:flex;flex-direction:column;gap:9px;background:linear-gradient(145deg,#122b38aa,#0f1625 72%)}
+.feature .lineup {justify-content:space-between}
+.feature h3 {font-size:19px}
+.feature .action {align-self:start;margin-top:auto}
+.tiles {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:11px}
+.tile {display:flex;flex-direction:column;text-align:left;gap:6px;position:relative;background:linear-gradient(150deg,#101b2b,#0a101b)}
+.tile strong {font-size:clamp(28px,3.2cqw,40px);line-height:1.1;letter-spacing:-1.2px;font-variant-numeric:tabular-nums}
+.track {height:6px;display:flex;background:#1a2434;border-radius:20px;overflow:hidden}
+.track i {display:block;height:100%;border-radius:12px;background:currentColor}
+.tile svg {height:30px;width:100%;stroke-width:2.5;margin-top:auto}
+.tile small {min-height:20px}
+.bars {display:flex;height:73px;gap:5px;align-items:end}
+.bars i {flex:1;background:linear-gradient(0deg,#144257,currentColor);border-radius:3px 3px 0 0}
+.chathead {padding:15px 0;gap:10px;border-bottom:1px solid var(--line);flex-wrap:wrap}
+.chathead .monogram {width:44px;height:44px}
+.history {padding:16px 3px;display:flex;flex-direction:column;gap:16px}
+.history>* {flex:none}
+.bubble {width:fit-content;max-width:89%;background:#111928;border-radius:5px 15px 15px 15px;padding:12px 15px;align-self:start}
+.bubble.mine {background:#102d38;align-self:end;border-radius:15px 5px 15px 15px}
+.bubble p,.copy {white-space:pre-wrap;overflow-wrap:anywhere;color:var(--ink);font-size:15px}
+.bubble .sub {margin-bottom:5px}
+.bubble .hint {margin-top:6px}
+.chatask {background:linear-gradient(140deg,#0e2431,#0c1420);border-color:var(--bright-line);gap:12px}
+.chatask .actions {gap:8px}
+.chatask .detail-head .avatar {width:33px;height:33px}
+.chatask .detail-head {flex-wrap:wrap}
+.chatask h2 {font-size:19px}
+.chatask .context {padding-top:12px}
+.chatask .context p {margin-top:7px}
+.chatask .action {min-height:42px;padding:10px;font-size:15px}
+.chatask .result {padding:12px}
+.composer {border:1px solid var(--bright-line);border-radius:15px;background:#0d1622;padding:9px;margin-top:5px}
+.composer textarea {padding:4px 6px;border:0;min-height:44px;background:none;resize:none;font-size:15px}
+.composer .link {padding:6px 4px}
+.composer .lineup {gap:5px}
+.composer .action {margin-left:auto}
+.composer .copy {max-height:13cqh;overflow:auto}
+.composer .lineup:empty {display:none}
+.phone .thread {padding:0 13px 6px}
+.phone .chathead {padding:6px 0 10px;gap:6px}
+.phone .chathead .monogram {display:none}
+.phone .chathead .small {font-size:12px}
+.phone .history {padding:10px 2px}
+.phone .chatask {padding:12px}
+.phone .chatask .detail-head .avatar,.phone .chatask .pick>svg:first-child {display:none}
+.phone .chatask .pick small {font-size:11px}
+.phone .page,.phone .pane,.phone .side {padding:0 13px 8px}
+.phone .grid {grid-template-columns:minmax(0,1fr);gap:9px}
+.phone .tile {padding:12px}
+.phone .tile .sub {letter-spacing:.04em}
+.phone .tile strong {font-size:29px}
+.phone .tiles {gap:8px}
+.phone .pickrow {padding:12px 10px;gap:9px}
+.phone .box {padding:13px}
+.phone .feature h3 {font-size:17px}
+.phone .action.compact {padding:9px 11px;min-height:40px}
+.phone .chatask .action {font-size:14px}
+.phone .thread .banner {padding:5px 10px;font-size:13px}
+.phone .heading {gap:5px}
+.phone .heading .icon-btn {width:32px}
+.phone .heading .tools {gap:0}
+.phone .pane:has(.thread) {padding:0}
+.phone .side {flex:1}
+.phone .nav {background:var(--panel)}
+.directory .action.compact,.lineup .badge,.lineup>.icon-btn {flex:none}
+.directory .lineup select {flex:1;width:0}
+.directory .action.compact {white-space:nowrap;padding-inline:10px}
+.directory .lineup {overflow-wrap:normal}
+.chathead .link {flex:none}
+.mac .chathead .icon-btn[data-action=search] {display:none}
+.directory .scroll .group:first-of-type {margin-top:6px}
+.live .turns .copy {margin-top:4px}
+.appsplash {padding:21px 17px;border:1px solid var(--bright-line);border-radius:16px;background:radial-gradient(ellipse at 100% 0,#262340,transparent 80%),#0b1e2b;display:grid;gap:10px}
+.ptt {display:flex;align-items:center;gap:0}
+.ptt .link {white-space:nowrap}
+.ptt .icon-btn {width:28px;color:var(--cyan)}
+.ptt .icon-btn svg {width:16px}
+@container (max-width:355px) {
+ .phone .composer .lineup .icon-btn {width:26px}
+ .phone .composer .lineup .link {font-size:13px;padding-inline:2px;gap:3px}
+ .phone .composer .lineup .action {padding-inline:8px}
+ .phone .composer .lineup .action svg {display:none}
+}
+button[data-action=ptt],button[data-action=dictate] {touch-action:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
+.pickrow:hover:not(:disabled),.segment button:hover {border-color:var(--bright-line)}
+.mac .side .lineup select {flex:1}
+@container(max-width:355px) {
+  .phone .directory .lineup select {font-size:13px}
+  .phone .composer .lineup {gap:3px}
+  .phone .composer .lineup .link {font-size:13px}
+  .phone .heading h1 {font-size:21px}
+}
+/* Sheets, native alerts, and the hands-free surface */
+.overlay {position:absolute;z-index:4;inset:0;display:flex;justify-content:center;align-items:center;padding:24px;background:#03060cc9;backdrop-filter:blur(6px)}
+.dialog {position:relative;max-width:550px;max-height:100%;background:linear-gradient(150deg,#112531,#0a101c 43%);border:1px solid #35465b;border-radius:20px;box-shadow:0 18px 64px #0009}
+.dialog-top {display:flex;position:sticky;top:0;align-items:center;gap:10px;padding:14px 20px;z-index:1;background:#0f1c29fa;border-bottom:1px solid var(--line)}
+.dialog-top h2 {font-size:21px;letter-spacing:-.45px}
+.dialog-top .icon-btn {margin-left:auto}
+.dialog>.stack {padding:21px}
+.dialog>* {flex:none}
+.phone .overlay {padding:0;align-items:end}
+.phone .dialog {max-height:95%;border-radius:23px 23px 0 0}
+.phone .dialog-top {padding:11px 15px}
+.phone .dialog>.stack {padding:16px 15px 23px}
+.toast {pointer-events:none;z-index:7}
+.lock,.live {position:absolute;z-index:5;inset:0;overflow:auto;padding:clamp(17px,3cqh,28px);display:flex;flex-direction:column;align-items:center;background:radial-gradient(ellipse at 48% 0,#112e40,transparent 60%),#060911}
+.lock {background:radial-gradient(ellipse at 100% 12%,#283456,transparent 54%),radial-gradient(ellipse at 0 80%,#104859,transparent 70%),#070b13;gap:18px}
+.locktime {font-weight:500;font-size:clamp(52px,13cqh,110px);line-height:1;letter-spacing:-4px;margin:4cqh 0 0}
+.push {border-radius:20px;border:1px solid #8090ab66;background:#121d2ef5;padding:17px;box-shadow:0 12px 40px #0008;max-width:390px}
+.mac .push {position:absolute;right:14px;top:13px;z-index:6}
+.push h3 {font-size:16px}
+.push .cluster {gap:7px}
+.push .cluster button {flex:auto;min-height:39px;font-size:14px;padding:8px}
+.live {justify-content:space-between;gap:18px}
+.live>div {width:100%;max-width:620px;flex:none}
+.live .turns {min-height:90px;flex:1;overflow:auto;mask-image:linear-gradient(transparent,black 10%);padding-top:16px}
+.turns .copy {display:block;font-size:clamp(17px,2cqw,22px);line-height:1.43}
+.turns .copy:last-child {font-weight:600}
+.wave {display:flex;align-items:center;justify-content:center;height:clamp(65px,14cqh,136px);gap:1%;margin:4px auto;color:var(--cyan);max-width:510px}
+.wave i {border-radius:20px;flex:1;max-width:7px;background:currentColor;transform:scaleY(.12);min-height:6px}
+.wave.on i {box-shadow:0 0 12px #62f0ff33;animation:listen 1.25s ease-in-out infinite alternate}
+.wave.reply {color:var(--violet)}
+@keyframes listen {0% {transform:scaleY(.17)} 60% {transform:scaleY(.96)} 100% {transform:scaleY(.48)}}
+.livecontrols {justify-content:center;gap:20px}
+.livecontrols button {display:grid;justify-items:center;gap:8px;font-size:14px}
+.livecontrols svg {border-radius:50%;height:54px;width:54px;padding:15px;border:1px solid var(--bright-line);background:#131f2d}
+.livecontrols .end svg {background:var(--rose);color:#130609}
+.live .hint {text-align:center}
+.code {font:600 36px/1.5 var(--mono);letter-spacing:.12em;text-align:center;color:var(--cyan);padding:13px;background:var(--base);border-radius:10px}
+@container (max-width:960px) {
+  .macbar .brand span,.mac .nav svg {display:none}
+  .macbar .lights {margin-right:12px}
+  .macbar .nav button {font-size:14px}
+  .mac .frame {grid-template-columns:minmax(266px,36%) minmax(0,1fr)}
+  .mac .frame.wide {grid-template-columns:minmax(0,50%) minmax(0,50%)}
+  .mac .grid {grid-template-columns:1fr}
+  .mac .pane,.mac .side {padding-inline:14px}
+  .mac .tile {padding:12px}
+  .mac .tile .sub {letter-spacing:.04em}
+  .mac .directory .pickrow {flex-wrap:wrap;gap:7px}
+  .mac .directory .monogram {display:none}
+  .mac .macbar .brand {margin-right:10px}
+  .mac .macbar .tools kbd {display:none}
+}
+@container (max-width:740px) {
+  .mac .macbar button.new span {display:none}
+  .mac .macbar button.new {padding:9px}
+  .mac .macbar .nav button {padding-inline:6px}
+  .mac .detail-head {flex-wrap:wrap}
+  .mac .directory .monogram {display:none}
+  .mac .pick small {font-size:12px}
+}
+@container (max-width:355px) {
+  .phone .directory .monogram,.phone .chathead .link span,.phone .tools kbd {display:none}
+  .phone .heading h1,.phone .queue h1 {font-size:22px}
+  .phone .pickrow .badge {font-size:11.5px}
+  .phone .nav button {font-size:11.5px}
+  .phone .tile {padding:10px}
+  .phone .chathead .link {font-size:13px}
+  .phone .chatask .clock {margin-left:0}
+  .phone .chatask .pick {flex-wrap:wrap}
+}
+@media(prefers-reduced-motion:reduce) {.wave.on i {animation:none;transform:scaleY(.7)}}
+/* Chief conversation and project tree */
+.navcount {font:600 12px var(--mono);padding:3px 6px;background:#16333f;color:var(--cyan);border-radius:12px}
+.phone .navcount {position:absolute;top:0;left:56%;padding:1px 5px;border:1px solid #275061}
+.chiefpane {background:radial-gradient(ellipse at 86% 0,#13344088,transparent 49%),linear-gradient(#10162255,transparent)}
+.chiefhead {padding:clamp(14px,2.6cqh,25px) 0 7px;gap:14px}
+.chiefhead .sub {letter-spacing:.14em}
+.chiefname {font-size:clamp(24px,2.3cqw,32px);font-weight:650;line-height:1.14;letter-spacing:-.8px}
+.chiefname svg {width:18px;color:var(--body)}
+.orbit {flex:none;width:56px;aspect-ratio:1;display:grid;place-items:center;border:1px solid #68eaff90;box-shadow:0 0 21px #59eaff20,inset 0 0 12px #62f0ff30;background:radial-gradient(#134155,#051722);border-radius:50%;color:var(--cyan);position:relative}
+.orbit:after {content:"";width:9px;height:9px;border-radius:50%;background:var(--mint);border:3px solid #0c1926;position:absolute;bottom:0;right:0}
+.orbit svg {width:70%;height:70%}
+.chiefhead .callbtn {color:var(--cyan);background:#10323e;border-color:var(--bright-line);white-space:nowrap}
+.scope {font-size:14px;color:var(--body);padding-bottom:13px;border-bottom:1px solid var(--line)}
+.brief {border:1px solid var(--bright-line);border-radius:17px;padding:18px 20px 12px;background:linear-gradient(110deg,#0e2836,#101929 90%);box-shadow:0 8px 26px #01060933}
+.brief .sub svg {margin-right:4px;width:18px;height:18px}
+.brief p {font-size:clamp(16px,1.5cqw,20px);color:var(--ink);line-height:1.42;font-weight:520;letter-spacing:-.2px}
+.fyi {color:#becbe0;font-size:14px;display:flex;align-items:baseline;gap:8px}
+.fyi b {flex:none;color:#cab2ff;font:600 12px var(--mono);letter-spacing:.04em}
+.brief .cluster {gap:20px;border-top:1px solid var(--line);padding-top:4px;margin-top:2px}
+.chiefpane .chatask:has([data-action=inline]) {padding:0;border:0}
+.chiefpane .chatask .pickrow {background:#101b28}
+.trunk>.heading {padding-bottom:8px}
+.treebar {margin:6px 0 10px}
+.tree {display:grid;gap:10px;padding-bottom:16px}
+.branch {border:1px solid var(--line);border-radius:14px;background:#0c1320;overflow:hidden}
+.branch button:hover {background-color:#91efff0b}
+.projectrow,.treeitem,.workerrow {display:flex;align-items:center;text-align:left;width:100%;gap:8px}
+.projectrow {padding:13px 11px;background:#11202d;font-size:15px}
+.projectrow .grow {font-size:13px;color:var(--body);white-space:nowrap}
+.branch small {display:block;color:var(--body);font-size:12.5px;line-height:1.55}
+.dot {display:inline-block;width:6px;height:6px;border-radius:50%;background:currentColor;margin:0 6px 2px 0}
+.bough {margin-left:19px;border-left:1px solid #84abc937;padding:3px 0 3px 6px}
+.bough .bough {margin-left:15px}
+.treeitem {line-height:1.35;gap:0;padding-right:8px}
+.treeitem .grow {padding:8px 0;overflow-wrap:anywhere}
+.treeitem strong {font-size:15px;font-weight:600}
+.tree .active {background:#10303d;color:var(--cyan);border-radius:9px 0 0 9px}
+.fold,.taskrow>svg {width:30px;flex:none;text-align:center;color:var(--body)}
+.fold {align-self:stretch}
+.tree svg {height:16px;color:var(--body)}
+.taskrow {font-size:14px;color:#c0d0e4}
+.workerrow {margin-left:18px;width:calc(100% - 18px);padding:6px 8px;font-size:13px;color:var(--body);border-radius:10px;background:#070e18}
+.workerrow b {color:var(--ink);font-size:14px}
+.workerrow .monogram {width:30px;height:30px;border-radius:10px;font-size:13px}
+.solo {padding:2px 0 10px 28px}
+.goalpage,.timeline {width:100%;min-width:0}
+.goalpage>.cluster select {max-width:320px}
+.timeline {padding-left:8px}
+.timeline article {position:relative;padding:0 0 17px 19px;border-left:1px solid #8ee5fa43}
+.timeline article:last-child {border-color:transparent;padding-bottom:6px}
+.timeline article:before {content:"";width:7px;height:7px;position:absolute;top:6px;left:-4px;background:var(--cyan);border-radius:50%;box-shadow:0 0 10px #62f0ff66}
+.timeline strong {font-size:15px}
+.timeline svg {color:var(--muted);width:16px}
+.timeline .sub {margin:4px 0}
+.timeline .report p {color:var(--ink);font-size:16px}
+.phone .chiefpane {padding-bottom:11px}
+.phone .chiefhead {padding:1px 0 6px;gap:10px}
+.phone .chiefhead .orbit {width:44px}
+.phone .chiefhead .sub {font-size:11px}
+.phone .chiefhead .callbtn {font-size:13px;padding:8px 10px}
+.phone .scope {font-size:12.5px;padding-bottom:7px}
+.phone .chiefpane .history {gap:9px}
+.phone .brief {padding:12px 13px 7px;gap:6px}
+.phone .brief p {font-size:15px}
+.phone .brief .cluster {gap:12px}
+.phone .brief .link,.phone .fyi {font-size:13px}
+.phone .treebar {margin:0}
+.phone .chiefpane .composer {gap:3px;padding:7px 9px}
+.phone .chiefpane .composer textarea {min-height:30px;height:32px}
+.phone .chiefpane .composer .hint {font-size:12px}
+.phone .chiefpane .heading {padding-bottom:7px}
+.phone .goalpage .compact {padding:8px;font-size:13px}
+@container (max-width:355px) {
+  .phone .scope {font-size:12px}
+  .phone .chiefname {font-size:22px}
+  .phone .chiefhead .sub {letter-spacing:.04em}
+  .phone .brief .cluster {gap:9px}
+}
+@container (max-height:650px) {
+  .chiefhead {padding-top:10px}
+  .chiefpane .history {gap:9px;padding-top:10px}
+  .phone .brief {padding:9px 11px 5px}
+  .phone .brief p {font-size:14px}
+  .phone .chiefpane .composer .hint {display:none}
+}
+/* Browsing never submits a decision. */
+.advice {background:#0e2430;border-left:2px solid var(--cyan);border-radius:0 10px 10px 0;color:#ccdeed;padding:9px 13px;font-size:14px}
+.advice .lineup {flex-wrap:wrap;gap:2px}
+.advice b {color:var(--cyan);font-size:13px}
+.advice .link {font-size:13px;padding:2px 0}
+.filterbar {gap:7px;margin-top:10px}
+.filterbar .compact {min-height:34px;padding:6px 10px}
+.filterbar .risk {font-size:13px;white-space:normal;line-height:1.3}
+.filterbar .segment {gap:0;padding:2px;background:#111a28;border-radius:11px}
+.filterbar .segment button {padding:4px 11px;min-height:31px;border-color:transparent}
+.filterbar .segment button[aria-pressed=true] {background:#143340}
+.deck {width:100%;margin:auto;max-width:860px;padding-bottom:24px}
+.deck .heading {display:flex;align-items:center;gap:6px;padding-bottom:0}
+.deck .health {margin:0}
+.deck .filterbar .risk {margin-left:auto}
+.browsing {padding:9px 0}
+.browsing .compact {padding:6px 12px;min-height:33px}
+.deckbody {flex:1;min-height:0;position:relative;isolation:isolate}
+.deckbody .inspector {margin:0;height:100%;box-shadow:0 9px 25px #0005}
+.deckbody.hasnext:before,.deckbody.hasnext:after {content:"";position:absolute;inset:18px 14px -9px;z-index:-1;border-radius:17px;background:#163043;border:1px solid #40839a}
+.deckbody.hasnext:after {inset:24px 26px -16px;z-index:-2;background:#122135;border-color:#29415a}
+.deck .detail {height:100%;padding:clamp(14px,2cqh,26px);gap:clamp(9px,1.55cqh,15px)}
+.deck .detail h2 {font-size:clamp(22px,2.4cqw,27px)}
+.deck .context {padding-top:10px}
+.deck .context .eyebrow {margin-bottom:5px}
+.deck .detail p {margin-top:6px;line-height:1.42}
+.deck .evidence,.deck pre {padding:10px 13px}
+.deck .info {margin-top:3px}
+.deck .actions {gap:7px}
+.deck .actions .link {justify-self:center}
+.mac .deck .actions:has(.pick) {grid-template-columns:3fr 2fr;align-items:center}
+.mac .deck .actions:has(.pick) .eyebrow {display:none}
+.mac .deck .actions .pick {min-height:45px;padding:9px 13px;font-size:15px}
+.mac .deck .actions .note {font-size:13px}
+.phone .page.deck {padding:0 12px 28px}
+.phone .deck .heading {padding-bottom:0}
+.phone .deck .filterbar {margin-top:4px}
+.phone .deck .actions .action {min-height:41px;padding:9px 10px}
+.phone .deck .detail {padding:12px;gap:9px}
+.phone .deck .detail-head>div {display:flex;align-items:baseline;flex-wrap:wrap;gap:6px}
+.phone .deck .detail-head .avatar {display:none}
+.phone .deck .detail .eyebrow {font-size:11px}
+.phone .deck .context {padding-top:8px}
+.phone .deck .detail .context p {margin-top:4px}
+.phone .deck .evidence {display:block;padding:9px}
+.phone .deck .evidence>svg {display:none}
+.phone .deck .actions:has(.pick) {grid-template-columns:3fr 2fr;align-items:center}
+.phone .deck .actions .pick {justify-content:center;font-size:14px;padding-inline:6px}
+.phone .deck .actions .pick svg {display:none}
+.phone .deck .actions .note,.phone .deck .actions .link {grid-column:1 / -1}
+.phone .deck .actions .link {padding:0}
+.phone .deck .actions .note {margin:0}
+.phone .deck .detail-head .clock {padding:5px;font-size:11px}
+.phone .deck .detail-head .soft {font-size:12px}
+.phone .deck .detail-head .clock svg {display:none}
+.mac .goalpage {gap:9px}
+.mac .goalpage .pickrow {padding-block:9px}
+@container (max-width:745px) {
+  .mac .tree .projectrow {gap:5px;padding-inline:7px}
+  .mac .bough {margin-left:10px;padding-left:3px}
+  .mac .bough .bough {margin-left:10px}
+  .mac .workerrow {margin-left:7px;width:calc(100% - 7px)}
+  .mac .tree .fold {width:24px}
+  .mac .tree small {font-size:12px}
+}
+.phone .deck .detail h2 {font-size:20px}
+.phone .deck .detail p {font-size:14px}
+.phone .deck .detail-head .clock {margin-left:auto}
+.phone .advice {padding:8px 10px;font-size:13.5px}
+.phone .deck .actions .eyebrow {display:none}
+.phone .deck .actions .link,.phone .deck .actions .note {font-size:13px}
+.phone .deck .evidence b {font-size:14px}
+.phone .deck .pick small {display:none}
+.phone .filterbar .risk {font-size:12px}
+.phone .filterbar .segment button,.phone .filterbar .compact {padding:5px 8px;font-size:13px;min-height:33px}
+.phone .deck .browsing {padding:6px 0 8px}
+.phone .deck .browsing .compact {min-height:31px;padding:5px 10px;font-size:13px}
+@container (max-height:680px) {
+  .mac .deck .deckhead {display:flex;align-items:center;justify-content:space-between;gap:14px;padding-top:12px}
+  .mac .deck .heading,.mac .deck .filterbar {padding:0;margin:0}
+  .mac .deck .heading .health {display:none}
+  .mac .deck .detail {gap:8px}
+  .mac .deck .detail-head .avatar {width:36px;height:36px}
+  .mac .deck .detail-head>div {display:flex;gap:10px;align-items:center}
+  .mac .deck .actions .pick small {display:none}
+  .mac .chiefpane .composer {gap:3px}
+  .mac .chiefpane .composer textarea {min-height:32px;height:32px}
+  .mac .chiefpane .brief {padding:11px 13px 6px;gap:4px}
+  .mac .chiefpane .bubble {padding:8px 13px}
+  .mac .chiefpane .scope {padding-bottom:7px}
+}
+.voicebuttons {position:sticky;bottom:0;background:#0a101c;box-shadow:0 -10px 12px #0a101c;border-top:1px solid var(--line);padding:12px 0}
+.dialog:has(.voicebuttons)>.stack {padding-bottom:0;gap:10px}
+.dialog:has(.voicebuttons) .answer {gap:7px;padding:12px 15px}
+.dialog:has(.voicebuttons) .answer .rule {padding-top:7px}
+.dialog:has(.voicebuttons) .answer strong {font-size:15px;margin-top:2px}
+.dialog:has(.voicebuttons) pre {padding:10px 12px;font-size:14px}
+.dialog:has(.voicebuttons) pre .eyebrow {margin-bottom:4px}
+</style>
+</head>
+<body>
+<header>
+  <div class="toolbar">
+    <div class="brand" id="title"></div>
+    <div class="modes" role="group" aria-label="Preview layout"></div>
+    <div class="flex utils">
+      <button class="tool" id="reset" aria-label="Reset preview"></button>
+      <button class="tool" id="demo" aria-controls="settings" aria-expanded="false"></button>
+      <div id="settings" hidden>
+        <div class="eyebrow">Next confirmation</div>
+        <label><input type="radio" name="outcome" value="ok" checked>Decision accepted</label>
+        <label><input type="radio" name="outcome" value="unknown">Outcome unknown</label>
+        <label><input type="radio" name="outcome" value="elsewhere">Already answered elsewhere</label>
+        <label><input type="radio" name="outcome" value="changed">Card changed, reload</label>
+        <div class="rule cluster"><button class="tool" data-scene="locked">Notification while locked</button><button class="tool" data-scene="welcome">First run</button></div><div class="rule"><label>Hermes offline<input class="switch" type="checkbox" data-edge="offline"></label>
+<label>Empty inbox<input class="switch" type="checkbox" data-edge="empty"></label>
+<label>Agent offline · Vela<input class="switch" type="checkbox" data-edge="agent"></label>
+<label>Next message failed<input class="switch" type="checkbox" data-edge="fail"></label>
+<label>Voice can’t hear<input class="switch" type="checkbox" data-edge="deaf"></label>
+<label>No network to bridge<input class="switch" type="checkbox" data-edge="network"></label>
+<label>Sync conflict · Android / Mac<input class="switch" type="checkbox" data-edge="conflict"></label>
+<label>Source auth expired · Hermes<input class="switch" type="checkbox" data-edge="auth"></label>
+<label>Renderer missing · Infinitary<input class="switch" type="checkbox" data-edge="renderer"></label>
+<label>Over quota · Echo<input class="switch" type="checkbox" data-edge="quota"></label></div><p class="demo-note">Offline simulation · Reset restores all data.</p>
+      </div>
+    </div>
+  </div>
+</header>
+<main class="stage">
+  <section class="device phone" aria-label="Android phone"><div class="screen"></div></section>
+  <section class="device mac" aria-label="Mac window"><div class="screen"></div></section>
+</main>
+<script>
+'use strict';
+const $ = selector => document.querySelector(selector);
+const paths = {
+  logo:'<path d="M3 21V6l9-4 9 4v15h-4V9l-5-2.3L7 9v12H3Z" stroke-width="1.9"/><path d="M10 21V11l4-1.8V21Z" stroke="none" fill="currentColor"/>',
+  both:'<rect x="2" y="4" width="20" height="16" rx="3"/><path d="M10 4v16"/>',
+  phone:'<rect x="6" y="2" width="12" height="20" rx="3"/><path d="M11 18.5h2"/>',
+  mac:'<rect x="2" y="3" width="20" height="14" rx="3"/><path d="M12 17v4m-4 0h8"/>',
+  reset:'<path d="M3 11a9 9 0 1 1 2.6 7.4M3 4.5V11h6.5"/>',
+  demo:'<path d="M3 7h3m5 0h10M3 17h10m5 0h3"/><circle cx="8.5" cy="7" r="2.5"/><circle cx="15.5" cy="17" r="2.5"/>',
+  down:'<path d="m6 9 6 6 6-6"/>', right:'<path d="m9 6 6 6-6 6"/>', arrow:'<path d="M4 12h16m-6-6 6 6-6 6"/>',
+  inbox:'<path d="M3 12.5 6 5h12l3 7.5V19H3z"/><path d="M3 12h5l1.5 3h5l1.5-3h5"/>',
+  receipts:'<path d="M5 2.5 7.5 4 10 2.5 12 4l2-1.5L16.5 4 19 2.5v19L16.5 20 14 21.5 12 20l-2 1.5L7.5 20 5 21.5zM9 9h6m-6 4h6"/>',
+  refresh:'<path d="M20 9a8.5 8.5 0 0 0-15-3L3 9m0-6v6h6m-5 6a8.5 8.5 0 0 0 15 3l2-3m0 6v-6h-6"/>',
+  sort:'<path d="M4 6h11M4 12h8M4 18h5M19 6v13m-3-3 3 3 3-3"/>',
+  clock:'<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',
+  decision:'<path d="M12 21V14Q12 10 6 8L3 5m0 6V5h6m3 10q0-5 6-7l3-3m0 6V5h-6"/>',
+  terminal:'<rect x="2" y="4" width="20" height="16" rx="3"/><path d="m6 9 3 3-3 3m6 0h5"/>',
+  checks:'<path d="m2 7 2 2 4-4M2 16l2 2 4-4M12 7h10m-10 9h10"/>',
+  pen:'<path d="m4 15 12-12 5 5L9 20l-6 1zM13 6l5 5"/>',
+  pause:'<circle cx="12" cy="12" r="9"/><path d="M10 9v6m4-6v6"/>',
+  play:'<path d="M6 4v16l14-8z"/>',
+  close:'<path d="m6 6 12 12M6 18 18 6"/>',
+  check:'<path d="m5 12 4 4 10-10"/>',
+  passed:'<circle cx="12" cy="12" r="9.5"/><path d="m8 12 3 3 5-6"/>',
+  comment:'<path d="M20 14a3 3 0 0 1-3 3H9l-5 4V6a3 3 0 0 1 3-3h10a3 3 0 0 1 3 3Z"/>',
+  pr:'<circle cx="6" cy="5" r="2.5"/><circle cx="6" cy="19" r="2.5"/><circle cx="18" cy="19" r="2.5"/><path d="M6 7.5v9M18 16.5V9a4 4 0 0 0-4-4h-2m3-3-3 3 3 3"/>',
+  shield:'<path d="M12 2 4 5v6q0 7 8 11 8-4 8-11V5z"/><path d="m9 12 2 2 4-5"/>',
+  star:'<path d="M10 3q0 10 9 10-9 0-9 9 0-9-9-9 9 0 9-10ZM19 2v6m-3-3h6"/>',
+  offline:'<path d="M3 3 21 21M2 8q2-2 5-2m5-1q6 0 10 3M5 12q3-2.7 6-2.5m6 1 2 1.5m-11 4q4-3 8 0m-4 4h.1"/>',
+  alert:'<circle cx="12" cy="12" r="9.5"/><path d="M12 7v6m0 4h.01"/>',
+  Infinitary:'<path d="M12 12C10 9 8.5 7 6 7a5 5 0 0 0 0 10c5 0 7-10 12-10a5 5 0 0 1 0 10c-2.5 0-4-2-6-5Z" stroke-width="2.4"/>',
+  Hermes:'<path fill="currentColor" stroke="none" d="M3 21 8 7Q9 4 12 4h11l-4 4h-8l-1 2h7l-4 4H9l-1 2h4l-5 5Z"/>'
+};
+const icon = (name, cls='') => `<svg aria-hidden="true" class="${cls}" viewBox="0 0 24 24">${paths[name]}</svg>`;
+const brand = icon('logo') + '<span>Anteroom</span>';
+$('#title').innerHTML = brand + '<small>Interactive preview</small>';
+$('#reset').innerHTML = icon('reset')+'<span>Reset</span>';
+$('#demo').innerHTML = icon('demo')+'Demo'+icon('down');
+$('.modes').innerHTML = Object.entries({both:'Both',phone:'Android',mac:'Mac'}).map(([key,name]) =>
+  `<button type="button" class="tool" data-mode="${key}">${icon(key)}${name}</button>`).join('');
+function setLayout(mode) {
+  $('.stage').dataset.view = mode;
+  for(const button of document.querySelectorAll('[data-mode]')) button.setAttribute('aria-pressed',button.dataset.mode===mode);
+  window.scrollTo(0,0);
+}
+setLayout(innerWidth < 1022 ? 'phone' : 'both');
+
+// All data is fictional. Ages and deadlines are relative to a fixed demo snapshot.
+const samples = [
+  {id:'round', kind:'ask', type:'decision', source:'Infinitary', agent:'Vela', age:8, expiry:12,
+   title:'Start a fix round for PR #42?',
+   body:'Two reviewers flagged a duplicate upload. I can apply Echo’s patch once tests pass.',
+   options:['Start fix round','Hold off'], timeout:'Without an answer, the review stays paused.',
+   update:'One reviewer withdrew their comment. The remaining issue is a duplicate upload on Android only.'},
+  {id:'tests', kind:'ask', type:'terminal', source:'Hermes', agent:'Atlas', age:4, expiry:24,
+   title:'Run the upload tests with npm?',
+   body:'I’ll verify Echo’s patch against the failing upload fixture in this checkout.',
+   command:'npm test -- uploads/retry.test.ts', update:'npm test -- uploads/retry.android.test.ts'},
+  {id:'release', kind:'ask', type:'checks', source:'Infinitary', agent:'Nova', age:36, expiry:60,
+   title:'Which checks should block the release?',
+   body:'Choose one or more checks. I’ll hold the release until every selected check passes.',
+   options:['Android smoke test','macOS signing check','Sync regression suite'],
+   timeout:'Without an answer, the release stays on hold.',
+   update:'The signing check passed. Choose the remaining checks that must pass before release.'},
+  {id:'stalled', kind:'ask', type:'pause', source:'Infinitary', agent:'Pico', age:53, overdue:8,
+   title:'Resume the stalled review on PR #38?',
+   body:'The review stopped when the branch moved. The rebase is complete and no files have changed since. I can resume from the last comment.',
+   options:['Resume review','Keep paused'], update:'Two files changed after the rebase. Resuming will restart the review from the first file.'},
+  {id:'docs', kind:'ask', type:'terminal', source:'Hermes', agent:'Orbit', age:27,
+   title:'Rebuild the docs preview?',
+   body:'The navigation changed. I need to rebuild the static preview to check that the new links work. Nothing will be published.',
+   command:'npm run docs:build',update:'npm run docs:build -- --strict'},
+  {id:'note', kind:'ask', type:'pen', source:'Infinitary', agent:'Sage', age:14,
+   title:'What should the release note say?',
+   body:'The patch keeps unfinished uploads after a restart. Give me one sentence for the release draft.',
+   update:'The draft now covers Android only. Write one sentence for Android users.'},
+  {id:'index-ready',kind:'note',source:'Infinitary',agent:'Vale',age:18,title:'Thread search passed 18 checks.'}
+];
+const kinds = {decision:'Decision',terminal:'Command approval',checks:'Multi-select',pause:'Standing still',pen:'Write-in'};
+const devices = {phone:'Android',mac:'Mac'};
+const escapeText = value => value.replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;');
+const timeText = date => date.toLocaleTimeString('en-US',{hour:'numeric',minute:'2-digit',second:'2-digit'});
+const avatar = item => `<span class="avatar ${item.source.toLowerCase()}">${icon(item.source)}</span>`;
+const deviceRoot = id => $('.'+id+' .screen');
+const homeBar = '<div class="gesture"></div>';
+const menu = $('#settings');
+
+Object.assign(paths,{
+  agents:'<circle cx="9" cy="8" r="4"/><path d="M2 21v-2a6 6 0 0 1 6-6h2a6 6 0 0 1 6 6v2m0-17q6 3 0 8m2 2q4 1 4 6"/>',
+  cockpit:'<path d="M3 20V4m0 16h18M7 16v-5m5 5V4m5 12V8"/>',
+  panels:'<rect x="3" y="3" width="18" height="18" rx="3"/><path d="M3 10h18m-8 0v11"/>',
+  more:'<path d="M5 12h.1m6.9 0h.1m6.9 0h.1" stroke-width="4"/>',
+  search:'<circle cx="10" cy="10" r="7"/><path d="m15 15 6 6"/>',
+  bell:'<path d="M5 11a7 7 0 1 1 14 0l2 6H3zM10 20q2 3 4 0M12 2v2"/>',
+  plus:'<path d="M5 12h14M12 5v14"/>',back:'<path d="M21 12H3m7-7-7 7 7 7"/>',
+  mic:'<rect x="9" y="2" width="6" height="13" rx="3"/><path d="M5 11a7 7 0 0 0 14 0m-7 7v4m-3 0h6"/>',
+  wave:'<path d="M3 10v4m4-8v12m5-16v20m5-15v10m4-8v6"/>',
+  hang:'<path d="M2 13q10-10 20 0l-2 4-5-2v-3H9v3l-5 2z"/>',
+  clip:'<path d="M8 11l7-7a4 4 0 0 1 6 6L10 21a5.5 5.5 0 0 1-8-8L13 2m3 6L7 17a1.5 1.5 0 0 1-2-2l7-7"/>',
+  store:'<path d="M3 8h18l-1 13H4zM8 9V6a4 4 0 0 1 8 0v3"/>',
+  devices:'<rect x="2" y="4" width="15" height="12" rx="2"/><rect x="14" y="9" width="8" height="12" rx="2" fill="#0c1520"/><path d="M6 20h5"/>',
+  pin:'<path d="M5 3h14l-3 4v4l4 4H4l4-4V7zM12 15v7"/>',
+  Anteroom:paths.logo,Relay:paths.star
+});
+const esc = value=>escapeText(String(value)).replaceAll('"','&quot;').replaceAll("'","&#39;");
+const btn = (action,label,key='',cls='',disabled=false)=>button(action,label,'compact '+cls,`data-key="${esc(key)}" ${disabled?'disabled':''}`);
+const glyph = (action,symbol,label,key='')=>`<button class="icon-btn" data-action="${action}" data-key="${esc(key)}" title="${label}" aria-label="${label}">${icon(symbol)}</button>`;
+const link = (action,label,key='')=>`<button class="link" data-action="${action}" data-key="${esc(key)}">${label}</button>`;
+const badge = (label,color='soft')=>`<span class="badge ${color}">${label}</span>`;
+const sub = label=>`<div class="sub group">${label}</div>`;
+const hint = label=>`<span class="hint">${label}</span>`;
+const banner = label=>`<div class="banner">${icon('alert')}<span>${label}</span></div>`;
+const blank = (sym,title,copy,control='')=>`<div class="empty">${icon(sym)}<h3>${title}</h3><p>${copy}</p>${control}</div>`;
+const box = body=>`<div class="box stack dense">${body}</div>`;
+const segment = (action,items,value)=>`<div class="segment">${items.map(k=>`<button data-action="${action}" data-key="${k}" aria-pressed="${value===k}">${k}</button>`).join('')}</div>`;
+const pick = (action,key,symbol,name,description='',active=false,end='')=>
+  `<button class="pickrow ${active?'active':''}" data-action="${action}" data-key="${esc(key)}">
+   ${symbol?`<span class="monogram">${icon(symbol)}</span>`:''}<span class="grow"><strong>${esc(name)}</strong>${description?`<small>${esc(description)}</small>`:''}</span>${end||icon('right','chevron')}</button>`;
+const choice = (name,value,list,label=name)=>`<select aria-label="${label}" data-bind="${name}">${list.map(opt=>{
+  const [val,title]=Array.isArray(opt)?opt:[opt,opt];
+  return `<option value="${esc(val)}" ${val===value?'selected':''}>${esc(title)}</option>`;
+}).join('')}</select>`;
+const field = (name,content)=>`<label class="field">${name}${content}</label>`;
+const input = (name,value,placeholder,type='text')=>`<input type="${type}" data-bind="${name}" placeholder="${esc(placeholder)}" aria-label="${esc(placeholder)}" value="${esc(value||'')}" autocomplete="off" maxlength="140">`;
+const toggle = (name,label,value)=>`<label class="option"><span class="grow">${label}</span><input type="checkbox" class="switch" data-bind="${name}" ${value?'checked':''}></label>`;
+const tabs={agents:'Agents',inbox:'Inbox',cockpit:'Cockpit',panels:'Panels',more:'More'};
+const sections={
+  chief:['Chief of staff','star','Choose your orchestrator'],receipts:['Receipts','receipts','Confirmed decisions'],
+  log:['Journal','checks','Decisions and replies'],policy:['Grants & policy','shield','Authority by agent'],
+  sources:['Sources','Infinitary','Adapters and health'],devices:['Devices & sync','devices','Pair or revoke a device'],
+  store:['Marketplace','store','Plugins, skills, agents, themes'],settings:['Settings','demo','Account, voice and privacy'],
+  account:['Account & tiers','agents','Users and shared settings'],appearance:['Appearance','star','Theme and motion'],
+  voice:['Voice','wave','Microphone and read-back'],push:['Notifications','bell','Agents, urgency and quiet hours'],
+  privacy:['Privacy & local data','shield','Retention and export'],about:['About & donate','logo','Anteroom and sponsors']
+};
+const projects=['ANT','CITY','CHAT'];
+const known=['Infinitary','Hermes'];
+// Names, target identifiers, costs and time windows are fixtures.
+const roster=[
+  ['Vela','Infinitary','ANT','First mate','Fleet coordination','Waiting','mate',4,42],
+  ['Nova','Infinitary','ANT','ANT-26','Release checks','Waiting','crew',12,61],
+  ['Echo','Infinitary','ANT','ANT-41','Retry fixtures','Working','crew',9,74],
+  ['Pico','Infinitary','CITY','CITY-38','Map review','Waiting','crew',5,44],
+  ['Coda','Infinitary','CITY','CITY-09','Transit overlays','Stuck on limit','crew',8,100],
+  ['Sage','Infinitary','CHAT','CHAT-18','Release notes','Waiting','crew',3,23],
+  ['Vale','Infinitary','CHAT','CHAT-23','Thread search','Done','crew',6,56],
+  ['Luna','Infinitary','CHAT','CHAT-25','Unread counts','Working','crew',4,66],
+  ['Atlas','Hermes','ANT','Lab','Upload tests','Waiting','session',6,58],
+  ['Orbit','Hermes','ANT','Editorial','Docs preview','Waiting','session',2,32],
+  ['Mira','Hermes','CITY','Lab','Route planning','Idle','session',3,21],
+  ['Beacon','Anteroom','ANT','Local','Daily briefing','Idle','local',0,0],
+  ['Rune','Relay','CHAT','Custom connector','Accessibility review','Idle','custom',1,12]
+];
+const nameOf = a=>a.name;
+const dir = ()=>db.agents.filter(a=>!a.provisional&&(!known.includes(a.source)||db.sources.includes(a.source)));
+const agent = name=>db.agents.find(a=>a.name===name);
+const status = a=>edge.agent&&a.name==='Vela'?'Offline':edge.quota&&a.name==='Echo'?'Stuck on limit':
+  a.state==='Waiting'&&!pending().some(i=>i.agent===a.name)?'Idle':a.state;
+const unavailable = item=>!item||edge.network||edge.conflict||
+  known.includes(item.source)&&!db.sources.includes(item.source)||
+  item.source==='Hermes'&&(edge.offline||edge.auth)||edge.agent&&(item.agent||item.name)==='Vela';
+const reason = a=>edge.network?'Bridge offline':edge.conflict?'Contested · sync conflict':edge.auth&&a.source==='Hermes'?'Hermes sign-in expired':edge.agent&&(a.agent||a.name)==='Vela'?'Vela offline':a.source+' offline';
+const blocked = a=>unavailable(a)?reason(a):status(a)==='Stuck on limit'?'Over quota':status(a)==='Done'?'Completed task':db.rules[a.name].send? '':'Send grant revoked';
+const stale = ()=>edge.network||edge.conflict||edge.agent||db.sources.includes('Hermes')&&(edge.auth||edge.offline);
+const stateColor = label=>/Offline|Stuck|quota|expired|Failed|Blocked/.test(label)?'urgent':/Waiting|Sending|[Ss]tale|unknown|Paused/.test(label)?'warn':/Done|Delivered|accepted|Installed|Connected/.test(label)?'ok':'cyan';
+const mono = a=>`<span class="monogram ${a.source==='Hermes'?'violet':''}">${a.name.slice(0,2)}</span>`;
+const initials = ()=>db.tier==='Personal'?'President':db.user;
+const viewer = ()=>initials()==='Observer';
+const locked = id=>id==='phone'&&db.paired.some(x=>x.name==='Android'&&x.revoked);
+const readonly = id=>viewer()||id==='phone'&&!db.paired.some(x=>x.name==='Android'&&x.control&&!x.revoked);
+const askFor = name=>pending().find(a=>a.agent===name);
+const targetName = a=>`${a.name} · ${a.source} · ${a.key}`;
+// A goal retains its original chief. One task can pass work to a peer in the same thread.
+function initialGoals() {
+  return [
+    {id:'uploads',title:'Fix duplicate uploads',workers:['Echo','Atlas'],asks:['tests'],age:4,
+      brief:'Find the retry failure and verify a fix on Android.',
+      thread:[
+        ['Vela','Echo','Delegation','Trace the retry after a timeout. Keep the original upload intact.','32m'],
+        ['Vela','Atlas','Handoff','Use the Lab session to collect the Android fixture for Echo.','27m'],
+        ['Atlas','Echo','Finding','The delayed response starts a second request. I’ve shared the trace.','22m'],
+        ['Echo','Atlas','Commission','Please run the retry suite against my patch and report both request counts.','11m'],
+        ['Echo','Vela','Finding','Retries now reuse the original upload key. Atlas has the fixture and patch.','8m'],
+        ['Atlas','Vela','Escalation','Hermes requires the President’s permission to run the test command.','4m']
+      ],
+      done:[
+        ['Atlas','Reproduced the duplicate','Android trace · Run 07\n00.0 s   POST upload A\n05.0 s   Timeout\n05.2 s   POST upload B\n05.4 s   A and B accepted\n\nTwo upload keys for the same file.','22m'],
+        ['Echo','Patched retry identity','ANT-41 · retry.ts\n− retry(file, newKey())\n+ retry(file, originalKey)\n\nThe fixture now reuses one key after a timeout. The patch has not been merged.','8m']
+      ]},
+    {id:'review',title:'Review PR #42',workers:[],asks:['round'],age:8,brief:'Decide whether PR #42 needs another fix round.',
+      done:[['Vela','Checked PR #42','Seven checks passed. Reviewers flagged duplicate uploads on timeout.','8m']]},
+    {id:'release',title:'Prepare the release',workers:['Nova','Orbit'],asks:['release','docs'],age:27,
+      brief:'Check release gates and rebuild the docs preview.',
+      done:[['Nova','Audited the release gates','The release branch has Android smoke, signing and sync checks available. Required gates are still open.','36m']]},
+    {id:'maps',title:'Refresh transit maps',workers:['Pico','Coda','Mira'],asks:['stalled'],age:12,
+      brief:'Refresh overlays and check route changes before review.',
+      done:[['Pico','Rebased map changes','CITY-38 · The rebase completed without conflicts. The review is paused.','53m']]},
+    {id:'chat',title:'Ship thread search',workers:['Vale','Luna','Sage'],asks:['note'],age:6,
+      brief:'Finish search and unread counts. Prepare release copy.',
+      done:[['Vale','Indexed thread titles','CHAT-23 · Search returned all 18 expected conversations. Empty query and pagination passed.','18m']]}
+  ].map(g=>({...g,chief:'Vela',project:agent(g.workers[0]||'Vela').project,paused:false,events:[]}));
+}
+const goalBy=key=>db.goals.find(g=>g.id===key);
+const goalFor=i=>db.goals.find(g=>g.asks.includes(i.id));
+const goalAsks=g=>pending().filter(i=>g.asks.includes(i.id));
+const visibleGoals=()=>db.goals.filter(g=>db.sources.includes(agent(g.chief).source)||g.workers.some(n=>dir().includes(agent(n))));
+const askBy=key=>asks.find(i=>i.id===key);
+const recommendations={
+  round:'Start the round. Wait for tests before merging.',
+  tests:'Allow this run once. It checks the patch against the failing fixture.',
+  release:'Require Android smoke and sync regression for this change.',
+  stalled:'Resume from the last comment after checking the rebase.',
+  docs:'Allow once to check the links before publishing.',
+  note:'Try “Uploads resume where they left off after a restart.”'
+};
+function uploadReport() {
+  const result=goalBy('uploads').result;
+  if(result) return result;
+  const ask=askBy('tests');
+  if(unavailable(ask)) return 'Echo patched the retry. Hermes is unavailable, so verification status may be stale.';
+  if(ask.status==='elsewhere') return 'Hermes closed the prompt elsewhere. I’m waiting for the run details.';
+  if(ask.status==='unknown'||ask.status==='checking') return 'I’m checking the original Hermes approval before continuing.';
+  if(ask.status==='accepted') return 'Hermes received your answer. I’m checking the result with Atlas.';
+  return goalAsks(goalBy('uploads')).length?
+    'Echo patched the retry. Atlas needs your approval to verify it in Hermes.':
+    'Echo patched the retry. Verification is still open.';
+}
+function recordUploadResult(item) {
+  const g=goalBy('uploads');
+  if(g.result) return;
+  const ran=item.answer==='Allow once';
+  g.age=0;
+  agent('Atlas').state='Idle';
+  agent('Echo').state='Done';
+  if(ran) g.done.push(['Atlas','Verified the retry fix',`${item.command}\n\nPASS · timeout retry\nBefore   2 requests, 2 files\nAfter    2 requests, 1 file\n\n1 suite passed · 0 failures`,'Now']);
+  g.events.push(['Atlas','Vela','Finding',ran?'The retry passed. Two requests now store just one file.':'Permission denied. I skipped the run.','Now']);
+  g.result=ran?'Echo fixed the duplicate and Atlas verified it. Both requests now save one file. The patch is ready for review.':
+    'Echo prepared the patch. You denied the test run, so the fix remains unverified.';
+  journal(item.device,'Vela','Chief report',g.result,'Reply seen',g.title,'Vela');
+  renderAll();
+}
+
+let asks,receipts,views,nextOutcome,edge,db,timers=new Set();
+function later(callback,ms) {
+  const timer=setTimeout(()=>{timers.delete(timer);callback()},ms);
+  timers.add(timer);
+}
+const defaultFilters=()=>({byAgent:'All agents',byProject:'All projects',byState:'All states',order:'Deadline',grouping:'None'});
+function view(tab='agents',selected=null) {
+  return {tab,selected,review:false,draft:'',checks:[],answer:'',modal:'',section:'',query:'',search:'',filter:'All states',sort:'By project',group:'All sources',
+    person:tab==='agents'?db.chief:'',directory:false,expanded:new Set(['ANT','uploads','Echo','Atlas']),
+    goal:'',worker:'',lens:'Thread',inboxMode:'Stack',focused:'',filters:defaultFilters(),project:'All projects',category:'All',term:'',policy:'Vela',panelText:'',panel:null,metric:'',deep:'',drafts:{},task:null};
+}
+function reset() {
+  for (const timer of timers) clearTimeout(timer);
+  timers.clear();hold=null;
+  asks=samples.map(item=>({...item,status:item.kind==='ask'?'pending':'info'}));
+  receipts=[
+    {id:'summary',source:'Infinitary',agent:'Vela',title:'Request a second review for PR #31?',answer:'Request review',device:'phone',time:new Date(Date.now()-39*60000)},
+    {id:'lint',source:'Hermes',agent:'Atlas',title:'Check the upload package for lint errors?',answer:'Allow once',command:'npm run lint -- uploads',device:'mac',time:new Date(Date.now()-82*60000)}
+  ];
+  edge={};
+  db={
+    agents:roster.map(([name,source,project,key,task,state,role,spend,quota])=>({name,source,project,key,task,state,role,spend,quota})),
+    sources:[...known],chief:'Vela',messages:[],log:[],serial:410,
+    panels:[{title:'Release checks',kind:'ANT',pinned:true}],installed:[],
+    paired:[{name:'Mac',control:true},{name:'Android',control:true},{name:'Linux',control:false}],
+    rules:{},tier:'Personal',user:'President',theme:'Night',motion:true,readback:false,review:false,undo:'3 seconds',mic:{mac:false,phone:false},
+    urgency:'All asks',quiet:false,start:'22:00',end:'07:00',hide:true,retention:'30 days',voice:'Calm',shared:true
+  };
+  for(const a of db.agents) db.rules[a.name]={send:true,create:true,read:a.name==='Vela',notify:true};
+  for(const r of [...receipts].reverse()) journal(r.device,r.agent,'Decision',r.answer,'Decision accepted',r.title);
+  db.goals=initialGoals();
+  views={phone:view(),mac:view()};
+  nextOutcome='ok';
+  renderAll(true);
+}
+function journal(id,name,kind,content,result,detail='',actor=initials()) {
+  const entry={seq:++db.serial,device:id,agent:name,kind,content,result,detail,actor,time:timeText(new Date())};
+  db.log.unshift(entry);
+  return entry;
+}
+function pending() {
+  if(edge.empty) return [];
+  return asks.filter(i=>i.kind==='ask'&&db.sources.includes(i.source)&&!['accepted','elsewhere'].includes(i.status))
+    .sort((a,b)=>(a.expiry??Infinity)-(b.expiry??Infinity)||b.age-a.age);
+}
+function selectFirst(tab) {
+  return tab==='receipts'?receipts[0]?.id:pending().find(i=>!unavailable(i))?.id;
+}
+function health() {
+  return `<div class="health">${db.sources.map(s=>`<button data-action="section" data-key="sources" class="stat ${unavailable({source:s})?'warn':''}">${s}${s==='Hermes'&&edge.auth?' expired':unavailable({source:s})?' stale':''}</button>`).join('')}
+    ${glyph('refresh','refresh','Refresh sources')}</div>`;
+}
+function nav(tab,phone=false) {
+  return `<nav class="nav">${Object.keys(tabs).map(key=>
+    `${phone&&key==='cockpit'?'<button class="new" aria-label="New task" title="New task" data-action="new">'+icon('plus')+'</button>':''}
+    <button data-action="go" data-key="${key}" ${key===(tab==='receipts'?'more':tab)?'aria-current="page"':''}>${icon(key)}${tabs[key]}${key==='inbox'&&pending().length?`<span class="navcount">${pending().length}</span>`:''}</button>`).join('')}</nav>`;
+}
+const toolsBar = mac=>`<div class="tools"><button class="icon-btn" data-action="search" aria-label="Search" title="Search · ⌘K">${icon('search')}${mac?'<kbd>⌘K</kbd>':''}</button>${glyph('pushPreview','bell','Preview notification')}${mac?`<button class="new flex" aria-label="New task" title="New task · ⌘N" data-action="new">${icon('plus')}<span>New task</span></button>`:''}</div>`;
+function macBar(tab) {
+  return `<div class="macbar"><div class="lights"><i></i><i></i><i></i></div><div class="brand">${brand}</div>${nav(tab)}${toolsBar(true)}</div>`;
+}
+function heading(id,title,back='',tools='') {
+  return `<div class="heading">${back?glyph(back,'back','Back'):''}<h1 class="grow">${title}</h1>${tools}${id==='phone'?toolsBar(false):''}</div>`;
+}
+function split(id,show,side,main,wide=false) {
+  if(id==='phone') return show?main:side;
+  return `<div class="frame ${wide?'wide':''}">${side}${main}</div>`;
+}
+const askProject=i=>goalFor(i).project;
+const askState=i=>unavailable(i)?'Stale':i.status==='changed'?'Changed':
+  i.status==='unknown'?'Uncertain':i.status!=='pending'?'In progress':i.overdue?'Overdue':'Waiting';
+const filterCount=f=>['byAgent','byProject','byState'].filter(key=>f[key]!==defaultFilters()[key]).length;
+const groupName=(i,f)=>f.grouping==='Agent'?i.agent:f.grouping==='Project'?askProject(i):
+  f.grouping==='Task tree'?`${askProject(i)} › ${goalFor(i).title} › ${agent(i.agent).task}`:'';
+function filtered(f) {
+  const sorters={
+    Deadline:(a,b)=>(a.expiry??Infinity)-(b.expiry??Infinity)||b.age-a.age,
+    Age:(a,b)=>b.age-a.age,Agent:(a,b)=>a.agent.localeCompare(b.agent),Project:(a,b)=>askProject(a).localeCompare(askProject(b))
+  };
+  return pending().filter(i=>(f.byAgent==='All agents'||i.agent===f.byAgent)&&
+    (f.byProject==='All projects'||askProject(i)===f.byProject)&&(f.byState==='All states'||askState(i)===f.byState))
+    .sort((a,b)=>groupName(a,f).localeCompare(groupName(b,f))||sorters[f.order](a,b));
+}
+function filters(s) {
+  const f=s.filterDraft;
+  const select=(name,label,list)=>field(label,choice('inbox-'+name,f[name],list,label));
+  const count=filterCount(f);
+  return `${select('byAgent','Agent',['All agents',...new Set(asks.filter(i=>i.kind==='ask').map(i=>i.agent).sort())])}
+    ${select('byProject','Project',['All projects',...projects])}
+    ${select('byState','State',['All states','Waiting','Overdue','Stale','Changed','Uncertain','In progress'])}
+    ${select('order','Sort by',['Deadline','Age','Agent','Project'])}
+    ${select('grouping','Group by',['None','Agent','Project','Task tree'])}
+    <div class="lineup spread">${count?link('resetFilters','Clear · '+count):''}
+      ${btn('applyFilters','Show '+filtered(f).length+' asks','','primary')}</div>`;
+}
+function inboxTools(id,s) {
+  const n=filterCount(s.filters),late=pending().filter(i=>i.overdue).length;
+  const risk=[late?late+' overdue':'',stale()?'Partial read · stale sources':''].filter(Boolean);
+  return `<div class="filterbar cluster">${segment('layout',['Stack','List'],s.inboxMode)}
+    ${btn('filters',icon('demo')+' Filter'+(n?' · '+n:''))}
+    ${n?link('clearFilters','Clear'):''}
+    ${risk.length?`<span class="risk warn">${icon('alert')} ${risk.join(' · ')}</span>`:''}
+    </div>`;
+}
+function emptyQueue(s) {
+  return !db.sources.length?blank('Infinitary','Connect a source','Bring your first agent into Anteroom.',btn('section','Add source','sources','primary')):
+    pending().length?blank('search','No matching asks','Change the filters to see more decisions.',btn('clearFilters','Clear filters')):
+    stale()?center('offline','Incomplete inbox','A source is unavailable. Check connections before relying on this list.','warn'):
+    center('passed','All clear','No pending asks from connected sources.','ok');
+}
+function queue(id,s) {
+  const past=s.tab==='receipts',rows=past?receipts:filtered(s.filters);
+  let group='';
+  const list=rows.map(i=>{
+    const g=past?'':groupName(i,s.filters);
+    const label=g===group?'':sub(esc(g));
+    group=g;
+    return label+row(i,s);
+  }).join('');
+  return `<div class="queue"><div class="heading"><div class="lineup spread"><h1>${past?'Receipts':`Needs you <span class="count">${rows.length}</span>`}</h1>
+    ${id==='phone'?toolsBar(false):past?hint('Newest first'):health()}</div>
+    ${past?hint('Confirmed by the source'):inboxTools(id,s)}</div>
+    <div class="list" data-scroll="queue">${list||(past?blank('receipts','No decisions yet','Confirmed answers will appear here.'):emptyQueue(s))}</div></div>`;
+}
+function deck(id,s,rows) {
+  const i=askBy(s.selected),index=rows.indexOf(i);
+  const group=i?groupName(i,s.filters):'';
+  const next=index<rows.length-1;
+  const body=detail(id,s).replace(/<button class="icon-btn close".*?<\/button>/,'');
+  return `<section class="page deck">
+    <div class="deckhead">${heading(id,`Needs you <span class="count">${rows.length}</span>`,'',id==='mac'?health():'')}
+      ${inboxTools(id,s)}</div>
+    ${i?`<div class="browsing lineup spread">
+      ${btn('pageAsk',icon('back')+' Prev',-1,'',index<=0)}
+      <span class="sub">${index<0?'Answered':(index+1)+' of '+rows.length}</span>
+      ${btn('pageAsk','Next '+icon('arrow'),1,'',!next)}</div>
+      <div class="deckbody ${next?'hasnext':''}"><div class="inspector">
+        <div class="detail" data-scroll="card-${i.id}-${s.review}">
+        ${group?sub(esc(group)):''}${body}</div></div></div>`:
+      `<div class="scroll">${emptyQueue(s)}</div>`}
+    </section>`;
+}
+function focusAsk(s,key,sheet=false) {
+  s.focused=key;
+  clearReview(s,sheet?key:null);
+}
+function androidBar() {
+  const time = new Date().toLocaleTimeString('en-US',{hour:'numeric',minute:'2-digit'}).split(' ')[0];
+  return `<div class="statusbar" aria-hidden="true">${time}
+    <svg viewBox="0 0 68 16" fill="currentColor"><path d="M1 14 13 2v12Zm17-9Q26-1 34 5l-8 9Z" fill="currentColor" stroke="none"/>
+    <rect x="41" y="3" width="21" height="10" rx="2"/><path d="M65 7v2"/>
+    <rect x="43" y="5" width="15" height="6" rx="1" fill="currentColor" stroke="none"/></svg></div>`;
+}
+function expiry(item) {
+  if(item.overdue) return `<span class="clock urgent">${icon('clock')}${item.overdue}m overdue</span>`;
+  if(!item.expiry) return '';
+  const t = item.expiry===60 ? '1h' : item.expiry+'m';
+  return `<span class="clock ${item.expiry<=15?'urgent':'warn'}">${icon('clock')}${t} left</span>`;
+}
+function rowStatus(item) {
+  if(unavailable(item)) return reason(item);
+  if(item.status==='sending') return 'Sending…';
+  if(item.status==='checking') return 'Checking…';
+  if(item.status==='unknown') return 'Outcome unknown';
+  if(item.status==='changed') return 'Card changed, reload';
+  return '';
+}
+function row(item, state) {
+  const past = state.tab==='receipts';
+  const active = (state.selected||state.focused)===item.id;
+  const disabled = !past && unavailable(item);
+  const status = past?'':rowStatus(item);
+  let footer;
+  if (past) {
+    footer = `<span class="ok receipt-answer">${icon('passed')}${escapeText(item.answer)}</span><span>${icon(item.device)}${devices[item.device]}</span>`;
+  } else if (status) {
+    footer = `<span class="warn">${icon(disabled?'offline':'alert')}${status}</span>`;
+  } else {
+    footer = `<span class="${item.type==='pause'?'warn':''}">${icon(item.type)}${kinds[item.type]}</span>${expiry(item)}`;
+  }
+  return `<button class="row ${active?'active':''}" data-action="open" data-id="${item.id}" ${disabled?'disabled':''} ${active?'aria-current="true"':''}>
+    ${avatar(item)}<span class="row-copy">
+      <span class="meta"><b>${item.source}</b><span class="sep">·</span>${item.agent}<time>${past?timeText(item.time):item.age+'m ago'}</time></span>
+      <span class="row-title">${item.title}</span><span class="kind">${footer}</span>
+    </span>${icon('right','chevron')}</button>`;
+}
+function center(symbol,title,description,color='soft') {
+  return `<div class="center"><div class="medallion ${color}">${icon(symbol)}</div><h2>${title}</h2><p>${description}</p></div>`;
+}
+const button = (action,label,cls='',attrs='') => `<button class="action ${cls}" data-action="${action}" ${attrs}>${label}</button>`;
+function detailHeader(item, live=false) {
+  return `<div class="detail-head">${avatar(item)}
+    <div><strong>${item.agent}</strong><span class="soft">${item.source}${live?' · '+item.age+'m ago':''}</span></div>
+    ${live?expiry(item):''}
+    <button class="icon-btn close" data-action="close" aria-label="Close detail">${icon('close')}</button></div>`;
+}
+function command(item) {
+  return item.command?`<pre><span class="eyebrow">${icon('terminal')} Shell command</span>${item.command}</pre>`:'';
+}
+function evidence(item) {
+  if (item.type==='decision') return `<div class="evidence">${icon('pr')}<div>
+    <b>PR #42 · Resume interrupted uploads</b>
+    <div class="info"><span class="ok">${icon('passed')}7 checks passed</span>
+    <span>${icon('comment')}${item.updated?'1 comment':'2 comments'}</span></div>
+  </div></div>`;
+  return command(item);
+}
+function options(item,state) {
+  if(item.type==='terminal') return `<div class="pair">
+    ${button('choose',icon('close')+' Deny','','data-index="0"')}
+    ${button('choose',icon('check')+' Allow once','primary','data-index="1"')}</div>`;
+  if(item.type==='checks') return `
+    <div class="fields">${item.options.map((name,i)=>`<label class="option"><input type="checkbox" value="${i}" ${state.checks.includes(i)?'checked':''}>${name}</label>`).join('')}</div>
+    ${button('review','Review selection '+icon('arrow'),'primary',state.checks.length?'':'disabled')}`;
+  if(item.type==='pen') return `
+    <label class="fields"><span class="eyebrow">Release note</span>
+      <textarea rows="4" maxlength="320" placeholder="Write your answer…" spellcheck="false" autocomplete="off">${escapeText(state.draft)}</textarea></label>
+    ${button('review','Review answer '+icon('arrow'),'primary',state.draft.trim()?'':'disabled')}`;
+  const suggested = item.type==='decision'?`<small>${icon('star')}Recommended</small>`:'';
+  return `<div class="eyebrow">Your decision</div>
+    ${button('choose',icon(item.type==='decision'?'pr':'play')+item.options[0]+suggested+icon('right'),'primary pick','data-index="0"')}
+    ${button('choose',icon('pause')+item.options[1]+icon('right'),'pick','data-index="1"')}`;
+}
+function fields(pairs) {
+  return `<div class="answer">${pairs.map(([label,value],i)=>`
+    <div class="${i?'rule':''}"><span class="eyebrow">${label}</span><strong>${escapeText(value)}</strong></div>`).join('')}</div>`;
+}
+function recommendation(item) {
+  const g=goalFor(item);
+  if(!g) return '';
+  return `<div class="advice"><div class="lineup spread"><b>${icon('star')} ${g.chief} recommends</b>
+    ${link('goal',g.project+' · Goal '+icon('right'),g.id)}</div>
+    ${item.updated?'Review the new offer before relying on my earlier advice.':recommendations[item.id]}</div>`;
+}
+function details(item,state,id) {
+  if(state.review) return `${detailHeader(item,true)}
+    <div class="context rule"><div class="eyebrow">${icon('shield')}Review decision</div>
+      <h2>${item.title}</h2><p>${item.body}</p></div>
+    ${command(item)}
+    ${fields([['Your answer',state.answer],['Send to',item.agent+' · '+item.source]])}
+    <div class="actions"><div class="pair">
+      ${button('back','Back')}${button('confirm','Confirm '+icon('arrow'),'primary')}</div>
+      <div class="note">${icon(id)}As ${initials()} from ${devices[id]}</div></div>`;
+  const timeout = item.timeout || (item.expiry?'If time runs out, the command won’t run.':'');
+  return `${detailHeader(item,true)}
+    <div class="context rule">
+      <div class="eyebrow">${icon(item.type)}${kinds[item.type]}${item.source==='Infinitary'?' · Native card':''}${item.updated?' · Updated':''}</div>
+      <h2>${item.title}</h2><p>${item.body}</p>
+    </div>
+    ${evidence(item)}
+    ${recommendation(item)}
+    ${timeout?`<div class="note">${icon('clock')}${timeout}</div>`:''}
+    <div class="actions">${options(item,state)}
+      <div class="note">${icon('shield')}You’ll review before sending.</div>
+      ${state.tab==="inbox"?link("chat",icon("comment")+" Open "+item.agent+" thread",item.agent):""}
+    </div>`;
+}
+function receipt(item, justAnswered) {
+  const summary = `${item.actor||'President'} · ${devices[item.device]} · ${timeText(item.time)}`;
+  return `${detailHeader(item)}
+    <div class="result"><div class="medallion ok">${icon('check')}</div>
+      <h2>Decision accepted</h2><p>${item.title}</p></div>
+    ${command(item)}
+    ${fields([['Answer',item.answer],['Answered by',summary],['Delivery','Reply seen · source confirmed'+(item.op?' · op '+item.op:'')]])}
+    <div class="actions">${justAnswered ? button('receipts',icon('receipts')+' View receipts') : ''}
+      ${button('inbox','Back to inbox','primary')}</div>`;
+}
+function outcome(item) {
+  const from = devices[item.device];
+  const statuses = {
+    sending:['Sending decision','Waiting for '+item.source+' to confirm the answer from '+from+'.','refresh'],
+    checking:['Checking status','Reading the original decision from '+item.source+'.','refresh'],
+    unknown:['Outcome unknown','No confirmation arrived. Check the original decision before taking any further action.','alert','check','Check status'],
+    elsewhere:['Already answered elsewhere','The original app answered first. Your choice was not applied.','passed','inbox','Back to inbox'],
+    changed:['Card changed, reload','The request changed before confirmation. Review the new version to decide.','refresh','reload','Reload card'],
+    offline:[reason(item),'Saved details only. Reconnect or check Devices & sync.','offline','inbox','Back to inbox']
+  };
+  const [title,text,symbol,action,label] = statuses[unavailable(item)?'offline':item.status];
+  return `${detailHeader(item)}
+    <div class="result"><div class="medallion ${action?'warn':'soft'}">${icon(symbol,action?'':'spin')}</div>
+    <h2>${title}</h2><p>${text}</p></div>
+    ${fields([['Request',item.title],...(item.status==='unknown'?[['Attempted answer',item.answer]]:[])])}
+    <div class="actions">${action?button(action,label,'primary'):''}</div>`;
+}
+function detail(id,state) {
+  const past = state.tab==='receipts';
+  const item = (past?receipts:asks).find(it=>it.id===state.selected);
+  if(!item) return '';
+  if(past||item.status==='accepted') return receipt(item,!past);
+  if(unavailable(item)||item.status!=='pending') return outcome(item);
+  if(item.source==='Infinitary'&&edge.renderer) return detailHeader(item,true)+box('<div class="sub warn">Renderer missing · card v2</div><h3>'+item.title+'</h3><p>'+item.body+'</p><p>Read only. Open the original card in Infinitary to act.</p>');
+  if(readonly(id)) return detailHeader(item,true)+box('<h3>'+item.title+'</h3><p>'+item.body+'</p>')+evidence(item)+recommendation(item)+banner('Read only · ask the owner for control.');
+  return details(item,state,id);
+}
+
+
+const ago=n=>n?n+'m ago':'Just now';
+const workerAge=(g,n)=>db.messages.some(m=>m.name===n)||g.result?0:
+  ({Echo:8,Atlas:4,Nova:36,Pico:53,Coda:12,Mira:21,Sage:14,Vale:18,Luna:6,Orbit:27})[n]??g.age;
+const workerState=a=>unavailable(a)?'Offline':a.name==='Atlas'&&goalBy('uploads').result?(askBy('tests').answer==='Allow once'?'Done':'Blocked'):status(a);
+function goalState(g) {
+  if(g.paused) return 'Paused';
+  if(goalAsks(g).some(unavailable)) return 'Stale';
+  if(goalAsks(g).length) return 'Waiting';
+  if(g.result) return askBy('tests').answer==='Allow once'?'Done':'Blocked';
+  if(unavailable(agent(g.chief))||g.workers.some(n=>unavailable(agent(n)))) return 'Stale';
+  if(g.workers.some(n=>status(agent(n))==='Stuck on limit')) return 'Stuck on limit';
+  if(g.workers.length&&g.workers.every(n=>status(agent(n))==='Done')) return 'Done';
+  return g.workers.some(n=>status(agent(n))==='Working')?'Working':'In review';
+}
+const activity=(state,time)=>`<small><i class="dot ${stateColor(state)}"></i>${state} · ${ago(time)}</small>`;
+function branches(s) {
+  const expanded=k=>s.expanded.has(k);
+  const toggle=k=>`<button class="fold" data-action="fold" data-key="${k}" aria-expanded="${expanded(k)}" aria-label="${expanded(k)?'Collapse':'Expand'} ${k}">${icon(expanded(k)?'down':'right')}</button>`;
+  const goals=visibleGoals();
+  return projects.map(p=>{
+    const list=goals.filter(g=>g.project===p);
+    if(!list.length) return '';
+    const waiting=list.flatMap(goalAsks).length,time=Math.min(...list.map(g=>g.age));
+    return `<div class="branch">
+      <button class="projectrow" data-action="fold" data-key="${p}" aria-expanded="${expanded(p)}">
+        ${icon(expanded(p)?'down':'right')}<b>${p}</b><span class="grow">${list.length} goal${list.length>1?'s':''}</span>
+        ${activity(waiting?'Waiting':goalState(list[0]),time)}</button>
+      ${expanded(p)?list.map(g=>`<div class="bough">
+        <div class="treeitem ${s.goal===g.id?'active':''}">${toggle(g.id)}
+          <button class="grow" data-action="goal" data-key="${g.id}"><strong>${esc(g.title)}</strong>
+          ${activity(goalState(g),g.age)}${g.chief!==db.chief?hint('Chief · '+g.chief):''}</button>
+          ${icon('right','chevron')}</div>
+        ${expanded(g.id)?g.workers.map(n=>{
+          const a=agent(n),state=workerState(a),time=workerAge(g,n);
+          return `<div class="bough"><button class="treeitem taskrow" data-action="fold" data-key="${n}" aria-expanded="${expanded(n)}">
+            ${icon(expanded(n)?'down':'right')}<span class="grow">${esc(a.task)}${activity(state,time)}</span></button>
+            ${expanded(n)?`<button class="workerrow ${s.worker===n?'active':''}" data-action="worker" data-key="${n}">
+              ${mono(a)}<span class="grow"><b>${n}</b> · ${a.source}${activity(state,time)}</span>${icon('right','chevron')}</button>`:''}</div>`;
+        }).join('')||`<div class="solo">${hint(g.chief+' · Chief review')}${activity(goalState(g),g.age)}</div>`:''}</div>`).join(''):''}
+    </div>`;
+  }).join('')||blank('agents','No open projects','Start a task or connect another source.',btn('section','Sources','sources'));
+}
+function tree(id,s) {
+  return `<div class="treebar lineup spread"><span class="sub">Projects</span>${link('directory',icon('agents')+' Directory')}</div>
+    <div class="tree">${branches(s)}</div>`;
+}
+function chiefHeader(id,a) {
+  return `<div class="chiefhead lineup">
+    <button class="orbit" data-action="section" data-key="chief" aria-label="Choose chief of staff">${icon(a.source)}</button>
+    <div class="grow"><div class="sub cyan">Chief of staff</div>
+      <button class="chiefname" data-action="section" data-key="chief">${a.name} ${icon('down')}</button></div>
+    ${btn('live',icon('wave')+' Live call',a.name,'callbtn',readonly(id))}</div>
+    <div class="scope">${a.source} · ${a.key} · All projects${a.source==='Infinitary'?' · Full autonomy':''}</div>`;
+}
+function chiefSummary(s) {
+  const goals=visibleGoals(),g=goals[0],note=asks.find(i=>i.kind==='note'&&db.sources.includes(i.source));
+  const own=goals.filter(g=>g.chief===s.person);
+  const lead=own.find(g=>g.id==='uploads')||own[0];
+  return `<div class="brief stack dense">
+    <div class="lineup spread"><span class="sub cyan">${icon('star')} ${lead?.result?'Chief report':'Latest summary'}</span>${hint(lead?ago(lead.age):'Now')}</div>
+    <p>${lead?.id==='uploads'?uploadReport():lead?esc(lead.brief):'I’m ready for new requests across all projects.'}</p>
+    ${goals.some(g=>g.chief!==s.person)?hint('Open goals stay with '+[...new Set(goals.filter(g=>g.chief!==s.person).map(g=>g.chief))].join(', ')+'.'):''}
+    ${note?`<div class="fyi"><b>FYI</b> ${note.agent} · ${note.title}</div>`:''}
+    ${g?`<div class="cluster">${link('goal','Goal thread '+icon('arrow'),(lead||g).id)}${link('completed',icon('passed')+' Completed',(lead||g).id)}</div>`:''}
+    </div>`;
+}
+function evidenceLinks(g,worker='') {
+  return g.done.map(([name,title,,time],i)=>!worker||worker===name?
+    pick('evidence',i,'passed',title,`${name} · ${agent(name).source} · ${time} · View evidence`):'').join('');
+}
+function timeline(g,worker) {
+  const lines=g.thread||g.workers.map(n=>[g.chief,n,'Delegation',agent(n).task+'. '+g.brief,'Earlier'])
+    .concat(g.done.map(([n,t,,time])=>[n,g.chief,'Finding',t,time]));
+  const entries=[...lines,...g.events].filter(([from,to])=>!worker||[from,to].includes(worker));
+  return `<div class="timeline">${entries.map(([from,to,kind,body,time])=>
+    `<article><div class="lineup spread"><strong>${from} ${icon('arrow')} ${to}</strong>${hint(time)}</div>
+    <span class="sub ${kind==='Escalation'?'warn':'cyan'}">${kind}</span><p>${esc(body)}</p></article>`).join('')}
+    ${worker?'':`<article class="report"><span class="sub cyan">${g.chief} → President · ${g.result?'Chief report':'Progress'}</span>
+    <p>${esc(g.id==='uploads'?uploadReport():g.done.map(d=>d[1]).join('. ')||'I’ll report when the first check is complete.')}</p></article>`}</div>`;
+}
+function goalPage(id,s,g) {
+  const a=agent(s.worker),state=goalState(g);
+  const select=pick('goal',g.id,'back',g.title,'Return to goal');
+  const askLinks=goalAsks(g).filter(i=>!a||a.name===i.agent).map(i=>pick('ask',i.id,i.source,i.title,
+    `${i.agent} · ${rowStatus(i)||'Open in Inbox'}`)).join('');
+  const head=`<div class="lineup spread">${link('home',icon('back')+' '+db.chief+' · Chat')}
+    ${!a?btn('pauseGoal',icon(g.paused?'play':'pause')+(g.paused?' Resume delegation':' Pause delegation'),g.id,'',readonly(id)||edge.conflict||edge.network):''}</div>
+    <div class="cluster spread"><span class="sub">${icon('shield')} Private · ${g.project}</span>${badge('Chief '+g.chief,'cyan')}</div>
+    <h2>${esc(g.title)}</h2>
+    ${g.paused?banner('Delegation paused. No new assignments through Anteroom. Existing jobs can continue at the source.'):''}`;
+  if(a) {
+    const why=blocked(a)|| (readonly(id)?'Read only':'');
+    return `<div class="stack goalpage">${head}
+      ${box(`<div class="lineup">${mono(a)}<h3 class="grow">${a.name}</h3>${badge(workerState(a),stateColor(workerState(a)))}</div>
+      ${hint(`${a.source} · ${a.key} · ${ago(workerAge(g,a.name))}`)}<p>${esc(a.task)}</p>
+      ${btn('steer',icon('arrow')+' Steer '+a.name,a.name,'primary',!!why)}${why?hint(why):''}`)}
+      ${sub('Evidence')}${evidenceLinks(g,a.name)||hint('No evidence submitted yet.')}
+      ${askLinks}${sub('Worker thread')}${timeline(g,a.name)}
+      ${db.messages.filter(m=>m.name===a.name).map(messageHTML).join('')}${select}</div>`;
+  }
+  return `<div class="stack goalpage">${head}
+    <div class="cluster">${badge(state,stateColor(state))}${hint([g.chief,...g.workers].join(' · '))}</div>
+    <p>${esc(g.brief)}</p>
+    <div class="cluster">${segment('lens',['Thread','Completed'],s.lens)}
+    ${s.lens==='Completed'&&visibleGoals().length>1?choice('goalSelect',g.id,visibleGoals().map(x=>[x.id,x.project+' · '+x.title]),'Completed by goal'):''}</div>
+    ${s.lens==='Completed'?`${sub(g.done.length+' completed · '+g.chief)}${evidenceLinks(g)||hint('Nothing completed yet.')}
+      ${g.result?box(`<h3>${g.chief} · Chief report</h3><p>${esc(g.result)}</p>`):''}`:
+      `${askLinks}${timeline(g)}${g.workers.length?sub('Workers'):''}${g.workers.map(n=>pick('worker',n,agent(n).source,n,agent(n).task)).join('')}`}
+    </div>`;
+}
+function agents(id,s) {
+  if(s.directory) return directory(id,s);
+  const a=agent(s.person),phone=id==='phone',g=goalBy(s.goal);
+  const draft=s.drafts[a.name]??={text:'',file:''};
+  const why=blocked(a)||(readonly(id)?'Read only':'');
+  const summary=chiefSummary(s);
+  const messages=db.messages.filter(m=>m.name===s.person);
+  const chat=phone&&!s.history&&!g;
+  const ask=asks.find(i=>i.kind==='ask'&&i.agent===a.name&&!edge.empty&&db.sources.includes(i.source));
+  const side=`<div class="side trunk">${heading(id,'Agents')}<div class="scroll" data-scroll="tree">${tree(id,s)}</div></div>`;
+  const conversation=`${phone?link('home',icon('back')+' Projects'):''}
+    ${a.name==='Vela'&&db.sources.includes('Infinitary')?messageHTML({mine:true,actor:'President',device:'mac',result:'Delivered',time:'Earlier',text:'Fix duplicate uploads. Verify the retry on Android.'}):''}
+    ${summary}
+    ${ask?`<div class="chatask stack dense">${s.inline?detail(id,s).replace(/<button class="icon-btn close".*?<\/button>/,''):
+      pick('inline',ask.id,ask.source,ask.title,ask.status==='accepted'?'Decision accepted':'Open inline · '+kinds[ask.type])}</div>`:''}
+    ${messages.map(messageHTML).join('')}`;
+  return split(id,true,side,`<section class="thread chiefpane pane">
+    ${phone?heading(id,'Agents','',glyph('history','comment','Chief conversation')):''}
+    ${chiefHeader(id,a)}
+    <div class="scroll history" data-scroll="${g?'goal-'+g.id+(s.worker||s.lens):chat?'overview':'history'}">
+      ${g?goalPage(id,s,g):chat?summary+tree(id,s):conversation}
+    </div>
+    ${why?banner(why+' · messages paused. '+(unavailable(a)?link('go','Open Inbox','inbox'):'')):
+      `<div class="composer stack dense">${composer(id,s,draft,false,a)}</div>`}
+    </section>`);
+}
+function showGoal(s,key,worker='',lens='Thread') {
+  s.goal=key;s.worker=worker;s.lens=lens;s.directory=false;s.autoScroll=false;
+  s.person=db.chief;s.record=null;s.inline=false;
+  const g=goalBy(key);
+  s.expanded.add(g.project);s.expanded.add(key);
+  if(worker) s.expanded.add(worker);
+  clearReview(s);
+}
+
+function agentRow(a,active=false,extra='') {
+  const label=unavailable(a)?'Offline':status(a);
+  return `<button class="pickrow ${active?'active':''}" data-action="chat" data-key="${a.name}">${mono(a)}
+    <span class="grow"><strong>${a.name}${a.name===db.chief?' · Chief':''}</strong><small>${a.key}${a.role==='session'?' profile':''} · ${esc(a.task)}</small>${extra?hint(extra):''}</span>
+    ${badge(label,stateColor(label))}</button>`;
+}
+function directory(id,s) {
+  const match=dir().filter(a=>(s.filter==='All states'||s.filter===(unavailable(a)?'Offline':status(a)))&&(s.group==='All sources'||s.group===a.source)&&
+    [a.name,a.key,a.source,a.task,a.project,a.role].join(' ').toLowerCase().includes(s.query.toLowerCase()));
+  const groups={};
+  for(const a of match) {
+    const name=a.role==='mate'?'Infinitary · First mate':s.sort==='By state'?status(a):s.sort==='A to Z'?'All agents':
+      a.source==='Infinitary'?'Infinitary · '+a.project:a.source==='Hermes'?'Hermes · '+a.key+' sessions':a.source;
+    (groups[name]??=[]).push(a);
+  }
+  const side=`<div class="side">${heading(id,'Directory','home')}<div class="directory">
+    <div class="stack dense">${input('query',s.query,'Find agents or tasks','search')}
+    <div class="lineup">${choice('group',s.group,['All sources',...new Set(dir().map(a=>a.source))],'Source filter')}
+    ${choice('filter',s.filter,['All states','Working','Waiting','Stuck on limit','Done','Idle','Offline'],'State filter')}</div>
+    <div class="lineup">${choice('sort',s.sort,['By project','By state','A to Z'],'Sort agents')}${btn('section',icon('star')+' Chief','chief')}</div></div>
+    <div class="scroll" data-scroll="directory">${Object.entries(groups).map(([title,list])=>sub(title)+
+      list.sort((a,b)=>a.name.localeCompare(b.name)).map(a=>agentRow(a,s.person===a.name)).join('')).join('')||
+      blank('agents','No matches','Try another name or state.',btn('clear','Clear filters'))}
+    ${!db.sources.length?btn('section','Connect a source','sources'):''}</div></div></div>`;
+  return split(id,s.person,side,s.person?thread(id,s,agent(s.person)):
+    center('agents','Choose an agent','Open a conversation, or go back to '+db.chief+' to see all projects.'));
+}
+function messageHTML(m) {
+  const label=m.mine?m.actor:m.name;
+  return `<div class="bubble ${m.mine?'mine':''}" ${m.streamId?'data-stream="'+m.streamId+'"':''}><div class="sub ${m.mine?'cyan':''}">${label} · ${m.time}</div>
+    <p>${esc(m.text)}${m.streaming?'<span class="cyan"> ▍</span>':''}</p>${m.file?hint(icon('clip')+' '+esc(m.file)):''}
+    ${m.mine?`<div class="hint"><span class="${stateColor(m.result)}">${m.spoken&&m.result.includes('Undo')?'Sent · '+link('undo','Undo 3 s',m.seq):m.result}</span> · ${devices[m.device]}${m.spoken?' → '+m.name:''} ${m.result==='Failed before send'?link('retry','Retry',m.seq):m.result.startsWith('Undo')?link('undo','Undo',m.seq):''}</div>`:''}</div>`;
+}
+function history(id,s,a) {
+  const ask=asks.find(i=>i.kind==='ask'&&i.agent===a.name&&!edge.empty);
+  const existing=db.messages.filter(m=>m.name===a.name);
+  const intro=a.fresh?'':messageHTML({mine:true,actor:'President',device:'mac',result:'Delivered',time:'Earlier',text:a.role==='mate'?'Catch me up on the upload fix.':'Where are we on '+a.task.toLowerCase()+'?'})+
+    messageHTML({name:a.name,text:ask?(a.name==='Vela'?'Seven checks passed on PR #42. The reviewers found one issue.':'One question is holding up '+a.task.toLowerCase()+'.'):
+    status(a)==='Stuck on limit'?'I paused at the usage limit. I’ll need more capacity to finish.':
+    `I’m tracking ${a.task.toLowerCase()} for ${a.project}. The latest notes are ready.`,time:'Earlier'});
+  const card=ask?`<div class="chatask stack">${detail(id,s).replace(/<button class="icon-btn close".*?<\/button>/,'')}</div>`:'';
+  return `${intro}${card}${existing.map(messageHTML).join('')}`;
+}
+function thread(id,s,a) {
+  const draft=s.drafts[a.name]??={text:'',file:''};
+  const why=blocked(a)||(readonly(id)?'Read-only device or role':'');
+  return `<section class="thread ${id==='mac'?'pane':''}">
+    <div class="lineup chathead">${id==='phone'?glyph('backAgents','back','Agents'):''}${mono(a)}
+    <div class="grow"><h3>${a.name}</h3>${hint(`${a.source} · ${a.key} · ${a.project}`)}</div>
+    ${link('live',icon('wave')+' Live<span> voice</span>',a.name)}${glyph('search','search','Search')}</div>
+    <div class="history scroll" data-scroll="history">${history(id,s,a)}</div>
+    ${why?banner(why+' · messages paused. '+(why==='Over quota'?'Check usage in Cockpit.':'')):
+    `<div class="composer stack dense">${composer(id,s,draft,false,a)}</div>`}
+  </section>`;
+}
+function composer(id,s,draft,task,a) {
+  const label=task?'Task instructions':'Message '+a.name;
+  const record=s.record?.task===task?s.record:null;
+  const attachment=draft.file?link('attachment',icon('clip')+draft.file+' ×'):'';
+  if(record) return `<div class="stack dense"><span class="cyan sub">${icon('mic')} ${task?'Dictation':record.action?'Spoken action':'Push-to-talk'} · ${task?esc(destination(s.task).label):a.name}</span>
+    <div class="copy" id="${id}Words">${esc(record.words||'…')}</div>
+    <div class="cluster">${btn('cancelRecord','Cancel')}${btn('finishRecord',task?'Use transcript':record.action?'Review action':'Release to send','','primary')}</div></div>`;
+  return `<textarea aria-label="${label}" data-bind="${task?'taskText':'chatText'}" rows="${task?4:2}" maxlength="1600" placeholder="${label}…" spellcheck="false">${esc(draft.text)}</textarea>
+    ${attachment}
+    <div class="lineup">${glyph('attachment','clip',draft.file?'Remove attachment':'Attach sample brief.txt')}
+      ${task?link('dictate',icon('mic')+' Dictate'):`<div class="ptt">${link('ptt',icon('mic')+(s.voiceSample?' Hold for action':' Hold to talk'))}${glyph('voiceSamples','down','Choose spoken message or action')}</div>`}
+      ${task?'':btn('post',db.review?'Review':'Send '+icon('arrow'),'','primary',!draft.text.trim())}</div>
+    ${task?hint('Dictate and edit before preview.'):hint(s.voiceSample?esc(s.voiceSample.words):(a.role==='crew'?'Steer ':'To ')+a.name+' · '+(db.review?'Review typed chat':'Release to send · Undo 3 s'))}`;
+}
+function taskTargets() {
+  const rows=[];
+  if(db.sources.includes('Infinitary')) {
+    for(const p of projects) rows.push(['mate-'+p,`Vela · First mate for ${p}`]);
+    for(const a of dir().filter(a=>a.role==='crew')) rows.push([a.name,`Steer ${a.name} · ${a.key}`]);
+  }
+  if(db.sources.includes('Hermes')) {
+    for(const profile of ['Lab','Editorial']) rows.push(['new-'+profile,'Hermes · New '+profile+' session']);
+    for(const a of dir().filter(a=>a.role==='session')) rows.push([a.name,`Hermes · ${a.name} · ${a.task}`]);
+  }
+  return rows;
+}
+function destination(task) {
+  const creating=task.target.startsWith('new-'), mate=task.target.startsWith('mate-');
+  const a=agent(mate?'Vela':creating?task.target==='new-Lab'?'Atlas':'Orbit':task.target);
+  const label=taskTargets().find(r=>r[0]===task.target)?.[1];
+  return {a,creating,mate,label};
+}
+function taskBody(id,s) {
+  const t=s.task,{a,label,mate,creating}=destination(t);
+  if(!label) return blank('agents','No destination','Connect the source to start a task.',btn('section','Sources','sources'));
+  const why=blocked(a)||(readonly(id)?'Read only':(mate||creating)&&!db.rules[a.name].create?'Create grant revoked':'');
+  const description=mate?'Requests work from the first mate. A reply will confirm any task ID.':creating?'Creates a session, then submits the opening message.':a.role==='crew'?'Steers the existing task.':'Starts another turn in the selected session.';
+  return `${t.preview?fields([['To',label],['Instructions',t.text],...(t.file?[['Attachment',t.file]]:[]),['From',initials()+' · '+devices[id]]]):
+    `${field('Destination',choice('target',t.target,taskTargets(),'Destination'))}
+     ${box(composer(id,s,t,true,a))}`}
+    ${hint(description)}${why?banner(why):''}
+    ${s.record?'':t.preview?`<div class="pair">${btn('editTask','Edit')}${btn('sendTask','Send '+icon('arrow'),'','primary',!!why)}</div>`:
+    btn('previewTask','Preview task '+icon('arrow'),'','primary',!t.text.trim()||!!why)}`;
+}
+function updateMessage(m,result) {
+  m.result=result;
+  journal(m.device,m.name,m.kind,m.text,result,m.route+' · op '+m.seq+(m.file?' · '+m.file:''),m.actor);
+  renderAll();
+}
+function deliver(m) {
+  if(m.result==='Cancelled') return;
+  const a=agent(m.name);
+  const refused=()=>blocked(a)||readonly(m.device)||locked(m.device)||(m.needsCreate&&!db.rules[m.grant].create);
+  if(refused()) return updateMessage(m,'Failed before send');
+  updateMessage(m,'Sending…');
+  later(()=>{
+    if(edge.fail||refused()) {
+      edge.fail=false;
+      return updateMessage(m,'Failed before send');
+    }
+    if(a.fresh) a.provisional=false;
+    updateMessage(m,'Delivered · picked up');
+    const project=m.route.split(' ').at(-1),taskKey=project+'-'+m.seq;
+    const text=m.kind==='Task request'?`I’ve opened ${taskKey}. I’ll report back with the first check.`:
+      m.kind==='Steer'?`I’ve added your direction to ${a.key}. I’ll report the next result here.`:
+      `I’ve read your message${m.file?' and brief.txt':''}. I’ll check ${a.task.toLowerCase()} and bring back a short summary.`;
+    const reply={name:m.name,text:'',time:'Now',streaming:true,streamId:m.seq};
+    db.messages.push(reply);
+    const append=()=>{
+      reply.text=text.slice(0,reply.text.length+4);
+      reply.streaming=reply.text!==text;
+      for(const [key,v] of Object.entries(views)) if(v.person===m.name&&!v.goal&&(key==='mac'||v.history||v.directory)) {
+        const history=deviceRoot(key).querySelector('.history');
+        if(!history) continue;
+        const follow=history.scrollHeight-history.clientHeight-history.scrollTop<55;
+        const current=history.querySelector('[data-stream="'+m.seq+'"]');
+        if(current) current.outerHTML=messageHTML(reply);
+        else history.insertAdjacentHTML('beforeend',messageHTML(reply));
+        if(follow) history.scrollTop=history.scrollHeight;
+      }
+      if(reply.streaming) later(append,85);
+      else {
+        journal(m.device,m.name,'Agent reply',text,'Reply seen',m.route+' · op '+m.seq,a.name);
+        if(m.kind==='Task request') {
+          const name='Scout '+m.seq;
+          db.agents.push({name,source:'Infinitary',project,key:taskKey,task:m.text.slice(0,42),state:'Working',role:'crew',spend:0,quota:0});
+          db.rules[name]={send:true,create:false,read:false,notify:true};
+          db.goals.push({id:taskKey,chief:m.name,project,title:m.text.slice(0,42),workers:[name],asks:[],brief:m.text,age:0,done:[],events:[],paused:false});
+          m.taskKey=taskKey;
+          renderAll();
+        } else for(const [key,v] of Object.entries(views)) if(v.section==='log') render(key);
+      }
+    };
+    append();
+  },900);
+}
+function post(id,s,task=false,spoken='') {
+  const draft=spoken?{text:spoken,file:''}:task?s.task:s.drafts[s.person];
+  const {a:target,label,mate,creating}=task?destination(draft):{a:agent(s.person),label:targetName(agent(s.person))};
+  if(!label||!draft.text.trim()||blocked(target)||readonly(id)||(creating||mate)&&!db.rules[target.name].create) return;
+  if(!task&&!spoken&&db.review&&s.modal!=='reviewChat') return modal(id,'reviewChat');
+  let a=target;
+  if(creating) {
+    a={...target,name:'Session '+(db.serial+1),task:draft.text.slice(0,34),state:'Idle',fresh:true,provisional:true,quota:0,spend:0};
+    db.agents.push(a);
+    db.rules[a.name]={...db.rules[target.name]};
+  }
+  const kind=mate?'Task request':creating?'New session':a.role==='crew'?'Steer':'Message';
+  const m={seq:db.serial+1,mine:true,spoken:!!spoken,kind,name:a.name,route:label,device:id,actor:initials(),time:timeText(new Date()),
+    file:draft.file,text:draft.text,needsCreate:mate||creating,grant:target.name};
+  db.messages.push(m);
+  if(task) {
+    s.task=null;
+    s.sent=m;
+    s.modal='sent';
+  } else {
+    s.modal='';
+    if(!spoken) s.drafts[a.name]={text:'',file:''};
+    s.history=true;s.goal=s.worker='';s.autoScroll=s.scrollEnd=true;
+  }
+  if(task) deliver(m);
+  else {
+    updateMessage(m,spoken?'Sent · Undo 3 s':'Undo · '+db.undo);
+    later(()=>deliver(m),spoken?3000:parseInt(db.undo)*1000);
+  }
+}
+const speech='Check the Android upload retry and report any duplicate requests.';
+function voiceProblem(id,s) {
+  if(edge.network||unavailable(agent(s.voiceName))) return blank('offline',reason(agent(s.voiceName)),'Reconnect to the bridge to continue. Your draft is safe.',btn('voiceAgain','Try again'));
+  if(edge.deaf) return blank('mic','I can’t hear you','No words captured. Check the microphone or type instead.',btn('voiceAgain','Try again'));
+  if(!db.mic[id]) return blank('mic','Microphone access','Allow on-device recognition for this preview? No real audio is captured.',btn('allowMic','Allow microphone','','primary')+link('dismiss','Keep microphone off'));
+  return '';
+}
+function voiceChoices() {
+  const choices=[];
+  for(const i of pending()) {
+    if(i.status!=='pending'||unavailable(i)) continue;
+    const add=(answer,words)=>choices.push({id:i.id,revision:i.revision||1,answer,words});
+    if(i.type==='terminal') {
+      add('Allow once',`Allow ${i.agent} to run ${i.command} once.`);
+      add('Deny',`Deny ${i.agent}’s request to run ${i.command}.`);
+    } else if(['decision','pause'].includes(i.type)&&!edge.renderer) {
+      add(i.options[0],i.type==='decision'?'Start the fix round for PR #42.':'Resume the review on PR #38.');
+    }
+  }
+  return choices.sort((a,b)=>Number(b.id==='tests')-Number(a.id==='tests'));
+}
+function proposalValid(id,p) {
+  return !readonly(id)&&!locked(id)&&voiceChoices().some(c=>c.id===p.id&&c.revision===p.revision&&c.answer===p.answer&&c.words===p.words);
+}
+function propose(id,p) {
+  const s=views[id];
+  s.proposal=p;
+  if(s.call) {
+    s.call.token++;
+    s.call.proposed=true;
+    s.call.lines.push({who:s.voiceName,text:p.words+' Please confirm on screen.'});
+  }
+  modal(id,'voiceAction');
+}
+function voiceDialog(id,s) {
+  const p=s.proposal,i=askBy(p.id),valid=proposalValid(id,p);
+  return `<div class="sub cyan">${icon('shield')} ${s.call?'Live call':'Push-to-talk'} · ${s.voiceName}</div>
+    <p>“${esc(p.words)}”</p>
+    ${valid?`<h3>${i.title}</h3>${command(i)}
+    ${fields([['Action',p.answer],['Executor',i.agent+' · '+i.source+' · '+agent(i.agent).key],
+      ['Scope',`${askProject(i)} · ${goalFor(i).title} · ${i.command?'One command decision':'This card only'} · v${p.revision}`],
+      ['From',initials()+' · '+devices[id]]])}${expiry(i)}
+    ${hint('Only the on-screen Confirm button sends this decision.')}`:
+      banner('This offer is no longer available. Check the current request in Inbox.')}
+    <div class="pair voicebuttons">${btn('cancelVoice','Cancel')}${btn('confirmVoice','Confirm '+icon('arrow'),'','primary',!valid)}</div>`;
+}
+function resolveVoice(id,confirm) {
+  const s=views[id],p=s.proposal;
+  if(confirm&&!proposalValid(id,p)) return render(id);
+  s.proposal=null;
+  s.modal=s.call?'live':'';
+  if(s.call) {
+    s.call.lines.push({who:initials(),text:confirm?'Confirmed on screen · '+p.answer:'Cancelled · no decision sent'});
+    s.call.decision=confirm?p.id:'';
+    s.call.speaking=false;
+    const call=s.call,token=call.token;
+    later(()=>{if(call.token===token) speak(id,call)},2200);
+  }
+  if(!confirm) return render(id);
+  if(!s.call) openAsk(id,p.id);
+  send(askBy(p.id),id,{review:true,answer:p.answer});
+}
+function startVoice(id,mode) {
+  const s=views[id];
+  if(mode) {
+    s.voiceMode=mode;
+    s.voiceName=s.modal==='task'?destination(s.task).a?.name:s.person;
+    s.voiceReturn=s.modal;
+  }
+  const a=agent(s.voiceName);
+  if(s.voiceMode!=='dictate'&&(readonly(id)||blocked(a))&&!unavailable(a)) return notify(id,readonly(id)?'Read only':blocked(a));
+  if(voiceProblem(id,s)) return modal(id,'permission');
+  if(s.voiceMode==='live') {
+    s.call={lines:[],muted:false,step:0,token:0,offer:voiceChoices()[0]};
+    s.modal='live';
+    return speak(id,s.call);
+  }
+  const task=s.voiceReturn==='task';
+  s.modal=s.voiceReturn;
+  const action=task?null:s.voiceSample;
+  const r=s.record={words:'',action,task,target:task?s.task.target:s.person,final:action?.words||speech};
+  if(!task) s.voiceSample=null;
+  if(hold?.id===id) hold.record=r;
+  render(id);
+  const next=()=>{
+    if(s.record!==r||views[id]!==s) return;
+    if(voiceProblem(id,s)) {s.record=null;return modal(id,'permission')}
+    r.words=r.final.slice(0,r.words.length+5);
+    const el=$('#'+id+'Words');
+    if(el) el.textContent=r.words;
+    if(r.words!==r.final) later(next,105);
+    else if(hold?.record!==r) later(()=>{if(views[id]===s&&s.record===r) finishRecord(id)},600);
+  };
+  next();
+}
+function finishRecord(id) {
+  const s=views[id],r=s.record;
+  if(!r) return;
+  s.record=null;
+  if(voiceProblem(id,s)) return modal(id,'permission');
+  if(r.task) {
+    if(s.task?.target!==r.target) return render(id);
+    s.task.text=(s.task.text+' '+r.final).trim();
+    render(id);
+    if(db.readback) notify(id,'Read-back preview · '+s.task.text);
+    return;
+  }
+  if(r.target!==s.person||readonly(id)||blocked(agent(s.person))||!db.mic[id]) return render(id);
+  if(r.action) return propose(id,r.action);
+  post(id,s,false,r.final);
+}
+function speak(id,call) {
+  const s=views[id];
+  if(views[id]!==s||s.modal!=='live'||s.call!==call||call.muted) return;
+  const lead=call.offer&&!call.proposed?askBy(call.offer.id):pending()[0];
+  const script=['What needs my attention today?',lead?`${lead.agent} asks, “${lead.title}”`:'I’ll watch for new questions.',
+    'Which crews are stuck?',`${dir().filter(a=>status(a)==='Stuck on limit').map(nameOf).join(' and ')||'No crews'} at the usage limit. I can show the quota panel.`,
+    'Read the next question to me.',pending()[1]?.title||'That’s all I can see right now.'];
+  const who=call.step%2?s.voiceName:initials();
+  const words=script[call.step%script.length];
+  const line={who,text:''};
+  call.lines.push(line);
+  call.speaking=!!(call.step%2);
+  const token=++call.token;
+  let first=true;
+  const next=()=>{
+    if(s.call!==call||s.modal!=='live'||call.token!==token||views[id]!==s) return;
+    if(voiceProblem(id,s)) {s.call=null;return modal(id,'permission')}
+    line.text=words.slice(0,line.text.length+3);
+    const turns=deviceRoot(id).querySelector('.turns');
+    if(first||!turns) render(id);
+    else {
+      turns.querySelector('.stack-turn:last-child .copy').textContent=line.text;
+      turns.scrollTop=turns.scrollHeight;
+    }
+    first=false;
+    if(line.text!==words) return later(next,db.voice==='Calm'?135:82);
+    if(!call.speaking) journal(id,s.voiceName,'Voice',words,'Turn captured','Live voice · no action');
+    else journal(id,s.voiceName,'Voice reply',words,'Reply seen','Live voice',s.voiceName);
+    call.step++;
+    later(()=>{
+      if(token!==call.token||views[id]!==s||s.call!==call||s.modal!=='live') return;
+      if(call.step===2&&!call.proposed&&call.offer) return propose(id,call.offer);
+      speak(id,call);
+    },1650);
+  };
+  next();
+}
+function live(id,s) {
+  const c=s.call,a=agent(s.voiceName);
+  return `<div class="live" role="dialog" aria-label="Live voice">
+    <div class="lineup">${mono(a)}<div class="grow"><h2>${a.name}</h2>${hint(a.source+' · '+a.key)}</div>${badge('Live voice','cyan')}</div>
+    <div class="stack turns">${c.lines.slice(-8).map(l=>`<div class="stack-turn"><div class="sub ${l.who===a.name?'cyan':''}">${l.who}</div><span class="copy">${esc(l.text)}</span></div>`).join('')}</div>
+    <div><div class="wave ${c.muted||!db.motion?'':'on'} ${c.speaking?'reply':''}">${Array.from({length:50},(_,i)=>`<i style="height:${16+Math.abs(Math.sin(i*.23)*Math.cos(i*.07))*80}%;animation-delay:-${i*.17}s"></i>`).join('')}</div>
+    <div class="sub cyan" style="text-align:center">${c.muted?'Muted':a.name+(c.speaking?' is speaking':' is listening')}</div></div>
+    <div class="lineup livecontrols">
+    <button data-action="mute">${icon('mic')}${c.muted?'Unmute':'Mute'}</button>
+    <button data-action="interrupt">${icon('pause')}Interrupt</button>
+    <button class="end" data-action="end">${icon('hang')}End</button></div>
+    ${c.offer&&!c.proposed?btn('propose',icon('shield')+' Propose action') :''}
+    ${c.decision?hint(askBy(c.decision).status==='accepted'?'Decision accepted · '+askBy(c.decision).answer:rowStatus(askBy(c.decision))||'Check Inbox for the current offer'):hint('Simulated call · actions require on-screen confirmation')}</div>`;
+}
+
+function metricItems(s) {
+  const include=a=>s.project==='All projects'||a.project===s.project;
+  const agents=dir().filter(include),waiting=pending().filter(i=>include(agent(i.agent)));
+  const answers=[['Vela',4],['Atlas',11],['Sage',6],['Pico',8],['Luna',3],['Coda',16]].filter(([n])=>agents.includes(agent(n)));
+  const crew=agents.filter(a=>a.role==='crew');
+  const busy=crew.filter(a=>status(a)==='Working'),stuck=crew.filter(a=>status(a)==='Stuck on limit');
+  const metered=agents.filter(a=>a.spend);
+  const costs=metered.reduce((sum,a)=>sum+a.spend,0);
+  const used=Math.max(0,...metered.map(a=>status(a)==='Stuck on limit'?100:a.quota));
+  const typical=answers.length?Math.round(answers.reduce((v,r)=>v+r[1],0)/answers.length)+'m':'—';
+  return {
+    'Asks waiting':[waiting.length,'Open now','warn',waiting],
+    'Time to answer':[typical,'Mean · last shift','cyan',answers.map(([name,minutes])=>({name,minutes}))],
+    'Crews busy':[busy.length,'Working now','cyan',busy],
+    'Crews stuck':[stuck.length,'Quota exhausted',stuck.length?'urgent':'ok',stuck],
+    'Spend':['$'+costs,'Today · estimated','cyan',metered],
+    'Quota':[used+'%','Highest usage',used>=95?'warn':'cyan',metered.sort((a,b)=>quota(b)-quota(a))]
+  };
+}
+const quota=a=>status(a)==='Stuck on limit'?100:a.quota;
+const bar=(n,color='cyan')=>`<div class="track ${color}"><i style="width:${n}%"></i></div>`;
+function drill(id,s,title,items,back) {
+  if(s.deep) {
+    const a=agent(s.deep);
+    return `<div class="pane">${heading(id,a.name,'up')}<div class="scroll stack">
+      ${box(`<div class="lineup">${mono(a)}<h3 class="grow">${a.key}</h3>${badge(status(a),stateColor(status(a)))}</div>
+        <p>${a.source} · ${a.project} · ${esc(a.task)}</p>
+        ${sub('Quota used · '+quota(a)+'%')}${bar(quota(a),quota(a)===100?'urgent':'cyan')}
+        ${hint('Estimated spend today · $'+a.spend)}${quota(a)===100?banner('Usage limit reached. Next window opens at 14:00.'):''}`)}
+      ${askFor(a.name)?row(askFor(a.name),s):''}${btn('chat','Open thread '+icon('arrow'),a.name,'primary')}</div></div>`;
+  }
+  return `<div class="pane">${heading(id,esc(title),back)}
+    <div class="scroll stack" data-scroll="drill">${items.length?items.map(i=>{
+      if(i.id) return row(i,s);
+      const a=agent(i.name),value=i.minutes?i.minutes+'m':title==='Spend'?'$'+a.spend:title==='Quota'?quota(a)+'%':status(a);
+      return pick('deep',a.name,a.source,a.name+' · '+a.project,a.key+' · '+a.task,false,badge(value,stateColor(value)));
+    }).join(''):blank('passed','No matches','This view has no matching rows.')}
+    ${hint('Select a row to inspect the underlying ask or task.')}</div></div>`;
+}
+function cockpit(id,s) {
+  const data=metricItems(s),key=s.metric||'Asks waiting';
+  const side=`<div class="side">${heading(id,'Cockpit')}
+    <div class="scroll stack" data-scroll="kpis">
+      <div class="lineup">${choice('project',s.project,['All projects',...projects],'Project')}${badge(stale()?'Stale':'Today',stale()?'warn':'ok')}</div>
+      <div class="tiles">${Object.entries(data).map(([name,[value,caption,color,list]])=>
+      `<button class="tile ${key===name&&id==='mac'?'active':''}" data-action="metric" data-key="${name}"><span class="sub">${name}</span>
+        <strong class="${color}">${value}</strong><small>${caption}</small>
+        ${name==='Quota'?bar(parseInt(value),color):name==='Time to answer'?`<svg viewBox="0 0 150 30" preserveAspectRatio="none" class="cyan"><polyline points="${list.map((v,i)=>`${i*148/Math.max(1,list.length-1)},${29-v.minutes*1.65}`).join(' ')}"/></svg>`:''}
+      </button>`).join('')}</div>
+      ${box(`<div class="lineup spread"><h3>Project spend</h3>${badge('USD · today')}</div>${projects.filter(p=>s.project==='All projects'||p===s.project).map(p=>{
+        const n=data.Spend[3].filter(a=>a.project===p).reduce((v,a)=>v+a.spend,0);
+        return `<button class="stack dense" data-action="project" data-key="${p}"><span class="lineup spread"><b>${p}</b>$${n}</span>${bar(Math.round(100*n/Math.max(1,Number(data.Spend[0].slice(1)))))}</button>`;
+      }).join('')}`)}
+    </div></div>`;
+  return split(id,s.metric,side,drill(id,s,key,data[key][3],id==='phone'?'up':''),true);
+}
+function classify(text) {
+  if(/\bpr[s]?\b|pull request|review/i.test(text)) return 'PRs';
+  if(/stuck|limit|quota/i.test(text)) return 'Limits';
+  if(/spend|cost/i.test(text)) return 'Spend';
+  if(/busy|working/i.test(text)) return 'Working';
+  if(/ask|waiting|inbox/i.test(text)) return 'Asks';
+  return projects.find(p=>new RegExp('\\b'+p+'\\b','i').test(text))||'Filter';
+}
+function panelRows(kind,title='') {
+  if(kind==='Filter') {
+    const terms=title.toLowerCase().split(/\W+/).filter(t=>t.length>2&&!['show','the','for','all','with','from','and','are','panel'].includes(t));
+    return dir().filter(a=>terms.some(t=>[a.name,a.task,a.source,status(a),a.key].join(' ').toLowerCase().includes(t)));
+  }
+  if(kind==='PRs') return pending().filter(i=>i.title.includes('PR #'));
+  if(kind==='Asks') return pending();
+  if(kind==='Limits') return dir().filter(a=>status(a)==='Stuck on limit');
+  if(kind==='Working') return dir().filter(a=>status(a)==='Working');
+  if(kind==='Spend') return dir().filter(a=>a.spend);
+  return dir().filter(a=>a.project===kind);
+}
+function panels(id,s) {
+  const index=s.panel??0,panel=db.panels[index];
+  const side=`<div class="side">${heading(id,'Panels')}
+    <div class="scroll stack" data-scroll="panels">
+    ${box(`<h3>Ask for any panel</h3>${input('panelText',s.panelText,'What do you want to see?')}
+     <div class="cluster">${['PRs waiting on me','Crews stuck on quota'].map(p=>btn('example',p,p)).join('')}</div>
+     ${hint('Uses local asks and tasks. Other phrases filter by keyword.')}
+     ${btn('pin',icon('pin')+' Create & pin','','primary',!s.panelText.trim())}`)}
+    ${['Pinned','Other panels'].map((title,i)=>{
+      const list=db.panels.map((p,j)=>+!p.pinned===i?pick('panel',j,p.pinned?'pin':'panels',p.title,`${panelRows(p.kind,p.title).length} matches · ${p.kind}`,index===j&&id==='mac'):'').join('');
+      return list?sub(title)+list:'';
+    }).join('')}</div></div>`;
+  const main=drill(id,s,panel.title,panelRows(panel.kind,panel.title),id==='phone'?'up':'').replace('<div class="scroll stack" data-scroll="drill">',`<div class="scroll stack" data-scroll="drill"><div class="lineup spread">${badge(stale()?'Partial results':'Local query',stale()?'warn':'ok')}${link('togglePin',icon('pin')+(panel.pinned?' Unpin':' Pin'),index)}</div>`);
+  return split(id,s.panel!==null,side,main);
+}
+const products=[
+  ['Review lens','Plugins','pr','Group PR cards by project.','read · PR titles and project keys','Local process · protocol v1'],
+  ['Brief writer','Skills','pen','Summarize the current shift.','read · selected task notes','Runs on request'],
+  ['Lyra','Agents','agents','An editor for release notes.','read · selected release drafts','New local agent'],
+  ['Ultraviolet','Themes','star','Violet focus on near-black surfaces.','None · colors only','Appearance preset']
+];
+const tiers=['Personal','Pro','Team/Enterprise'];
+function marketplace(id,s) {
+  if(s.product!==undefined) {
+    const i=s.product,[name,kind,sym,description,access,mode]=products[i],installed=db.installed.includes(i);
+    return `${link('catalog',icon('back')+' Browse')}<div class="feature"><div class="lineup"><span class="monogram">${icon(sym)}</span>${badge(kind)}</div><h2>${name}</h2><p>${description}</p></div>
+      ${box(`${sub('What this can access')}<h3>${access}</h3>${hint(mode)}<p>No permission to deliver, decide or administer. Access stays within this scope.</p>`)}
+      ${installed?badge('Installed','ok')+hint('Available on both screens.'):btn('install','Install '+name,i,'primary',readonly(id))}`;
+  }
+  return `${segment('category',['All','Plugins','Skills','Agents','Themes'],s.category)}
+    <div class="grid">${products.map(([name,kind,sym,description],i)=>s.category==='All'||s.category===kind?
+      `<button data-action="product" data-key="${i}" class="feature"><div class="lineup"><span class="monogram">${icon(sym)}</span>${badge(db.installed.includes(i)?'Installed':kind,db.installed.includes(i)?'ok':'soft')}</div><h3>${name}</h3><p>${description}</p>${hint('Details '+icon('right'))}</button>`:'').join('')}</div>`;
+}
+function sourceCard(id,source) {
+  const bad=unavailable({source}),hermes=source==='Hermes';
+  return box(`<div class="cluster">${avatar({source})}<h3 class="grow">${source}</h3>${badge(bad?reason({source}):'Connected',bad?'warn':'ok')}</div>
+    ${hint((hermes?'Gateway · JSON-RPC':'Captain CLI · local')+' · '+(bad?'Stale · last read 12m ago':'Last read just now'))}
+    <div class="cluster">${['Signals','Asks','Sends','Control off'].map(k=>badge(k)).join('')}</div>
+    <p>${hermes?'Subscribed approval · match session, prompt and generation.':'Card action · match offer and version.'} Reply seen only on source confirmation.</p>
+    <div class="cluster">${btn('reauth','Re-authenticate',source,'',readonly(id))}${btn('remove','Remove',source,'danger',readonly(id))}</div>`);
+}
+function devicesBody(id) {
+  return `${box(`<div class="lineup spread"><h3>This device · ${devices[id]}</h3>${badge(readonly(id)?'Read only':'Control','cyan')}</div>
+    <p>${id==='mac'?'Local record · owner':'Read-only copy · decisions go to Mac'} · Mac owns the journal.</p>
+    ${hint('Asks, messages, policies and pinned panels · '+(edge.conflict||edge.network?'stale':'synced just now')+' · Mac cursor '+db.serial)}
+    ${hint('Drafts and raw audio stay on this device.')}`)}
+    ${edge.conflict?box(`${banner('Contested · Android and Mac disagree on PR #42. Decisions are frozen.')}<p>Android has an older copy. Read the Mac owner’s journal and discard the conflicting preview.</p>${btn('resolveSync','Reload owner record','','primary',edge.network)}`):''}
+    ${sub('Enrolled devices')}${db.paired.map((d,i)=>box(`<div class="lineup">${icon(d.name==='Android'?'phone':'mac')}<strong class="grow">${d.name}${d.name===devices[id]?' · here':''}</strong>${badge(d.revoked?'Revoked':d.control?'Control':'Read only',d.revoked?'urgent':'cyan')}</div>
+      ${hint(d.revoked?'Access blocked · re-pair required':(d.name==='Mac'?'Local · owner':`Tailscale · ${d.name==='Linux'?'8m ago':'just now'} · expires in 30 days`))}
+      ${d.name!=='Mac'&&!d.revoked&&id==='mac'?`<div class="cluster">${!d.control?btn('grantDevice','Grant control',i,'',viewer()):''}${btn('revoke','Revoke lost device',i,'danger',viewer())}</div>`:''}`)).join('')}
+      ${id==='mac'?btn('pair',icon('plus')+' Pair a device','','primary',viewer()):btn('join','Pair with a code','','primary',viewer())}
+      ${box(`${sub('Transport')}<p>Local owner · authenticated devices over Tailscale. Intake, decisions and administration have separate channels.</p>${hint('Example sealed wake · stored → displayed → collected · expires in 2m. No commands on relay.')}`)}`;
+}
+function notifications(id,s) {
+  return `${btn('pushPreview',icon('bell')+' Preview notification','','primary')}
+    ${field('Urgency',choice('urgency',db.urgency,['All asks','Urgent only','Off']))}
+    ${toggle('quiet','Quiet hours',db.quiet)}
+    ${db.quiet?`<div class="lineup">${field('From',input('start',db.start,'From','time'))}${field('Until',input('end',db.end,'Until','time'))}</div>`:''}
+    ${toggle('hide','Hide content on lock screen',db.hide)}
+    ${box(`<h3>How it works</h3><p>Self-hosted ntfy over Tailscale wakes your device. Anteroom fetches the live ask after unlock. A shortcut opens review. Only Confirm sends an answer.</p>`)}
+    ${sub('Who can notify')}${dir().map(a=>toggle('notify:'+a.name,a.name+' · '+a.source,db.rules[a.name].notify)).join('')}`;
+}
+function account() {
+  return `${segment('tier',tiers,db.tier)}
+    ${db.tier==='Personal'?box('<h3>President</h3><p>One owner. Personal configuration on paired devices.</p>'):
+      box(`${field('Switch user',choice('user',db.user,['President','Observer']))}
+      ${toggle('shared','Share configuration',db.shared)}
+      ${hint(db.shared?'Sources and notification defaults are shared.':'Personal notification defaults.')}
+      ${sub('Workspace roles')}<p>President · Owner<br>Observer · Read only</p>`)}
+    ${db.tier===tiers[2]?box(`<h3>Organization</h3>${toggle('sso','Use SSO',db.sso)}${toggle('byo','Bring your own agents',db.byo)}${toggle('prem','On-prem deployment',db.prem)}${hint(db.prem?'Self-hosted core':'Local core')}`):''}
+    ${hint('Changing tiers previews this workspace with the same fictional data.')}`;
+}
+function sectionBody(id,s,key) {
+  switch(key) {
+    case 'chief': return `${box(`<span class="sub cyan">Current chief of staff</span><h2>${db.chief}</h2><p>${agent(db.chief).source} · All projects. Native grants remain in force. Open goals keep their original chief.</p>${btn('chat','Message '+db.chief,db.chief,'primary')}`)}
+      ${sub('Choose an orchestrator')}${dir().map(a=>pick('chief',a.name,a.source,a.name,a.source+' · '+a.key,a.name===db.chief,a.name===db.chief?badge('Chief','cyan'):'')).join('')}`;
+    case 'devices':return devicesBody(id);
+    case 'sources':return `${db.sources.map(a=>sourceCard(id,a)).join('')||blank('Infinitary','No connected sources','Connect Infinitary or Hermes.')}
+      ${sub('Add a source')}${known.filter(a=>!db.sources.includes(a)).map(a=>btn('connect','Connect '+a,a,'primary',readonly(id))).join('')}
+      ${known.every(a=>db.sources.includes(a))?hint('Both supported sources are connected. Remove one to add it again.'):''}
+      <div class="cluster">${btn('','Codex · Coming','','',true)}${btn('','Claude · Coming','','',true)}</div>`;
+    case 'policy':{
+      const a=agent(s.policy),r=db.rules[a.name];
+      return `${field('Agent',choice('policy',a.name,db.agents.map(nameOf)))}
+        ${box(`<h3>${a.name} · ${a.key}</h3>${hint(a.source+' · expires in 30 days')}${a.source==='Infinitary'?hint('Full autonomy in Infinitary. These switches govern the Anteroom connection only.'):''}${sub('Without asking')}${toggle('read','Read project status',r.read)}
+        ${sub('Separate grants for reviewed requests')}${toggle('send','Send messages',r.send)}${toggle('create','Request new work',r.create)}`)}
+        ${box(`<h3>Always review</h3><p>Human-only decisions, spoken actions and changes to grants require confirmation. Native agents keep their own authority.</p>${link('section','Open journal','log')}`)}`;
+    }
+    case 'log':return `${input('term',s.term,'Search journal','search')}${hint('Mac owner · newest sequence first')}
+      ${db.log.filter(e=>Object.values(e).join(' ').toLowerCase().includes(s.term.toLowerCase())).map(e=>
+        box(`<div class="cluster"><b>${e.kind} · ${esc(e.agent)}</b>${badge(e.result,stateColor(e.result))}</div>
+        <div class="copy">${esc(e.content)}</div>${hint(esc(e.detail))}${hint(`Mac #${e.seq} · ${e.actor} · ${devices[e.device]} · ${e.time}`)}`)).join('')||blank('search','No matches','Try an agent name or an operation number.')}`;
+    case 'store':return marketplace(id,s);
+    case 'account':return account();
+    case 'settings':return `${['account','appearance','voice','push','privacy','about'].map(k=>pick('section',k,sections[k][1],sections[k][0],sections[k][2])).join('')}${btn('welcome','Replay first run')}`;
+    case 'appearance':return `${sub('Theme')}${segment('theme',['Night','Ice',...(db.installed.includes(3)?['Ultraviolet']:[])],db.theme)}
+      ${box(`<span class="sub cyan">${db.theme} · Preview</span><h3>Needs you</h3>${bar(62)}${hint('Avenir Next · system fallback')}`)}${toggle('motion','Animate voice waveform',db.motion)}${link('section','Find themes','store')}`;
+    case 'voice':return `${toggle('mic','Microphone on this device',db.mic[id])}${field('Speaking style',choice('voice',db.voice,['Calm','Brisk']))}${toggle('readback','Read back dictated drafts',db.readback)}
+      ${toggle('review','Review typed chat before sending',db.review)}${field('Typed chat undo window',choice('undo',db.undo,['3 seconds','5 seconds','10 seconds']))}
+      ${box('<p>Recognition starts on this device. Push-to-talk sends messages on release with three seconds to undo. Task dictation stays editable. Spoken actions always need on-screen confirmation.</p>')}${btn('callChief',icon('wave')+' Talk to '+db.chief,'','primary')}`;
+    case 'push':return notifications(id,s);
+    case 'privacy':return `${toggle('hide','Hide content while locked',db.hide)}${field('Local conversation history',choice('retention',db.retention,['7 days','30 days','Until removed']))}
+      ${box('<h3>Local record</h3><p>Your Mac owns decisions and replies. No audio is stored. This preview keeps changes in memory until reset or reload.</p>')}
+      ${btn('export','Export journal · JSON','','primary',readonly(id))}`;
+    case 'about':return `${box(`<div class="brand">${brand}</div><p>Offline design preview · 04</p><p>One local record of the questions your agents ask and the answers you give.</p>`)}
+      ${btn('donate','Donate · GitHub Sponsors')}${hint('Preview only. No links or payments leave this file.')}`;
+  }
+}
+function more(id,s) {
+  const key=s.section||'settings';
+  const side=`<div class="side">${heading(id,'More')}<div class="scroll" data-scroll="more">
+    ${pick('section','account','agents',initials(),db.tier+(viewer()?' · Read only':''),key==='account')}
+    ${sub('Workspace')}${['chief','receipts','log','policy','sources','devices','store','settings'].map(k=>pick('section',k,sections[k][1],sections[k][0],sections[k][2],k===key)).join('')}</div></div>`;
+  const main=`<div class="pane">${heading(id,sections[key][0],id==='phone'||Object.keys(sections).indexOf(key)>7?'backSection':'')}
+    <div class="scroll stack" data-scroll="section-${key}">${sectionBody(id,s,key)}</div></div>`;
+  return split(id,s.section,side,main);
+}
+
+function searchResults(s) {
+  const entries=[
+    ['Commands','new','','New task · ⌘N'],['Commands','callChief','','Live voice with '+db.chief],
+    ...Object.entries(tabs).map(([key,name])=>['Pages','go',key,name]),
+    ...visibleGoals().map(g=>['Goals','goal',g.id,g.title,g.chief+' · '+g.project]),
+    ...pending().map(i=>['Asks','ask',i.id,i.title,i.agent+' · '+i.source]),
+    ...dir().map(a=>['Agents','chat',a.name,a.name,a.source+' · '+a.key+' · '+a.task]),
+    ...dir().map(a=>['Threads','chat',a.name,a.task,a.name+' · '+(db.messages.findLast(m=>m.name===a.name)?.text||a.project),
+      db.messages.filter(m=>m.name===a.name).map(m=>m.text).join(' ')]),
+    ...db.panels.map((p,i)=>['Panels','showPanel',i,p.title,p.kind]),
+    ...Object.entries(sections).map(([k,[n,,d]])=>['Settings','section',k,n,d])
+  ];
+  let prev='';
+  return entries.filter(r=>r.join(' ').toLowerCase().includes(s.search.toLowerCase())).map(([g,action,key,name,detail])=>{
+    const label=g!==prev?sub(g):'';
+    prev=g;
+    return label+pick(action,key,'',name,detail);
+  }).join('')||blank('search','Nothing found','Try an agent, a PR, a panel or a setting.');
+}
+function notice(id,s) {
+  const item=asks.find(a=>a.id===s.notification),phone=id==='phone';
+  if(!item) return '';
+  const pendingNow=pending().includes(item)&&item.status==='pending'&&!unavailable(item)&&s.notificationRev===(item.revision||1);
+  const copy=phone&&db.hide?'Unlock to see the command.':esc(item.title);
+  const push=`<div class="push stack"><div class="lineup">${icon('bell')}<b class="grow">Anteroom</b>${hint('Now')}${glyph('dismiss','close','Dismiss')}</div>
+    <h3>${pendingNow?copy:'This notification is out of date'}</h3>${hint(phone&&db.hide?'Approval requested':item.agent+' · '+item.source)}
+    ${pendingNow?`<div class="cluster">${btn('quick','Open')}${item.type==='terminal'?btn('quick','Deny','Deny')+btn('quick','Allow once','Allow once','primary'):''}</div>${hint('Shortcuts open review before sending.')}`:btn('dismiss','Dismiss')}</div>`;
+  return phone?`<div class="lock">${icon('shield')}<strong class="locktime">09:41</strong><span class="sub">Android · Locked</span>${push}${btn('dismiss','Unlock')}</div>`:push;
+}
+function showPush(id,force=false) {
+  const s=views[id];
+  const item=pending().filter(a=>a.status==='pending'&&!unavailable(a)&&db.rules[a.agent].notify)
+    .sort((a,b)=>Number(b.type==='terminal')-Number(a.type==='terminal')).find(a=>db.urgency!=='Urgent only'||a.expiry<=15);
+  const quiet=db.quiet&&(db.start<=db.end?db.start<='09:41'&&'09:41'<db.end:'09:41'>=db.start||'09:41'<db.end);
+  if(!item||db.urgency==='Off'||quiet||locked(id)) {
+    notify(id,quiet?'Quiet hours · alert held':'No eligible notifications');
+    return;
+  }
+  if(force) dismiss(s);
+  s.notification=item.id;s.notificationRev=item.revision||1;
+  render(id);
+}
+function modal(id,key) {
+  const s=views[id];
+  s.modal=key;s.record=null;
+  render(id);
+  if(key==='search') deviceRoot(id).querySelector('[data-bind=search]')?.focus();
+}
+function dismiss(s) {
+  s.modal=s.modal==='permission'?s.voiceReturn:'';
+  s.call=null;
+  s.record=null;
+  s.notification='';
+}
+function pairing(id,s) {
+  if(s.joined) return blank('passed','Device paired','This device starts read only. The owner can grant control in Devices & sync.',btn('pairedDone','Done','','primary'));
+  const label=s.modal==='join'?'Android':s.pairName;
+  return `${s.modal==='join'?'':field('Device',choice('pairName',label,['Android','Linux','Tablet']))}
+    <p>Match this one-time code on both devices. It expires in two minutes.</p>
+    <div class="code">${s.pairCode.slice(0,3)} ${s.pairCode.slice(3)}</div>
+    ${field('Code from the other device',input('code',s.code,'Enter six digits'))}
+    ${s.invalid?banner('Codes didn’t match. Try again.'):''}
+    ${btn('confirmPair','Verify & pair','','primary')}${hint('Fictional code · read-only access first')}`;
+}
+function dialogContent(id,s) {
+  const m=s.sent;
+  switch(s.modal) {
+    case 'filters':return ['Filter & organize',filters(s)];
+    case 'evidence':{
+      const g=goalBy(s.goal),[name,title,body,time]=g.done[s.evidence];
+      return ['Evidence',`<span class="sub cyan">${g.project} · ${esc(g.title)}</span><h3>${esc(title)}</h3>
+        ${hint(name+' · '+agent(name).source+' · '+time)}<pre>${esc(body)}</pre>${btn('dismiss','Back','','primary')}`];
+    }
+    case 'search':return ['Search & commands',input('search',s.search,'Search everything','search')+`<div class="results">${searchResults(s)}</div>`];
+    case 'task':return [s.task.preview?'Review task':'New task',taskBody(id,s)];
+    case 'reviewChat':{
+      const d=s.drafts[s.person];
+      return ['Review message',fields([['To',targetName(agent(s.person))],['Message',d.text],...(d.file?[['File',d.file]]:[])])+btn('post','Send','','primary',!!blocked(agent(s.person))||readonly(id))];
+    }
+    case 'sent':return ['Task receipt',`<h3 class="${stateColor(m.result)}">${m.result}</h3>
+      ${fields([['Route',m.route],['Request',m.text],['Operation',`#${m.seq} · ${m.actor} · ${devices[m.device]}`]])}
+      ${m.result==='Failed before send'?btn('retry','Retry',m.seq):m.taskKey?btn('chat','Open task '+m.taskKey,'Scout '+m.seq):hint('Delivery confirms pickup only. Follow the thread for results.')}
+      ${btn('chat','Open '+m.name+' thread',m.name,'primary',!!agent(m.name).provisional)}`];
+    case 'voiceAction':return ['Confirm spoken action',voiceDialog(id,s)];
+    case 'voiceSamples':return ['Simulate speech',hint('Choose the next utterance, then hold to talk. A tap simulates one full press and release.')+
+      pick('sample','message','mic','Message · '+s.person,speech,!s.voiceSample)+sub('Spoken actions · confirm on screen')+
+      (voiceChoices().map(p=>pick('sample',p.id+'|'+p.answer,'shield',p.words,askBy(p.id).source+' · '+p.answer)).join('')||hint('No eligible actions.'))];
+    case 'permission':return ['Voice · '+s.voiceName,voiceProblem(id,s)||btn('voiceAgain','Continue','','primary')];
+    case 'unlock':return ['Unlock to review',`<p>Verify the device and fetch the current approval. No choice has been sent.</p>${btn('unlock','Unlock & review','','primary')}`];
+    case 'install':return ['Review installation',fields([['Install',products[s.product][0]],['Allow',products[s.product][4]],['Boundary',products[s.product][5]]])+btn('installed','Allow & install','','primary')];
+    case 'chief':return ['Swap chief of staff',fields([['Current',db.chief],['New chief',targetName(agent(s.candidate))]])+hint('Only new requests move. Open goals stay with their original chief until handover.')+btn('swap','Make '+s.candidate+' chief','','primary',unavailable(agent(s.candidate)))];
+    case 'connect':
+    case 'reauth':return [s.modal==='connect'?'Connect source':'Re-authenticate',`<h2>${s.source}</h2><p>${s.source==='Hermes'?'Authorize the Lab and Editorial profiles through the Webapp gateway.':'Enable command integration on the Mac and verify the first mate.'}</p>${hint('Simulated sign-in · no credentials needed')}${btn('authorized','Authorize '+s.source,'','primary')}`];
+    case 'remove':return ['Remove '+s.source+'?',`<p>Disconnect this source on both devices. Its active rows leave the inbox. Local receipts stay in the journal.</p>${btn('removed','Remove source','','danger')}`];
+    case 'pair':
+    case 'join':return ['Pair device',pairing(id,s)];
+    case 'revoke':return ['Revoke '+s.deviceName+'?',`<p>Stop remote reads and decisions immediately. A lost device must pair again to regain access.</p>${btn('revoked','Revoke access','','danger')}`];
+    case 'welcome':return ['First run',`<div class="appsplash"><div class="brand">${brand}</div><h2>Bring your agents together</h2></div><p>Connect a source on your Mac, then pair Android. This restarts the fictional workspace with an empty inbox.</p>${btn('begin','Start setup','','primary')}`];
+    case 'first':return ['1 / 2 · First source',`<p>Your local record is ready. Connect an agent to see its requests.</p>${known.map(src=>btn('firstSource',icon(src)+' Connect '+src,src)).join('')}${btn('dismiss','Explore empty inbox')}`];
+    case 'second':return ['2 / 2 · Pair Android',`<h2>${s.source} connected</h2><p>Pair the phone to get alerts and read a copy of the Mac journal.</p>${btn('pair','Pair phone','','primary')}${btn('dismiss','Later')}`];
+    case 'donate':return ['Support Anteroom',blank('star','GitHub Sponsors','In the app, continue to the project’s verified sponsor page. This offline preview stops here.',btn('dismiss','Done'))];
+  }
+}
+function overlay(id,s) {
+  if(!s.modal) return '';
+  if(s.modal==='live') return live(id,s);
+  const [title,body]=dialogContent(id,s);
+  return `<div class="overlay"><section class="dialog" role="dialog" aria-label="${esc(title)}" data-scroll="modal-${s.modal}">
+    <div class="dialog-top"><h2>${esc(title)}</h2>${glyph('dismiss','close','Close')}</div><div class="stack">${body}</div></section></div>`;
+}
+function inbox(id,s) {
+  if(s.tab==='inbox') {
+    const rows=filtered(s.filters),stack=s.inboxMode==='Stack';
+    const item=askBy(s.selected);
+    const answered=item&&['accepted','elsewhere'].includes(item.status)&&!edge.empty;
+    if(!answered) {
+      const key=rows.find(i=>i.id===s.focused)?.id||rows[0]?.id;
+      if(s.selected!==key||s.focused!==key) focusAsk(s,key,stack||id==='mac'||!!s.selected&&s.selected===key);
+    }
+    if(stack) return deck(id,s,rows);
+  }
+  const body=detail(id,s);
+  if(id==='phone') return queue(id,s)+(body?`<div class="shade"><section class="sheet" role="dialog" aria-label="Android detail">
+      <div class="handle"></div><div class="detail" data-scroll="detail">${body}</div>${homeBar}</section></div>`:'');
+  return `<div class="workspace">${queue(id,s)}<section class="inspector" aria-label="Mac detail"><div class="detail ${body?'':'placeholder'}" data-scroll="detail">
+      ${body||center(s.tab,'Select '+(s.tab==='inbox'?'an ask':'a receipt'),'Choose a row to see the details.')}</div></section></div>`;
+}
+function render(id,fresh=false) {
+  const root=deviceRoot(id),s=views[id],phone=id==='phone';
+  const positions={};
+  if(!fresh) for(const el of root.querySelectorAll('[data-scroll]')) positions[el.dataset.scroll]=el.scrollTop;
+  const active=document.activeElement,editing=root.contains(active)&&(active.matches('input,textarea,select'));
+  const focus=editing?active.dataset.bind:null,start=active.selectionStart,end=active.selectionEnd;
+  if(id==='phone'&&!s.setup&&s.modal!=='join'&&!db.paired.some(x=>x.name==='Android'&&!x.revoked)) {
+    root.innerHTML=`<div class="center">${blank('shield',locked(id)?'Device revoked':'Pair your phone','A code from your Mac is required to read this workspace.',btn('join',locked(id)?'Pair again':'Pair with a code','','primary'))}</div>`;
+    return;
+  }
+  const body=({inbox,receipts:inbox,agents,cockpit,panels,more})[s.tab](id,s);
+  root.style.setProperty('--cyan',({'Night':'#62f0ff','Ice':'#b7dbff','Ultraviolet':'#c5a2ff'})[db.theme]);
+  root.innerHTML=`<div class="app" ${s.modal||phone&&s.notification?'inert':''}>
+    ${phone?androidBar():macBar(s.tab)}
+    ${viewer()?banner('Observer · read only. Switch user in Account.'):''}
+    ${body}${phone?nav(s.tab,true)+homeBar:''}</div>${overlay(id,s)}${notice(id,s)}`;
+  if(phone&&root.querySelector('.sheet')) for(const el of root.querySelectorAll('.app>.queue,.app>.nav')) el.inert=true;
+  for(const el of root.querySelectorAll('[data-scroll]')) {
+    const key=el.dataset.scroll;
+    if(key==='history'&&(!s.review&&s.autoScroll||s.scrollEnd)) el.scrollTop=el.scrollHeight;
+    else if(positions[key]!==undefined) el.scrollTop=positions[key];
+  }
+  if(s.showFocus) {
+    const list=root.querySelector('.list'),current=list?.querySelector('.row.active');
+    if(current) list.scrollTop+=current.getBoundingClientRect().top-list.getBoundingClientRect().top-list.clientHeight/3;
+    s.showFocus=false;
+  }
+  s.scrollEnd=false;
+  if(root.querySelector('.turns')) root.querySelector('.turns').scrollTop=1e6;
+  if(readonly(id)&&!s.setup) for(const el of root.querySelectorAll('[data-bind=read],[data-bind=send],[data-bind=create],[data-bind=sso],[data-bind=byo],[data-bind=prem],[data-action=chief],[data-action=install],[data-action=remove],[data-action=confirm],[data-action=authorized],[data-action=removed],[data-action=swap],[data-action=installed]')) el.disabled=true;
+  if(focus||editing) {
+    const el=focus?root.querySelector(`[data-bind="${CSS.escape(focus)}"]`):root.querySelector('textarea:not([data-bind])');
+    if(el) {
+      el.focus({preventScroll:true});
+      if(typeof start==='number') el.setSelectionRange(start,end);
+    }
+  }
+}
+function updateDemo() {
+  for(const el of menu.querySelectorAll('[data-edge]')) el.checked=!!edge[el.dataset.edge];
+  menu.querySelector('input[value="'+nextOutcome+'"]').checked=true;
+  $('#demo').classList.toggle('enabled',Object.values(edge).some(Boolean)||nextOutcome!=='ok');
+}
+function renderAll(fresh=false) {
+  updateDemo();
+  for(const id of Object.keys(devices)) render(id,fresh);
+}
+function notify(id,message) {
+  const root=deviceRoot(id);
+  root.querySelector('.toast')?.remove();
+  const notice=document.createElement('div');
+  notice.className='toast';
+  notice.role='status';
+  notice.textContent=message;
+  root.append(notice);
+  later(()=>notice.remove(),2600);
+}
+function accept(item) {
+  item.status='accepted';
+  item.time=new Date();
+  receipts.unshift({...item});
+  journal(item.device,item.agent,'Decision',item.answer,'Decision accepted',item.title+' · op '+item.op,item.actor);
+  sync(item,'Decision accepted · '+devices[item.device]);
+  if(item.id==='tests') later(()=>recordUploadResult(item),900);
+}
+function send(item,id,state=views[id]) {
+  if(item.kind!=='ask'||edge.empty||!state.review || !state.answer || readonly(id)||item.source==='Infinitary'&&edge.renderer||unavailable(item) || item.status!=='pending') return;
+  const outcome = nextOutcome;
+  nextOutcome='ok';
+  updateDemo();
+  Object.assign(item,{status:'sending',answer:state.answer,device:id,actor:initials()});
+  item.op=db.serial+1;
+  journal(id,item.agent,'Decision',item.answer,'Recorded',item.title+' · op '+item.op+' · revision '+(item.revision||1));
+  sync(item);
+  later(()=>{
+    if(outcome==='ok') return accept(item);
+    item.status=outcome;
+    journal(id,item.agent,'Decision',item.answer,outcome,item.title+' · op '+item.op,item.actor);
+    sync(item,outcome==='elsewhere'?'Already answered elsewhere':rowStatus(item));
+  },950);
+}
+function reloadItem(item) {
+  item.status='pending';
+  item.updated=true;
+  if(item.command) item.command=item.update;
+  else item.body=item.update;
+  if(item.type==='checks') item.options=item.options.filter(option=>!option.includes('signing'));
+  // A second simulated revision must also invalidate the previous review.
+  item.revision=(item.revision||1)+1;
+  if(item.revision>2) item.body='Revision '+item.revision+'. '+(item.command?item.body.replace(/^Revision \d+\. /,''):item.update);
+  sync(item);
+}
+
+function clearReview(s,selected=null) {
+  Object.assign(s,{selected,review:false,draft:'',checks:[],answer:''});
+}
+function sync(item,message) {
+  for(const [id,s] of Object.entries(views)) {
+    if(s.selected===item.id) clearReview(s,item.id);
+    render(id);
+    if(message&&s.selected!==item.id&&s.tab==='inbox') notify(id,message);
+  }
+}
+function go(id,tab,person='',section='') {
+  const old=views[id];
+  const s=views[id]=view(tab,id==='mac'&&['inbox','receipts'].includes(tab)?selectFirst(tab):null);
+  s.drafts=old.drafts;
+  if(tab==='agents') {
+    if(person) openChat(s,person);
+  }
+  if(tab==='more') s.section=section;
+  render(id,true);
+}
+function openChat(s,name) {
+  dismiss(s);
+  if(s.person!==name) s.voiceSample=null;
+  s.person=name;
+  s.directory=name!==db.chief;
+  s.goal=s.worker='';s.history=true;s.inline=false;
+  s.autoScroll=db.messages.some(m=>m.name===name);
+  clearReview(s,asks.find(a=>a.kind==='ask'&&a.agent===name&&!edge.empty)?.id);
+}
+function openAsk(id,key,answer='') {
+  const item=pending().find(i=>i.id===key);
+  go(id,'inbox');
+  const s=views[id];
+  clearReview(s,item?.id);
+  s.focused=item?.id;
+  if(!item||unavailable(item)||item.status!=='pending') s.review=false;
+  else if(answer) Object.assign(s,{review:true,answer});
+  render(id,true);
+}
+function actionOnAsk(id,s,control) {
+  const action=control.dataset.action,item=asks.find(i=>i.id===s.selected);
+  if(action==='open') {
+    if(!['inbox','receipts'].includes(s.tab)) return openAsk(id,control.dataset.id);
+    focusAsk(s,control.dataset.id,true);
+  } else if(action==='close') {
+    if(s.tab==='inbox'&&id==='mac') s.focused='';
+    clearReview(s);
+  }
+  else {
+    if(!item||unavailable(item)||edge.empty||readonly(id)) return;
+    if(action==='reload'&&item.status==='changed') return reloadItem(item);
+    if(action==='check'&&item.status==='unknown') {
+      item.status='checking';sync(item);
+      return later(()=>accept(item),800);
+    }
+    if(item.status!=='pending') return;
+    if(action==='confirm') return send(item,id);
+    if(action==='back') s.review=false;
+    s.autoScroll=false;
+    if(action==='choose'||action==='review') {
+      if(action==='choose') {
+        const labels=item.type==='terminal'?['Deny','Allow once']:item.options;
+        s.answer=labels[Number(control.dataset.index)];
+      } else s.answer=item.type==='checks'?s.checks.map(i=>item.options[i]).join('\n'):s.draft.trim();
+      if(!s.answer) return;
+      s.review=true;
+    }
+  }
+  render(id);
+  const root=deviceRoot(id);
+  if(root.querySelector('.detail')) root.querySelector('.detail').scrollTop=0;
+  if(s.tab==='agents') root.querySelector('.chatask')?.scrollIntoView({block:'nearest'});
+}
+function pairStart(id,join=false) {
+  const s=views[id];
+  if(!db.pairCode||db.pairExpiry<=Date.now()) {
+    db.pairCode=String(482619+(db.pairCount||0));
+    db.pairCount=(db.pairCount||0)+1;
+    db.pairExpiry=Date.now()+120000;
+  }
+  Object.assign(s,{code:'',invalid:false,pairName:'Android',joined:false,pairExpiry:db.pairExpiry,pairCode:db.pairCode});
+  modal(id,join?'join':'pair');
+}
+function sourceChange(id,s,add) {
+  const source=s.source;
+  if(add) {
+    if(!db.sources.includes(source)) db.sources.push(source);
+    if(source==='Hermes') edge.auth=edge.offline=false;
+    else edge.agent=false;
+  } else {
+    db.sources=db.sources.filter(k=>k!==source);
+    if(agent(db.chief)?.source===source) db.chief='Beacon';
+  }
+  journal(id,source,'Source',add?'Authorized':'Disconnected','Recorded');
+  for(const [key,v] of Object.entries(views)) {
+    if(v.tab==='inbox') clearReview(v,key==='mac'?selectFirst('inbox'):null);
+    if(!add&&v.person&&agent(v.person).source===source) go(key,'agents');
+    if(v.task&&destination(v.task).a?.source===source) {dismiss(v);v.task=null}
+  }
+  dismiss(s);
+  if(s.setup&&add) {
+    s.modal='second';
+    if(source==='Infinitary') db.chief='Vela';
+  }
+  renderAll();
+}
+function act(id,c) {
+  const s=views[id],action=c.dataset.action,k=c.dataset.key;
+  let all=false,fresh=false;
+  switch(action) {
+    case 'go':return go(id,k);
+    case 'inbox':case 'receipts':return go(id,action);
+    case 'section':return go(id,k==='receipts'?'receipts':'more','',k);
+    case 'refresh':return notify(id,stale()?'Partial read · see Sources':db.sources.length+' sources refreshed');
+    case 'ask':return openAsk(id,k);
+    case 'chat':
+      if(!dir().some(a=>a.name===k)) return notify(id,'Reconnect this source to chat.');
+      if(s.tab!=='agents') return go(id,'agents',k);
+      openChat(s,k);break;
+
+    case 'layout':{
+      if(s.inboxMode===k) break;
+      s.inboxMode=k;
+      const current=filtered(s.filters).find(i=>i.id===s.focused)||filtered(s.filters)[0];
+      if(s.selected!==current?.id||k==='List'&&id==='phone'&&!s.review) focusAsk(s,current?.id,k==='Stack'||id==='mac');
+      s.showFocus=true;break;
+    }
+    case 'pageAsk':{
+      const rows=filtered(s.filters),index=rows.findIndex(i=>i.id===s.selected),item=rows[index+Number(k)];
+      if(item) focusAsk(s,item.id,true);
+      break;
+    }
+    case 'filters':s.filterDraft={...s.filters};return modal(id,'filters');
+    case 'resetFilters':s.filterDraft=defaultFilters();break;
+    case 'clearFilters':case 'applyFilters':
+      s.filters=action==='clearFilters'?defaultFilters():s.filterDraft;
+      dismiss(s);
+      if(!filtered(s.filters).some(i=>i.id===s.focused)) focusAsk(s,filtered(s.filters)[0]?.id,id==='mac'||s.inboxMode==='Stack');
+      s.showFocus=true;break;
+    case 'home':return go(id,'agents');
+    case 'directory':s.directory=true;s.person='';s.record=null;clearReview(s);break;
+    case 'inline':s.inline=true;s.autoScroll=false;clearReview(s,k);break;
+    case 'history':openChat(s,db.chief);break;
+    case 'fold':s.expanded.has(k)?s.expanded.delete(k):s.expanded.add(k);break;
+    case 'goal':case 'completed':case 'worker':{
+      const g=action==='worker'?visibleGoals().find(x=>x.workers.includes(k)):goalBy(k);
+      if(!g) return;
+      if(s.tab!=='agents') go(id,'agents');
+      dismiss(views[id]);showGoal(views[id],g.id,action==='worker'?k:'',action==='completed'?'Completed':'Thread');
+      return render(id);
+    }
+    case 'lens':s.lens=k;break;
+    case 'steer':s.task={target:k,text:'',file:'',preview:false};return modal(id,'task');
+    case 'evidence':s.evidence=+k;return modal(id,'evidence');
+    case 'pauseGoal':{
+      const g=goalBy(k);
+      if(!g||readonly(id)||edge.conflict||edge.network) return;
+      g.paused=!g.paused;g.age=0;
+      const text=g.paused?'Delegation paused':'Delegation resumed';
+      g.events.push([initials(),g.chief,'Policy',text,'Now']);
+      journal(id,g.chief,'Policy',text,'Recorded',g.title);
+      all=true;break;
+    }
+    case 'backAgents':s.person='';s.voiceSample=null;clearReview(s);s.record=null;break;
+    case 'backSection':s.section=['account','push','voice','privacy','appearance','about'].includes(s.section)?'settings':'';fresh=true;break;
+    case 'clear':Object.assign(s,{query:'',group:'All sources',filter:'All states'});break;
+    case 'search':s.search='';return modal(id,'search');
+    case 'new':{
+      const targets=taskTargets(),preferred=targets.find(row=>row[0]===s.person);
+      s.task={target:(preferred||targets[0])?.[0]||'',text:'',file:'',preview:false};
+      return modal(id,'task');
+    }
+    case 'attachment':{
+      const d=s.modal==='task'?s.task:s.drafts[s.person];
+      d.file=d.file?'':'brief.txt';break;
+    }
+    case 'previewTask':s.task.preview=true;fresh=true;break;
+    case 'editTask':s.task.preview=false;break;
+    case 'sendTask':return post(id,s,true);
+    case 'post':s.scrollEnd=true;s.autoScroll=true;return post(id,s);
+    case 'undo':case 'retry':{
+      const m=db.messages.find(m=>m.seq===+k);
+      if(action==='retry'&&m?.result==='Failed before send'&&m.actor===initials()&&!readonly(id)) return deliver(m);
+      if(action==='undo'&&m?.result.includes('Undo')&&m.actor===initials()&&!readonly(id)) {
+        if(!m.spoken) s.drafts[m.name]={text:m.text,file:m.file};
+        return updateMessage(m,'Cancelled');
+      }
+      return;
+    }
+    case 'sample':s.voiceSample=voiceChoices().find(p=>p.id+'|'+p.answer===k);dismiss(s);break;
+    case 'voiceSamples':return modal(id,'voiceSamples');
+    case 'ptt':case 'dictate':return startVoice(id,action);
+    case 'propose':return propose(id,s.call.offer);
+    case 'confirmVoice':case 'cancelVoice':return resolveVoice(id,action==='confirmVoice');
+    case 'finishRecord':return finishRecord(id);
+    case 'cancelRecord':s.record=null;break;
+    case 'callChief':go(id,'agents',db.chief);return startVoice(id,'live');
+    case 'live':return startVoice(id,'live');
+    case 'allowMic':db.mic[id]=true;return startVoice(id);
+    case 'voiceAgain':if(edge.deaf) {edge.deaf=false;updateDemo()}return startVoice(id);
+    case 'mute':case 'interrupt':{
+      const call=s.call;
+      call.token++;
+      call.muted=action==='mute'?!call.muted:false;
+      if(action==='interrupt') {
+        call.lines.push({who:initials(),text:'Interrupted'});
+        call.step+=(call.step%2?1:2);
+      }
+      if(!call.muted) return speak(id,call);
+      break;
+    }
+    case 'end':{
+      for(const line of s.call.lines) db.messages.push({name:s.voiceName,text:line.text,time:'Voice',mine:line.who!==s.voiceName,actor:line.who,result:'Live transcript',device:id});
+      dismiss(s);s.goal=s.worker='';s.history=true;s.scrollEnd=true;all=true;break;
+    }
+    case 'pushPreview':return showPush(id);
+    case 'quick':{
+      const request=s.notification;
+      s.notification='';
+      if(id==='mac') return openAsk(id,request,k);
+      s.quick={request,answer:k};
+      return modal(id,'unlock');
+    }
+    case 'unlock':return openAsk(id,s.quick.request,(asks.find(a=>a.id===s.quick.request)?.revision||1)===s.notificationRev?s.quick.answer:'');
+    case 'dismiss':
+      if(s.modal==='voiceAction') return resolveVoice(id,false);
+      if(s.notification) s.notification='';
+      else {dismiss(s);if(!s.modal) s.setup=false}
+      break;
+    case 'chief':if(!readonly(id)){s.candidate=k;return modal(id,'chief')}return;
+    case 'swap':
+      if(readonly(id)||unavailable(agent(s.candidate))) return;
+      db.chief=s.candidate;
+      for(const v of Object.values(views)) if(v.tab==='agents'&&!v.directory) {
+        if(['live','reviewChat','permission','voiceAction'].includes(v.modal)) dismiss(v);
+        v.person=db.chief;v.record=null;v.inline=false;v.voiceSample=null;clearReview(v);
+      }
+      journal(id,db.chief,'Policy','Chief changed','Recorded');dismiss(s);all=true;break;
+    case 'metric':s.metric=k;s.deep='';break;
+    case 'project':s.metric='Spend';s.project=k;s.deep='';break;
+    case 'deep':s.deep=k;break;
+    case 'up':
+      if(s.deep) s.deep='';
+      else {s.panel=null;s.metric=''}
+      break;
+    case 'example':s.panelText=k;s.unsupported=false;break;
+    case 'pin':{
+      const kind=classify(s.panelText);
+      if(!s.panelText.trim()) break;
+      const p={title:s.panelText.trim(),kind,pinned:true};
+      db.panels.push(p);
+      s.panel=db.panels.length-1;
+      s.unsupported=false;s.panelText='';s.deep='';all=true;break;
+    }
+    case 'togglePin':db.panels[k].pinned=!db.panels[k].pinned;all=true;break;
+    case 'showPanel':go(id,'panels');views[id].panel=+k;return render(id);
+    case 'panel':s.panel=+k;s.deep='';break;
+    case 'category':s.category=k;break;
+    case 'product':s.product=+k;fresh=true;break;
+    case 'catalog':s.product=undefined;break;
+    case 'install':return modal(id,'install');
+    case 'installed':{
+      if(readonly(id)) break;
+      if(!db.installed.includes(s.product)) {
+        db.installed.push(s.product);
+        if(s.product===2) {
+          db.agents.push({...agent('Beacon'),name:'Lyra',task:'Release editor'});
+          db.rules.Lyra={...db.rules.Beacon};
+        }
+        if(s.product===3) db.theme='Ultraviolet';
+        journal(id,initials(),'Plugin',products[s.product][0],'Installed',products[s.product][4]);
+      }
+      dismiss(s);all=true;break;
+    }
+    case 'tier':db.tier=k;db.user='President';all=true;break;
+    case 'theme':db.theme=k;all=true;break;
+    case 'connect':case 'firstSource':case 'remove':case 'reauth':
+      s.source=k;return modal(id,action==='firstSource'?'connect':action);
+    case 'authorized':return sourceChange(id,s,true);
+    case 'removed':return sourceChange(id,s,false);
+    case 'pair':return pairStart(id);
+    case 'join':return pairStart(id,true);
+    case 'confirmPair':{
+      if(Date.now()>s.pairExpiry) {pairStart(id,s.modal==='join');return notify(id,'Expired · try the new code')}
+      if(s.code.replaceAll(' ','')!==db.pairCode||s.pairCode!==db.pairCode) {s.invalid=true;break}
+      const name=s.pairName,prior=db.paired.find(d=>d.name===name);
+      if(!prior||prior.revoked) {
+        db.paired=db.paired.filter(d=>d.name!==name);
+        db.paired.push({name,control:false});
+      } else {
+        s.pairName=name+' '+(1+db.paired.filter(d=>d.name.startsWith(name)).length);db.paired.push({name:s.pairName,control:false});
+      }
+      journal(id,s.pairName,'Device','Paired read only','Recorded');
+      for(const v of Object.values(views)) if(v.pairCode===db.pairCode&&v.pairName===name) v.joined=true;
+      db.pairCode=null;s.joined=true;all=true;break;
+    }
+    case 'pairedDone':
+      if(s.setup) {s.setup=false;return go(id,'inbox')}
+      return go(id,'more','','devices');
+    case 'grantDevice':{
+      const d=db.paired[+k];
+      if(id==='mac'&&!viewer()&&!d.revoked) {d.control=true;journal(id,d.name,'Grant','Grant control','Recorded')}
+      all=true;break;
+    }
+    case 'revoke':s.deviceName=db.paired[+k].name;return modal(id,'revoke');
+    case 'revoked':{
+      const d=db.paired.find(v=>v.name===s.deviceName);
+      if(id==='mac'&&d&&!viewer()) {
+        d.revoked=true;d.control=false;
+        if(d.name==='Android') views.phone=view();
+        journal(id,d.name,'Device','Revoked','Recorded');
+      }
+      dismiss(s);all=true;break;
+    }
+    case 'resolveSync':edge.conflict=false;for(const v of Object.values(views)) clearReview(v,v.selected);all=true;break;
+    case 'welcome':case 'donate':return modal(id,action);
+    case 'begin':return firstRun(id);
+    case 'export':{
+      const file=new Blob([JSON.stringify(db.log,null,2)],{type:'application/json'});
+      const a=document.createElement('a');a.href=URL.createObjectURL(file);a.download='anteroom-demo-journal.json';a.click();
+      later(()=>URL.revokeObjectURL(a.href),1500);return notify(id,'Exported fictional journal');
+    }
+    default:return actionOnAsk(id,s,c);
+  }
+  if(all) renderAll();else render(id,fresh);
+}
+function firstRun(id) {
+  reset();db.sources=[];db.chief='Beacon';db.paired=[{name:'Mac',control:true}];db.log=[];receipts=[];
+  views.mac=view();
+  views[id].setup=true;views[id].modal='first';
+  renderAll(true);
+}
+function edit(id,el) {
+  const s=views[id],root=deviceRoot(id),name=el.dataset.bind,value=el.type==='checkbox'?el.checked:el.value;
+  if(!name) {
+    if(el.matches('textarea')) s.draft=value;
+    else if(el.type==='checkbox') s.checks=Array.from(root.querySelectorAll('.fields input:checked'),e=>Number(e.value));
+    const review=root.querySelector('[data-action=review]');
+    if(review) review.disabled=!(s.checks.length||s.draft.trim());
+    return;
+  }
+  if(name==='taskText'||name==='chatText') {
+    const task=name==='taskText',d=task?s.task:s.drafts[s.person];
+    d.text=value;
+    const control=root.querySelector(task?'[data-action=previewTask]':'[data-action=post]');
+    if(control) {
+      if(task) {
+        const {a,creating,mate}=destination(d);
+        control.disabled=!value.trim()||!!blocked(a)||readonly(id)||(creating||mate)&&!db.rules[a.name].create;
+      } else control.disabled=!value.trim();
+    }
+    return;
+  }
+  if(name==='code') {s.code=value;return}
+  if(name==='panelText') {
+    s.panelText=value;root.querySelector('[data-action=pin]').disabled=!value.trim();return;
+  }
+  if(name==='search') {
+    s.search=value;root.querySelector('.results').innerHTML=searchResults(s);root.querySelector('.dialog').scrollTop=0;return;
+  }
+  if(name.startsWith('inbox-')) {s.filterDraft[name.slice(6)]=value;return render(id)}
+  if(name==='goalSelect') {showGoal(s,value,'','Completed');return render(id)}
+  if(name==='target') {s.task.target=value;s.task.preview=false;s.record=null}
+  else if(name==='mic') db.mic[id]=value;
+  else if(name==='project') {s.project=value;s.deep=''}
+  else if(name.startsWith('notify:')) db.rules[name.slice(7)].notify=value;
+  else if(['read','send','create'].includes(name)) {
+    if(!readonly(id)) {
+      db.rules[s.policy][name]=value;
+      journal(id,s.policy,'Policy',name+(value?' granted':' revoked'),'Recorded');
+    }
+  } else if(['query','filter','sort','group','term','policy','pairName'].includes(name)) s[name]=value;
+  else db[name]=value;
+  renderAll();
+}
+
+// A tap simulates one utterance. A held pointer sends only on release.
+let hold;
+for(const id of Object.keys(devices)) {
+  const root=deviceRoot(id);
+  root.addEventListener('pointerdown',e=>{
+    const mic=e.target.closest('[data-action=dictate],[data-action=ptt]');
+    if(!mic||e.button!==0||hold) return;
+    const token=hold={id,pointer:e.pointerId,x:e.clientX,y:e.clientY};
+    later(()=>{
+      if(token===hold&&mic.isConnected&&!mic.closest('[inert]')) startVoice(id,mic.dataset.action);
+    },240);
+  });
+  root.addEventListener('click',e=>{
+    const control=e.target.closest('[data-action]');
+    if(control&&!control.disabled) act(id,control);
+    else if(e.target.classList.contains('shade')) actionOnAsk(id,views[id],root.querySelector('.close'));
+    else if(e.target.classList.contains('overlay')) act(id,{dataset:{action:'dismiss'}});
+  });
+  root.addEventListener('input',e=>edit(id,e.target));
+  root.addEventListener('keydown',e=>{
+    if(e.key==='Enter'&&!e.shiftKey&&!e.isComposing) {
+      const key={chatText:'post',panelText:'pin',search:'',code:'confirmPair'}[e.target.dataset.bind];
+      if(key!==undefined) {
+        e.preventDefault();root.querySelector(key?`[data-action="${key}"]`:'.results button')?.click();
+      }
+    }
+  });
+}
+function releaseMic(e,cancel=false) {
+  if(!hold||e&&hold.pointer!==e.pointerId) return;
+  const {id,record}=hold;
+  hold=null;
+  if(!record||record!==views[id].record) return;
+  if(!cancel) return finishRecord(id);
+  views[id].record=null;
+  render(id);
+  notify(id,'Cancelled · nothing sent');
+}
+document.addEventListener('pointerup',e=>releaseMic(e));
+document.addEventListener('pointercancel',e=>releaseMic(e,true));
+document.addEventListener('pointermove',e=>{
+  if(hold&&(hold.x-e.clientX>72||hold.y-e.clientY>80)) releaseMic(e,true);
+});
+window.addEventListener('blur',()=>releaseMic(null,true));
+function toggleMenu(open) {
+  menu.hidden=!open;
+  $('#demo').setAttribute('aria-expanded',String(open));
+}
+document.addEventListener('click',e=>{
+  if(e.target.closest('#demo')) return toggleMenu(menu.hidden);
+  if(!menu.contains(e.target)) toggleMenu(false);
+  const mode=e.target.closest('[data-mode]');
+  if(mode) setLayout(mode.dataset.mode);
+  if(e.target.closest('#reset')) reset();
+});
+menu.addEventListener('click',e=>{
+  const demo=e.target.closest('[data-scene]')?.dataset.scene;
+  if(!demo) return;
+  toggleMenu(false);
+  if(demo==='locked') return Object.keys(devices).forEach(id=>showPush(id,true));
+  const id=$('.stage').dataset.view==='phone'?'phone':'mac';
+  modal(id,'welcome');
+});
+menu.addEventListener('change',e=>{
+  const key=e.target.dataset.edge;
+  if(e.target.name==='outcome') {
+    nextOutcome=e.target.value;
+    updateDemo();toggleMenu(false);return;
+  }
+  if(!key) return;
+  edge[key]=e.target.checked;
+  for(const [id,s] of Object.entries(views)) {
+    if(key==='empty'&&s.tab==='inbox') clearReview(s,id==='mac'?selectFirst('inbox'):null);
+    else if(key==='empty'&&s.person) clearReview(s,askFor(s.person)?.id);
+    else if(s.selected&&['auth','agent','offline','network','conflict','renderer'].includes(key)) clearReview(s,s.selected);
+    if(s.call&&voiceProblem(id,s)) {s.call=null;s.modal='permission'}
+    if(key==='conflict'&&edge.conflict) go(id,'more','','devices');
+  }
+  renderAll();
+  toggleMenu(false);
+});
+document.addEventListener('keydown',e=>{
+  if((e.metaKey||e.ctrlKey)&&['n','k'].includes(e.key.toLowerCase())) {
+    e.preventDefault();
+    const id=$('.stage').dataset.view==='phone'?'phone':'mac';
+    if(!locked(id)&&!views[id].notification&&!views[id].call)
+      act(id,{dataset:{action:e.key.toLowerCase()==='n'?'new':'search'}});
+    return;
+  }
+  if(e.key!=='Escape') return;
+  if(!menu.hidden) {toggleMenu(false);return}
+  const root=e.target.closest('.device')?.querySelector('.screen')||$('.screen:has(.dialog,.shade,.live,.push)');
+  root?.querySelector('[data-action=dismiss],[data-action=end],.close:not([inert] .close)')?.click();
+});
+reset();
+
+</script>
+</body>
+</html>
