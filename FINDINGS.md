@@ -164,3 +164,25 @@ Core `cc341a4` on the main Infinitary Mac: guarded `infinitary-axi`, Hermes gate
 - **Finding: readiness gap 2.** `contracts/local-channels.md` § Rules. Bindings appeared before `agent.sock` accepted frames, so the crew's first `send_message` failed with an I/O error. Create bindings only after every listener answers, or have the client retry once on connect. A test should send from a fresh binding the moment it appears.
 - **Finding: silent route retry.** `contracts/agent-message.md` § Desktop routes. Steer preparation needs `task show <key>`. When that read was refused (by the guard), the core retried every 3 s (52 calls) with no backoff and no error on the thread. Surface a route-unavailable state on the message, back off, and stop after the message expires.
 - **Observation: pull beats push.** A polling crew picks up through `read_thread` before any steer, which is correct. A steer only fires for messages the crew hasn't read.
+
+## Status after round 5 (2026-12-12)
+
+The worker's gap-by-gap split is in [ROUND5-OPINION.md](ROUND5-OPINION.md). The app tracer's gaps are on branch `tracer/oneshot_app` in `.proto/mockup/GAPS.md`.
+
+- **Fixed in the tracer** (90 tests pass on macOS):
+  - bindings are published only after every listener answers (`7cf097f`);
+  - blocked steers show on the message, with retries backing off to 60 s and stopping on pickup or expiry (`f768afc`);
+  - running MCP clients rebind after an owner restart (`3154701`);
+  - a macOS fix for peer reads (`ef1c6b6`).
+- **Still to prove live** ([scripts/live-round5.md](scripts/live-round5.md)):
+  - both hosts on the real MCP server;
+  - an owner restart mid-goal with no loss and no duplicate;
+  - one `ask_president` answered on screen and quoted back by the asker;
+  - at most one steer.
+- **Needs a provider change:**
+  - per-crew identity (an Infinitary integration is shared by every crew);
+  - an exact steer target with a receipt or idempotency key (Infinitary `task steer` has neither).
+- **Left for the real contract PRs:**
+  - chief handover and revocation;
+  - versioning the note kind;
+  - voice release, undo and confirmation.
