@@ -1,0 +1,46 @@
+# Local agent handoff
+
+Build the binaries as in [CORE-API.md](CORE-API.md). Use disposable data. Run the fake integration with `sh scripts/agents-demo.sh`. The [goal roster example](crates/anteroom-tracer/tests/fixtures/agents.json) is an operator file. Copy it and replace fictional IDs, the task key, the exact Hermes session and the deadline before real use. The chief is common to every new goal. Each listed member can message other members, commission work and see the full thread.
+
+## Owner
+
+```sh
+dir=$(mktemp -d /tmp/anteroom.XXXXXX)
+anteroom-core screens --dir "$dir" --agents crates/anteroom-tracer/tests/fixtures/agents.json &
+pid=$!
+until anteroom --dir "$dir" ready "$pid" >/dev/null; do kill -0 "$pid" || exit 1; sleep 0.1; done
+anteroom --dir "$dir" agent --binding "$dir/bindings/crew" read_thread '{"goalId":"atlas"}'
+```
+
+Add `--axi /absolute/path/to/infinitary-axi` and/or `--hermes PORT` at launch to read providers. Explicit `--allow-sends` enables external agent wakes including previously recorded unexpired messages. Without it, local posts, pickup, human inbox asks and human replies still work. A screen's provider decisions have their own channel. Use a fresh directory when changing account, port or executable.
+
+The core creates mode-0600 launch bindings inside the private directory. Each stdio instance reads one at startup. Restart the clients after a core restart. Each request uses a single authenticated frame on `agent.sock`. Agent IPC cannot reach screen methods. Keep bindings, database, logs and screen sockets out of agent workspaces.
+
+**Trust boundary.** Bindings protect the protocol. A process with the owner's filesystem access can read the other bindings and reach the decision listener. Use the prototype only with trusted local processes. Supply a server to one principal only. A shared integration or profile gives its callers the same authority. If caller isolation is unavailable use a separately supervised instance or withhold the integration.
+
+## Infinitary
+
+In Settings → Integrations add an MCP server. Paste the name and Runs value into their corresponding fields. Replace the paths with absolute paths to the built binary and owner directory. Keep Node on the launch PATH. No shell expansion takes place. The exact first argument to `inf:integrations:add` is
+
+```json
+{"name":"Anteroom crew","runs":"/opt/anteroom/anteroom-mcp --dir /tmp/anteroom-example --binding /tmp/anteroom-example/bindings/crew"}
+```
+
+Verified against the supplied self-source in `src/core/dispatcher.ts`, `src/shared/channels/signIns.ts`, `src/shared/integrations.ts` (integrationMcpAddSchema), and `src/core/integrations/providers/mcp/runs.ts`. Infinitary can share integrations across tasks. A row cannot attest which crew invoked it. Leave the provider's own action rules in force. Reading a thread records pickup, so the tool advertises that side effect.
+
+## Hermes
+
+Merge the following block into the dedicated profile's config.yaml, following the [v1.0.0 configuration example](https://github.com/NousResearch/hermes-agent/blob/v1.0.0/cli-config.yaml.example). Keep the server instance exclusive to this identity.
+
+```yaml
+mcp_servers:
+  anteroom:
+    command: /opt/anteroom/anteroom-mcp
+    args: ["--dir", "/tmp/anteroom-example", "--binding", "/tmp/anteroom-example/bindings/reviewer"]
+```
+
+Load [the short skill](skills/anteroom/SKILL.md) as instructions in either host. The server uses the MCP [stdio transport](https://modelcontextprotocol.io/specification/2025-11-25/basic/transports) and [initialization handshake](https://modelcontextprotocol.io/specification/2025-11-25/basic/lifecycle) through 2025-11-25. Use `tools/list` for input schemas. One request per line. The fallback command takes the same tool name and JSON arguments.
+
+## Outcomes
+
+See the [message contract](contracts/agent-message.md). Direct posts are stored before a wake. A disconnected target stays recorded and is rechecked every three seconds. A launch without a matching result stays unknown. Never change the ID to retry. Read the thread for `pickedUp`, a linked `answer` ID or a reviewed `presidentAnswer`. `report_done` publishes a finding. Only the owner controls membership and budgets. A President question appears as `urgent-<id>` and accepts a reviewed text answer through the screen.

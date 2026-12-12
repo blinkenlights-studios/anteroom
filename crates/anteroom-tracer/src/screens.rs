@@ -80,6 +80,7 @@ impl Route for Sample {
 }
 
 struct Screens {
+    broker: Option<crate::broker::Broker>,
     core: Core,
     feeds: BTreeMap<&'static str, Box<dyn Feed>>,
 }
@@ -139,12 +140,20 @@ impl Screens {
             c.db.put("desktop-feeds", &names)?;
         }
         Ok(Self {
+            broker: None,
             core: c,
             feeds: sources,
         })
     }
     fn handle(&mut self, channel: &str, msg: &V) -> Result<V> {
         let c = &mut self.core;
+        if channel == "agent" {
+            return self
+                .broker
+                .as_ref()
+                .ok_or(Error("refused"))?
+                .handle(c, &mut self.feeds, msg);
+        }
         let now = now()?;
         let op = msg["op"].s();
         if op == "ready" && matches!(channel, "read" | "decision") {
@@ -276,7 +285,7 @@ fn accept(server: Arc<Mutex<Screens>>, listener: UnixListener, role: &'static st
                     Ok(v) => obj!("ok"=>v),
                     Err(e) => obj!("error"=>e.0),
                 };
-                if write_frame(&stream, &response).is_err() {
+                if write_frame(&stream, &response).is_err() || role == "agent" {
                     break;
                 }
             }
@@ -292,6 +301,8 @@ pub fn run(dir: &Path, args: &[String]) -> Result<()> {
     private(dir)?;
     let mut feeds: Vec<Box<dyn Feed>> = vec![];
 
+    let mut config = None;
+    let mut enabled = false;
     let mut options = args.iter();
     while let Some(flag) = options.next() {
         match flag.as_str() {
@@ -307,28 +318,58 @@ pub fn run(dir: &Path, args: &[String]) -> Result<()> {
                     .ok_or(Error("expected loopback port"))?;
                 feeds.push(Box::new(crate::hermes::Hermes::new(port)));
             }
+            "--agents" if config.is_none() => {
+                let path = options.next().ok_or(Error("expected roster"))?;
+                config = Some(parse(&fs::read_to_string(path)?)?);
+                feeds.push(Box::new(crate::broker::Inbox(Store::open(dir)?)));
+            }
+            "--allow-sends" => enabled = true,
             "--fixture" => feeds.push(Box::new(Sample)),
             _ => return Err(Error("unknown source")),
         }
     }
     let mut state = Screens::open(dir, feeds)?;
+    if let Some(cfg) = config {
+        state.broker = Some(crate::broker::Broker::open(
+            &state.core,
+            dir,
+            &cfg,
+            enabled,
+        )?);
+    }
     for (&name, feed) in &mut state.feeds {
         state.core.reader_lost(name)?;
         if feed.poll(&mut state.core).is_err() {
             state.core.reader_lost(name)?;
         }
     }
+    let agent = if state.broker.is_some() {
+        Some(bind(dir, "agent")?)
+    } else {
+        None
+    };
     let server = Arc::new(Mutex::new(state));
+    if let Some(listener) = agent {
+        let local = server.clone();
+        thread::spawn(move || accept(local, listener, "agent"));
+    }
     let monitor = server.clone();
     thread::spawn(move || {
         loop {
             thread::sleep(Duration::from_millis(80));
             let Ok(mut state) = monitor.lock() else { break };
-            let Screens { core, feeds } = &mut *state;
-            for (&name, feed) in feeds {
+            let Screens {
+                core,
+                feeds,
+                broker,
+            } = &mut *state;
+            for (&name, feed) in feeds.iter_mut() {
                 if feed.tick(core).is_err() {
                     let _ = core.reader_lost(name);
                 }
+            }
+            if let Some(b) = broker {
+                let _ = b.tick(core, feeds);
             }
         }
     });

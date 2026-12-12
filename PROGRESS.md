@@ -83,3 +83,7 @@ Reproduced the wrong row kind, an early I/O failure with orphan sockets and the 
 ## Round 3 · R4. Delivery routes (0.04 h)
 
 `cargo test --locked --test delivery --test agents --test hermes` passed 13, failed 0. Clippy passed. Tests exercise direct argument arrays, unavailable crew, restart after an uncertain steer, disabled sends, busy, idle, held and mismatched Hermes sessions, one local escalation and a reviewed human answer. The push is a stored stub. Commands and gateway use synthetic fixtures.
+
+## Round 3 · R5. MCP and CLI ingress (0.06 h)
+
+`cargo test --locked --test mcp --test delivery` passed 4, failed 0. Clippy passed. The stdio test negotiates, discovers and uses all four tools, rejects caller-specified senders and proves binding rotation and CLI access across restart. The skill validator passed and both config snippets parsed. Checked the host sources, with no host installation or sign-in. Isolation between programs sharing a local account or integration remains an operator assumption.

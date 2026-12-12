@@ -1,0 +1,17 @@
+{
+  "version": 1,
+  "chief": "mate",
+  "agents": {
+    "crew": { "route": "steer", "task": "T-1" },
+    "reviewer": { "route": "hermes", "session": "work" },
+    "mate": { "route": "say" }
+  },
+  "goals": {
+    "atlas": {
+      "members": ["crew", "reviewer"],
+      "until": "2030-01-01T00:00:00Z",
+      "maxTurns": 4,
+      "maxMessages": 6
+    }
+  }
+}

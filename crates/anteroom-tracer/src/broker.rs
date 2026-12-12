@@ -67,3 +67,160 @@ impl Route for Inbox {
         Ok(p)
     }
 }
+
+// Binding files are local, ephemeral launch capabilities. No principal comes
+// from a tool argument or an MCP clientInfo label.
+pub struct Broker {
+    roster: Roster,
+    bindings: BTreeMap<String, String>,
+    enabled: bool,
+    retry: Instant,
+}
+fn only(v: &V, allowed: &[&str]) -> bool {
+    matches!(v,V::Object(fields) if fields.keys().all(|k|allowed.contains(&k.as_str())))
+}
+impl Broker {
+    pub fn open(c: &Core, dir: &Path, config: &V, enabled: bool) -> Result<Self> {
+        use std::os::unix::fs::OpenOptionsExt;
+        let path = dir.join("bindings");
+        if !path.try_exists()? {
+            fs::DirBuilder::new().mode(0o700).create(&path)?;
+        }
+        crate::screens::private(&path)?;
+        let mut destinations = std::collections::HashSet::new();
+        let V::Object(agents) = &config["agents"] else {
+            return Err(Error("refused"));
+        };
+        for route in agents.values() {
+            let valid = match route["route"].s() {
+                "say" => only(route, &["route"]),
+                "steer" => only(route, &["route", "task"]) && intake::valid_id(route["task"].s()),
+                "hermes" => {
+                    only(route, &["route", "session"]) && intake::valid_id(route["session"].s())
+                }
+                _ => false,
+            };
+            require(valid && destinations.insert(route.to_string()), "refused")?;
+        }
+        let roster = c.roster(Peer::Admin, config)?;
+        let mut bindings = BTreeMap::new();
+        for who in roster.agents().keys() {
+            let mut bytes = [0u8; 32];
+            getrandom::fill(&mut bytes).map_err(|_| Error("binding failure"))?;
+            let token = bytes.iter().map(|b| format!("{b:02x}")).collect::<String>();
+            let tmp = path.join(format!(".new-{who}"));
+            if tmp.try_exists()? {
+                fs::remove_file(&tmp)?;
+            }
+            let mut file = fs::OpenOptions::new()
+                .mode(0o600)
+                .create_new(true)
+                .write(true)
+                .open(&tmp)?;
+            file.write_all(token.as_bytes())?;
+            fs::rename(tmp, path.join(who))?;
+            bindings.insert(token, who.to_string());
+        }
+        Ok(Self {
+            roster,
+            bindings,
+            enabled,
+            retry: Instant::now(),
+        })
+    }
+    pub fn tick(&mut self, c: &Core, feeds: &mut Feeds) -> Result<()> {
+        if Instant::now() >= self.retry {
+            self.retry = Instant::now() + Duration::from_secs(3);
+            dispatch(c, &self.roster, feeds, self.enabled)?;
+        }
+        Ok(())
+    }
+    pub fn handle(&self, c: &Core, feeds: &mut Feeds, request: &V) -> Result<V> {
+        let who = self
+            .bindings
+            .get(request["binding"].s())
+            .ok_or(Error("refused"))?;
+        require(only(request, &["binding", "tool", "arguments"]), "refused")?;
+        let args = &request["arguments"];
+        let tool = request["tool"].s();
+        let r = &self.roster;
+        let mut m = args.clone();
+        match tool {
+            "read_thread" => {
+                require(only(args, &["goalId"]), "refused")?;
+                return c.read_thread(r, who, args["goalId"].s(), &now()?);
+            }
+            "ask_president" | "report_done" => {
+                require(
+                    only(args, &["id", "goalId", "expiresAt", "body"]),
+                    "refused",
+                )?;
+                m = if tool == "ask_president" {
+                    m.with("kind", "escalation")
+                        .with("urgency", "urgent")
+                        .with("to", obj!("agent"=>"president"))
+                } else {
+                    m.with("kind", "finding")
+                        .with("urgency", "normal")
+                        .with("to", obj!("goal"=>&args["goalId"]))
+                };
+            }
+            "send_message" => require(!args.has("from") && !args.has("version"), "refused")?,
+            _ => return Err(Error("refused")),
+        }
+        m = m.with("version", 1).with("from", who.as_str());
+        c.post(r, who, &m, &now()?)?;
+        // On an interrupted call, the same immutable ID returns the stored receipt.
+        dispatch(c, r, feeds, self.enabled).map_err(|_| Error("unknown"))?;
+        c.post(r, who, &m, &now()?)
+    }
+}
+
+pub struct Client {
+    socket: PathBuf,
+    binding: String,
+}
+impl Client {
+    pub fn open(dir: &Path, binding: &Path) -> Result<Self> {
+        use std::os::unix::fs::{MetadataExt, OpenOptionsExt};
+        crate::screens::private(dir)?;
+        let meta = binding.symlink_metadata()?;
+        require(
+            meta.is_file()
+                && meta.len() == 64
+                && meta.mode() & 0o077 == 0
+                && meta.uid() == rustix::process::getuid().as_raw(),
+            "refused",
+        )?;
+        let mut token = String::new();
+        fs::File::options()
+            .read(true)
+            .custom_flags(rustix::fs::OFlags::NOFOLLOW.bits() as i32)
+            .open(binding)?
+            .take(65)
+            .read_to_string(&mut token)?;
+        require(
+            token.len() == 64 && token.bytes().all(|b| b.is_ascii_hexdigit()),
+            "refused",
+        )?;
+        Ok(Self {
+            socket: dir.join("agent.sock"),
+            binding: token,
+        })
+    }
+    pub fn call(&self, tool: &str, args: &V) -> Result<V> {
+        let link = UnixStream::connect(&self.socket)?;
+        link.set_read_timeout(Some(Duration::from_secs(45)))?;
+        link.set_write_timeout(Some(Duration::from_secs(10)))?;
+        write_frame(
+            &link,
+            &obj!("binding"=>&*self.binding,"tool"=>tool,"arguments"=>args),
+        )?;
+        let reply = read_frame(link).map_err(|_| Error("unknown"))?;
+        Ok(if reply.has("ok") {
+            reply["ok"].clone()
+        } else {
+            reply
+        })
+    }
+}

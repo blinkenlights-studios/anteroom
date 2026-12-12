@@ -76,6 +76,14 @@ fn run(args: &[String]) -> Result<V> {
     require(flag == "--dir", "expected --dir")?;
     let dir = Path::new(path);
     private(dir)?;
+    if command == "agent" {
+        let [flag, path, tool, args] = rest else {
+            return Err(Error("expected --binding FILE TOOL JSON"));
+        };
+        require(flag == "--binding", "refused")?;
+        return anteroom_tracer::broker::Client::open(dir, Path::new(path))?
+            .call(tool, &parse(args)?);
+    }
     if matches!(command.as_str(), "watch" | "sources") && rest.is_empty() {
         return call(dir, "read", &obj!("op"=>command.as_str()));
     }
