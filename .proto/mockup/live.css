@@ -41,3 +41,36 @@
   .core .macbar .nav svg {display:none}
   .core .macbar .lights {display:none}
 }
+.core .tree {gap:9px}
+.core .tree .projectrow {align-items:baseline;padding:12px;gap:7px}
+.core .tree .projectrow .grow {white-space:normal}
+.core .projectrow strong {font-size:15px;color:var(--ink);line-height:1.4}
+.core .projectrow b {color:var(--cyan);font:600 12px var(--mono);margin-right:4px}
+.core .projectrow small:first-of-type {margin-top:4px}
+.core .treeitem {padding:3px 9px}
+.core .treeitem svg,.core .projectrow svg {flex:none}
+.core .treeitem strong {display:block;margin:3px 0}
+.core .treeitem .taskstate {font:550 12px var(--mono)}
+.core .dot.lane-working {color:var(--mint)}
+.core .dot.lane-waiting {color:var(--amber)}
+.core .dot.lane-queued {color:var(--violet)}
+.core .snippet {display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden}
+.core .brief {padding:12px 18px 16px;gap:6px}
+.core .brief p,.core .task p {font-size:15px;line-height:1.5;color:var(--body);font-weight:400;letter-spacing:0}
+.core .brief h3,.core .task h2,.core .task .pickrow,.core .detail h2 {overflow-wrap:anywhere}
+.core .task {gap:10px}
+.core .task .box {gap:6px}
+.core .task .group {margin:3px 0 0}
+.core .task .timeline article {padding-bottom:9px}
+.core .task .timeline .sub {margin:0}
+.core .cardthread {border-left:2px solid var(--bright-line);padding-left:16px}
+.core .cardthread p {margin-top:6px}
+.core .detail .actions [data-action=readonly] {opacity:.68;cursor:not-allowed}
+.core .scope,.core .filterbar,.core .brief .lineup {flex-wrap:wrap}
+.core .phone .brief {padding:10px 14px 14px}
+.core .phone .brief .link {font-size:13px}
+.core .phone .chiefhead {padding-top:12px}
+.core .task .evidence {display:grid;grid-template-columns:minmax(0,1.6fr) minmax(0,1fr);gap:18px}
+.core .task .evidence>div {min-width:0}
+.core .task .evidence .lineup {flex-wrap:wrap}
+.core .phone .task .evidence {grid-template-columns:1fr}

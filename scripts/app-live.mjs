@@ -43,7 +43,10 @@ async function view() {
   if (sources.error) return sources;
   const snapshot = await read('snapshot');
   if (snapshot.error) return snapshot;
-  const items = snapshot.ok.items.filter(i => ['ask', 'note'].includes(i.kind));
+  const work = sources.ok.infinitary ? await read('work') : {ok:null};
+  if (work.error) return work;
+  // The work view already has the complete, display-only Infinitary cards.
+  const items = snapshot.ok.items.filter(i => i.key.source !== 'infinitary' && ['ask', 'note'].includes(i.kind));
   for (const item of items) {
     // Snapshot already includes note titles. Read note bodies only when opened.
     if (item.kind === 'ask' && item.freshness === 'fresh') {
@@ -60,35 +63,26 @@ async function view() {
     if (thread.error) return thread;
     Object.assign(goal, thread.ok);
   }
-  return { ok: { sources: sources.ok, items, ...roster.ok } };
+  return { ok: { sources: sources.ok, work: work.ok, items, ...roster.ok } };
 }
 
-async function screen({ op, key, revision, offerHash, operationId, text, choice }) {
+async function screen({ op, key, revision, offerHash, operationId, text }) {
   if (op === 'view') return view();
   if (op === 'receipt') return read('receipt', { id: operationId });
-  if (!['detail', 'answer', 'decide'].includes(op)) return { error: 'refused' };
+  if (op !== 'detail' && (op !== 'answer' || key?.source !== 'inbox')) return { error: 'refused' };
   const result = await read('detail', { key, revision });
   if (result.error || op === 'detail') return result;
-  const { ask, render, claimed } = result.ok;
+  const { ask, claimed } = result.ok;
   if (!ask || claimed || !offerHash || result.ok.offerHash !== offerHash)
     return { error: 'superseded' };
   const body = { version: 1, operationId };
-  if (op === 'answer') {
-    if (ask.source !== 'inbox' || typeof text !== 'string' || !text.trim() || [...text].length > 2048)
-      return { error: 'refused' };
-    const draft = { version: 1, recipient: ask.source, session: ask.sessionId, revision,
-      expiresAt: ask.expiresAt, askId: ask.id, occurrence: key.occurrence, question: ask.title, text };
-    const hash = createHash('sha256').update(JSON.stringify(draft, Object.keys(draft).sort())).digest('hex');
-    body.draft = { ...draft, hash, reviewed: true };
-  } else {
-    if (!render || render.openInSource || render.questions?.length ||
-        !render.actions.some(a => a.id === choice)) return { error: 'refused' };
-    body.channel = 'decision';
-    body.caller = { kind: 'screen', deviceId: 'local-screen' };
-    body.target = { key, revision, askId: ask.id, expiresAt: ask.expiresAt };
-    body.decision = { scope: 'one-shot', choice };
-  }
-  return frame('decision', { op: op === 'answer' ? 'reply' : 'decide', body: JSON.stringify(body) });
+  if (ask.source !== 'inbox' || typeof text !== 'string' || !text.trim() || [...text].length > 2048)
+    return { error: 'refused' };
+  const draft = { version: 1, recipient: ask.source, session: ask.sessionId, revision,
+    expiresAt: ask.expiresAt, askId: ask.id, occurrence: key.occurrence, question: ask.title, text };
+  const hash = createHash('sha256').update(JSON.stringify(draft, Object.keys(draft).sort())).digest('hex');
+  body.draft = { ...draft, hash, reviewed: true };
+  return frame('decision', { op:'reply', body:JSON.stringify(body) });
 }
 
 const asset = name => readFileSync(new URL('../.proto/mockup/' + name, import.meta.url), 'utf8');

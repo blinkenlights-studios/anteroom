@@ -1,3 +1,10 @@
+// Delivery is the last route receipt. Later evidence takes precedence on screen.
+function deliveryLabel(entry) {
+  if (entry.answered || entry.answer || entry.presidentAnswer !== undefined) return 'answered';
+  if (entry.pickedUp) return 'read';
+  return ({queued:'waiting to deliver',rung:'notified','picked up':'read',inbox:'waiting on you'})[entry.delivery] || entry.delivery;
+}
+
 // Inserted only by the loopback server. Reuse the round 4 frames and UI helpers.
 function startLive() {
   document.body.classList.add('core');
@@ -18,7 +25,10 @@ function startLive() {
   });
   const drafts = new Map();
   let data, asks, notes, current, review, pending, receipt, warning, offline, polling, lastView;
-  let tab = 'agents', goalId = '', mode = 'Stack', kind = 'ask', selected, sheet = false;
+  let tab = 'agents', goalId = '', mode = 'List', kind = 'All', selected, sheet = false;
+
+  let taskKey = '', showExpired = false;
+  const expanded = new Set();
 
   async function api(request) {
     const response = await fetch('/api', {
@@ -50,6 +60,12 @@ function startLive() {
   const trouble = e => ['failed','blocked'].includes(e.delivery);
   const presidentAsk = a => a.key.source === 'inbox';
 
+  function delivery(e) {
+    const label = deliveryLabel(e);
+    const issue = trouble(e) && label !== e.delivery ? badge(esc(e.delivery),'urgent') : '';
+    return issue + badge(esc(label),['answered','read'].includes(label) ? 'ok' : trouble(e) ? 'urgent' : 'soft');
+  }
+
   function waitingView() {
     const threads = [];
     for (const goal of data.goals) {
@@ -59,7 +75,7 @@ function startLive() {
       const message = e => `<div class="stack dense">
         <div class="cluster spread">
           <strong>${e.waiting ? 'Waiting on '+esc(e.message.to.agent) : 'Last message from '+esc(e.message.from)}</strong>
-          <div class="cluster">${badge(esc(e.delivery),trouble(e) ? 'urgent' : 'soft')}${e.pickedUp ? badge('picked up','ok') : ''}</div>
+          <div class="cluster">${delivery(e)}</div>
         </div>
         <p>${esc(e.message.body)}</p>
         ${e.routeError ? banner(esc(e.routeError)) : ''}
@@ -79,43 +95,75 @@ function startLive() {
     </div>`;
   }
 
-  function treeView() {
-    const branches = data.goals.map(g => {
-      const waiting = asks.some(a => presidentAsk(a) && a.key.object === g.goalId);
+  const lanes = ['working','waiting','queued','done'];
+  const timeLabel = value => new Date(value).toLocaleString('en-US', {
+    month:'short', day:'numeric', hour:'numeric', minute:'2-digit'
+  });
+  const statusText = t => ({working:'Working',waiting:'Waiting',queued:'Queued',done:'Done'})[t.lane] +
+    (t.activity && t.lane !== 'done' && t.activity !== 'running' ? ' · '+t.activity : '');
+  const cardLink = row => pick('card',identity(row),'Infinitary',row.card.title,
+    row.kind === 'note' ? 'Note' : 'Decision');
+
+  function treeView(projects, active) {
+    const branches = projects.map(p => {
+      const open = expanded.has(p.key);
+      const counts = lanes.filter(l => p.counts[l]).map(l => p.counts[l]+' '+l).join(' · ');
+      const tasks = p.tasks.map(t => {
+        const latest = t.lines[0];
+        return `<button class="treeitem ${active === t ? 'active' : ''}" data-action="task" data-key="${esc(t.key)}">
+          <span class="grow"><small class="taskstate"><i class="dot lane-${esc(t.lane)}"></i>${esc(t.key)} · ${esc(statusText(t))}</small>
+          <strong>${esc(t.title || t.key)}</strong>
+          <small class="snippet">${esc(latest?.text || (t.freshness === 'stale' ? 'Details unavailable' : 'No crew reports yet'))}</small></span>
+          ${icon('right')}</button>`;
+      }).join('');
       return `<div class="branch">
-        <button class="projectrow" data-action="goal" data-key="${esc(g.goalId)}">
-          ${icon('shield')}<b>${esc(g.goalId)}</b><span class="grow">${g.messages.length} messages</span>
-          ${waiting ? badge('Needs you','warn') : ''}${icon('right')}</button>
-        <div class="bough"><div class="treeitem"><button class="grow" data-action="goal" data-key="${esc(g.goalId)}">
-          <strong>${esc(g.chief)} · Chief</strong><small>${esc(g.members.join(' · '))}</small>
-          ${g.messages.filter(trouble).map(e => badge(esc(e.message.id)+' · '+esc(e.delivery),'urgent')).join('')}
-        </button></div></div></div>`;
+        <button class="projectrow" data-action="project" data-key="${esc(p.key)}" aria-expanded="${open}">
+          ${icon(open ? 'down' : 'right')}<span class="grow"><strong><b>${esc(p.key)}</b> ${esc(p.name)}</strong>
+            <small>${counts || 'No tasks'}</small>
+            ${p.latestAt ? '<small>Latest · '+timeLabel(p.latestAt)+'</small>' : ''}</span></button>
+        ${open ? '<div class="bough">'+(tasks || hint('No current or recent tasks.'))+'</div>' : ''}</div>`;
     }).join('');
-    return `<div class="treebar lineup spread"><span class="sub">Goals</span>${hint(data.goals.length)}</div>
-      <div class="tree">${branches || hint('No configured goals.')}</div>
-      ${sub('Roster') + data.agents.map(a => `<div class="lineup">
-        <span class="monogram">${icon(source(a.source))}</span><strong class="grow">${esc(a.id)}</strong>
-        ${hint(source(a.source))}</div>`).join('')}`;
+    const expired = data.goals.filter(g => g.expired).length;
+    const threads = data.goals.filter(g => !g.expired || showExpired).map(g => {
+      const ask = asks.some(a => presidentAsk(a) && a.key.object === g.goalId);
+      return pick('goal',g.goalId,'shield',g.goalId,
+        (g.expired ? 'Expired · ' : '')+g.messages.length+' messages',g.goalId === goalId,
+        ask ? badge('Needs you','warn') : '');
+    }).join('');
+    return `${data.work ? `<div class="treebar lineup spread">${sub('Projects')}${hint(projects.length)}</div>
+       <div class="tree">${branches || hint('No projects available.')}</div>` : ''}
+      ${data.goals.length ? `<div class="treebar lineup spread">${sub('Agent threads')}
+        ${expired ? link('expired',showExpired ? 'Hide expired' : 'Show expired ('+expired+')') : ''}</div>
+        <div class="stack dense">${threads || hint('No active threads.')}</div>` : ''}`;
   }
 
-  function overview() {
+  function summary() {
+    const row = [...asks,...notes].find(r => r.card && r.card.id === data.work?.chiefCardId);
+    if (!data.work) return '';
     return `<div class="brief stack dense">
-       <span class="sub cyan">${icon('star')} Latest summary</span>
-       <p>${asks.length} ${asks.length === 1 ? 'ask needs' : 'asks need'} you · ${notes.length} ${notes.length === 1 ? 'note' : 'notes'}</p>
-       ${notes.slice(0,2).map(n => `<div class="fyi"><b>FYI</b>${link('note',esc(n.lastMessage),identity(n))}</div>`).join('')}
-       <div class="cluster">${link('go','Open Inbox '+icon('arrow'),'inbox')}${link('notes','All notes')}</div></div>
-       ${asks.filter(presidentAsk).map(a => pick('ask',identity(a),'Anteroom',
-         a.detail?.ask.detail || a.askId,a.detail?.ask.title || a.freshness,false,badge('Inbox','warn'))).join('')}
-       ${data.goals.map(g => {
-         const latest = g.messages.at(-1);
-         const m = latest?.message;
-         return `<div class="box stack dense">
-           <div class="lineup spread"><b>${esc(g.goalId)}</b>${link('goal','Goal thread '+icon('arrow'),g.goalId)}</div>
-           ${m ? hint(esc(m.from)+' · '+esc(m.kind))+'<p>'+esc(m.body)+'</p>' : hint('No messages yet.')}
-           ${latest?.presidentAnswer ? hint('President’s answer')+'<p>'+esc(latest.presidentAnswer)+'</p>' : ''}
-           ${g.messages.filter(trouble).map(e => `<span class="urgent">${icon('alert')} ${esc(e.message.id)} · ${esc(e.delivery)}</span>`).join('')}
-         </div>`;
-       }).join('')}`;
+      <div class="lineup spread"><span class="sub cyan">${icon('star')} Latest summary</span>
+        ${row ? link('card','Open card '+icon('arrow'),identity(row)) : ''}</div>
+      ${row ? `<h3>${esc(row.card.title)}</h3><p class="snippet">${esc(row.card.body)}</p>` :
+        hint('No open cards from your first mate.')}
+    </div>`;
+  }
+
+  function taskView(t) {
+    const related = [...asks,...notes].filter(r => r.card?.from === t.key);
+    const lines = t.lines.map(line => `<article>
+      <div class="lineup spread"><span class="sub cyan">${esc(line.kind)}</span>${hint(timeLabel(line.at))}</div>
+      <p>${esc(line.text)}</p></article>`).join('');
+    return `<section class="task stack">
+      <div class="cluster spread"><span class="sub cyan">${esc(t.key)}</span>${badge(esc(statusText(t)),'cyan')}</div>
+      <h2>${esc(t.title || t.key)}</h2>
+      ${t.freshness !== 'fresh' ? banner('Task details are unavailable or out of date.') : ''}
+      ${box(sub('Goal')+'<p>'+esc(t.goal || 'No goal supplied.')+'</p>'+
+        (t.outcome ? sub('Outcome')+'<p>'+esc(t.outcome)+'</p>' : ''))}
+      <div class="evidence">
+        <div class="stack dense">${sub('Crew reports')}<div class="timeline">${lines || hint('No reports yet.')}</div></div>
+        <div class="stack dense">${sub('Related cards')}${related.map(cardLink).join('') || hint('No open cards from this task.')}</div>
+      </div>
+    </section>`;
   }
 
   function timelineView(g) {
@@ -124,58 +172,80 @@ function startLive() {
       const ask = asks.find(a => a.askId === e.askId && presidentAsk(a));
       return `<article data-message="${esc(m.id)}" tabindex="-1">
         <div class="lineup spread"><strong>${esc(m.from)} ${icon('arrow')} ${esc(m.to.agent || m.to.goal)}</strong>
-          <div class="cluster">${badge(esc(e.delivery),trouble(e) ? 'urgent' : 'soft')}${e.pickedUp ? badge('picked up','ok') : ''}</div></div>
+          <div class="cluster">${delivery(e)}</div></div>
         <div class="cluster"><span class="sub ${m.urgency === 'urgent' ? 'warn' : 'cyan'}">${esc(m.kind)}</span>
         ${hint('#'+esc(m.id))}
         ${m.replyTo ? link('jump','Reply to '+esc(m.replyTo),m.replyTo) : ''}
         ${e.answer ? link('jump','Answer · '+esc(e.answer),e.answer) : ''}</div>
         <p>${esc(m.body)}</p>${e.routeError ? banner(esc(e.routeError)) : ''}
         ${e.presidentAnswer !== undefined ? `<div class="report"><span class="sub ok">President’s answer</span><p>${esc(e.presidentAnswer)}</p></div>` :
-          ask ? link('ask','Answer in Inbox '+icon('arrow'),identity(ask)) : ''}
+          ask ? link('ask',(data.readOnly ? 'Open in Inbox ' : 'Answer in Inbox ')+icon('arrow'),identity(ask)) : ''}
       </article>`;
     }).join('');
     return `<div class="stack goalpage">
-      <div class="lineup spread">${link('home',icon('back')+' Summary')}
+      <div class="lineup spread">${link('home',icon('back')+' Projects')}
         ${btn('mock',icon('pause')+' Pause delegation '+mock,'','',true)}</div>
       <div class="cluster">${badge('Chief · '+esc(g.chief),'cyan')}${hint('Members · '+esc([...new Set([g.chief,...g.members])].join(' · ')))}</div>
       <div class="timeline">${messages || hint('No messages yet.')}</div></div>`;
   }
 
   function agentsView(id) {
-    const chief = data.agents.find(a => a.id === data.chief);
+    const phone = id === 'phone';
     const goal = data.goals.find(g => g.goalId === goalId);
-    const tree = treeView();
-    const side = `<div class="side trunk">${heading('mac','Agents')}<div class="scroll stack" data-scroll="tree">${tree}</div></div>`;
-    const header = goal ? `<div class="sub cyan">${icon('shield')} Private goal thread</div><h2>${esc(goal.goalId)}</h2>` :
-      `<span class="orbit">${icon(source(chief?.source))}</span><div class="grow"><div class="sub cyan">Chief of staff</div>
-         <div class="chiefname">${esc(data.chief || 'No roster')}</div></div>${btn('mock',icon('wave')+' Live call '+mock,'','callbtn',true)}`;
+    const projects = data.work?.projects || [];
+    const all = projects.flatMap(p => p.tasks);
+    const selectedTask = all.find(t => t.key === taskKey);
+    const task = selectedTask || (!phone && all[0]);
+    const tree = treeView(projects,goal ? null : task);
+    const side = `<div class="side trunk">${heading('mac','Agents')}<div class="scroll" data-scroll="tree">${tree}</div></div>`;
+    const header = goal ? `<div class="sub cyan">${icon('shield')} Agent thread</div><h2>${esc(goal.goalId)}</h2>` :
+      `<span class="orbit">${icon(data.work ? 'Infinitary' : 'agents')}</span><div class="grow"><div class="sub cyan">Chief</div>
+       <div class="chiefname">${esc(data.work ? 'First mate' : data.chief || 'Agents')}</div></div>
+       ${link('go','Inbox '+icon('arrow'),'inbox')}`;
+    const scope = goal ? 'Until '+deadline(goal.until) : data.work ? 'Infinitary · All projects' : 'Anteroom';
+    const view = goal ? timelineView(goal) :
+      (data.work?.freshness === 'stale' ? banner('Project list unavailable or out of date.') : '') +
+      (phone && task ? link('home',icon('back')+' Projects') : '') + summary() +
+      (task ? taskView(task) : phone ? tree : hint('Select a task or agent thread.'));
     return split(id,true,side,`<section class="thread chiefpane pane">
       <div class="chiefhead lineup">${header}</div>
-      <div class="scope cluster spread">${goal ? 'Until '+deadline(goal.until) : chief ? source(chief.source)+' · All projects' : 'Start the core with --agents for goal threads.'}${healthBar()}</div>
-      <div class="scroll history" data-scroll="goal-${esc(goalId)}">${goal ? timelineView(goal) : overview() + (id === 'phone' ? tree : '')}</div>
-      ${goal || !chief ? '' : `<div class="composer stack dense">
-        <textarea rows="2" disabled placeholder="Message ${esc(data.chief)}…  (mock)"></textarea>
-        <div class="lineup">${btn('mock',icon('clip')+' '+mock,'','',true)}${btn('mock',icon('mic')+' Hold to talk '+mock,'','',true)}
-        ${btn('mock','Send '+mock,'','primary',true)}</div></div>`}
+      <div class="scope cluster spread">${scope}${healthBar()}</div>
+      <div class="scroll history" data-scroll="${goal ? 'goal-'+esc(goalId) : 'task-'+esc(task?.key || '')}">${view}</div>
     </section>`);
+  }
+
+  const inboxRows = () => kind === 'All' ? [...asks,...notes] : kind === 'Asks' ? asks : notes;
+  const readOnly = 'read-only in this tracer';
+
+  function cardDetails(row) {
+    const c = row.card;
+    const why = problem(row);
+    return `<div class="detail-head">${avatar({source:'Infinitary'})}
+        <div><strong>Infinitary</strong><span class="soft">${esc(c.from || c.id)}</span></div></div>
+      <div class="context rule"><div class="eyebrow">${row.kind === 'note' ? 'FYI · Note' : 'Decision'}</div>
+        <h2>${esc(c.title)}</h2><p>${esc(c.body)}</p></div>
+      ${why ? banner(esc(why)) : ''}
+      <div class="cardthread">${sub('Thread')}<p>${esc(c.thread || 'No replies yet.')}</p></div>
+      <div class="actions">${c.actions.map(label => btn('readonly',esc(label),'','',true)).join('')}
+        <div class="note">${icon('shield')}${readOnly}</div></div>`;
   }
 
   function problem(row) {
     if (offline) return 'Core unavailable';
     if (row.error || row.freshness !== 'fresh' || data.sources[row.key.source] !== 'fresh')
       return row.error || 'Stale source or expired offer';
-    if (row.kind === 'note') return '';
+    if (row.card || row.kind === 'note') return '';
     const d = row.detail;
     if (!d) return 'Detail unavailable';
     if (d.claimed) return 'Already claimed';
     if (Date.parse(d.ask.expiresAt) <= Date.now()) return 'Expired';
-    if (row.key.source !== 'inbox' && (d.render?.openInSource || d.render?.questions?.length || !d.render?.actions?.length))
-      return 'Open in source';
+    if (!presidentAsk(row) || data.readOnly) return readOnly;
     return '';
   }
 
   function detailsView(row) {
-    if (!row) return center('passed',kind === 'ask' ? 'No asks' : 'No notes','Check source freshness above.');
+    if (!row) return center('passed',kind === 'Notes' ? 'No notes' : 'No asks','Check source freshness above.');
+    if (row.card) return cardDetails(row);
     const { key, detail } = row;
     const note = row.kind === 'note';
     const content = note ? row.note : detail?.ask;
@@ -197,24 +267,22 @@ function startLive() {
       (drafts.get(selected) ? fields([['Your draft',drafts.get(selected)]]) : '') + thread;
     if (review) return head + fields([['Your answer', review.label],['Send to',source(key.source)+' · '+key.object]]) +
       `<div class="actions"><div class="pair">${btn('back','Back')}${btn('confirm','Confirm '+icon('arrow'),'','primary')}</div></div>`;
-    const options = key.source === 'inbox' ?
+    const options =
       `<label class="fields"><span class="eyebrow">Your answer</span>
         <textarea rows="4" autocomplete="off" placeholder="Write your answer…" spellcheck="false"></textarea></label>
-        ${btn('review','Review answer '+icon('arrow'),'','primary',!drafts.get(selected)?.trim())}` :
-      detail.render.actions.map(a => btn('choose',esc(a.label) + (detail.render.recommended === a.id ?
-        badge('Recommended') : ''),a.id)).join('');
+        ${btn('review','Review answer '+icon('arrow'),'','primary',!drafts.get(selected)?.trim())}`;
     return head + `<div class="actions">${options}<div class="note">${icon('shield')}You’ll review before sending.</div>${thread}</div>`;
   }
 
   function inboxView(id) {
-    const rows = kind === 'ask' ? asks : notes;
+    const rows = inboxRows();
     const index = rows.indexOf(current);
-    const title = `${kind === 'ask' ? 'Needs you' : 'Notes'} <span class="count">${rows.length}</span>`;
+    const title = `${kind === 'All' ? 'Inbox' : kind === 'Asks' ? 'Needs you' : 'Notes'} <span class="count">${rows.length}</span>`;
     const top = `<div class="lineup spread"><h1>${title}</h1>${id === 'mac' ? healthBar() : ''}</div>
       ${id === 'phone' ? healthBar() : ''}
       <div class="cluster filterbar">${segment('layout',['Stack','List'],mode)}
-       ${segment('kind',['Asks','Notes'],kind === 'ask' ? 'Asks' : 'Notes')}</div>`;
-    if (kind === 'ask' && !rows.length) return `<section class="page deck">
+       ${segment('kind',['All','Asks','Notes'],kind)}</div>`;
+    if (kind !== 'Notes' && !rows.length) return `<section class="page deck">
       <div class="heading">${top}</div><div class="scroll" data-scroll="waiting">${waitingView()}</div></section>`;
     const body = `<div class="detail" data-scroll="${esc(selected)}-${!!review}">${detailsView(current)}</div>`;
     if (mode === 'Stack') return `<section class="page deck"><div class="heading">${top}</div>
@@ -224,10 +292,10 @@ function startLive() {
       <div class="deckbody ${index < rows.length-1 ? 'hasnext' : ''}"><div class="inspector">${body}</div></div></section>`;
     const list = rows.map(row => {
       const why = problem(row);
-      return `<button class="row ${row === current ? 'active' : ''}" data-action="${kind}" data-key="${esc(identity(row))}">
+      return `<button class="row ${row === current ? 'active' : ''}" data-action="row" data-key="${esc(identity(row))}">
         ${avatar({source:source(row.key.source)})}<span class="row-copy">
-          <span class="meta">${source(row.key.source)} · ${esc(row.key.object)}</span>
-          <span class="row-title">${esc(row.detail?.ask.title || row.lastMessage || row.askId)}</span>
+          <span class="meta">${row.card ? (row.kind === 'ask' ? 'Decision' : 'Note') : source(row.key.source)} · ${esc(row.card?.from || row.key.object)}</span>
+          <span class="row-title">${esc(row.card?.title || row.detail?.ask.title || row.lastMessage || row.askId)}</span>
           ${why ? `<span class="kind warn">${esc(why)}</span>` : ''}</span>${icon('right','chevron')}</button>`;
     }).join('');
     const queue = `<div class="queue"><div class="heading">${top}</div>
@@ -242,7 +310,7 @@ function startLive() {
     status.classList.toggle('warn',!!offline);
     status.textContent = offline || 'Connected';
     if (!data) return;
-    const rows = kind === 'ask' ? asks : notes;
+    const rows = inboxRows();
     current = rows.find(row => identity(row) === selected) || rows[0];
     selected = current && identity(current);
     if (review && (review.id !== selected || review.offerHash !== current?.detail?.offerHash || problem(current)))
@@ -272,7 +340,7 @@ function startLive() {
 
   async function loadNote() {
     const row = current;
-    if (row?.kind !== 'note' || row.note || row.error || problem(row)) return;
+    if (row?.kind !== 'note' || row.card || row.note || row.error || problem(row)) return;
     try {
       const result = await api({op:'detail', key:row.key, revision:row.revision});
       if (result.ok) row.note = result.ok.note;
@@ -292,6 +360,7 @@ function startLive() {
       const now = Date.now();
       const agents = new Set(result.ok.agents.map(a => a.id));
       for (const goal of result.ok.goals) {
+        goal.expired = Date.parse(goal.until) <= now;
         const members = new Set([goal.chief,...goal.members]);
         for (const entry of goal.messages) {
           const m = entry.message;
@@ -302,10 +371,23 @@ function startLive() {
       const snapshot = JSON.stringify(result.ok);
       if (!offline && snapshot === lastView && !current?.error) return;
       lastView = snapshot;
+      const first = !data?.work;
       data = result.ok;
       offline = '';
-      asks = data.items.filter(i => i.kind === 'ask').sort((a,b) => presidentAsk(b) - presidentAsk(a));
-      notes = data.items.filter(i => i.kind === 'note');
+      const cards = (data.work?.cards || []).map(card => ({
+        card, key:{source:'infinitary',object:card.id}, kind:card.kind === 'note' ? 'note' : 'ask',
+        freshness:data.sources.infinitary
+      }));
+      const items = [...cards,...data.items];
+      asks = items.filter(i => i.kind === 'ask');
+      notes = items.filter(i => i.kind === 'note');
+      if (data.work) {
+        for (const p of data.work.projects)
+          p.tasks.sort((a,b) => lanes.indexOf(a.lane)-lanes.indexOf(b.lane));
+        data.work.projects.sort((a,b) => Number(!!b.tasks.length)-Number(!!a.tasks.length) ||
+          (b.latestAt || '').localeCompare(a.latestAt || ''));
+        if (first && data.work.projects.length) expanded.add(data.work.projects[0].key);
+      }
       if (!pending && drafts.get(selected) && !asks.some(a => identity(a) === selected))
         warning = 'Question closed. Saved draft · '+drafts.get(selected);
     } catch (e) {
@@ -323,11 +405,11 @@ function startLive() {
       pending.unknown = false;
     } else {
       if (pending || !review || review.id !== selected || problem(current)) return;
-      const { key, revision, detail } = current;
-      const { text, choice, offerHash } = review;
+      const { key, revision } = current;
+      const { text, offerHash } = review;
       pending = { id:selected, goal: key.source === 'inbox' ? key.object : '',
-        request:{ op:choice === undefined ? 'answer' : 'decide', key, revision,
-          operationId:crypto.randomUUID(), offerHash, text, choice } };
+        request:{ op:'answer', key, revision,
+          operationId:crypto.randomUUID(), offerHash, text } };
       review = null;
     }
     polling = null; // Discard any snapshot started before confirmation.
@@ -347,7 +429,7 @@ function startLive() {
       if (error) warning = 'Could not send · '+error;
       else {
         drafts.delete(id);
-        receipt = 'Receipt · '+result.ok.level;
+        receipt = 'Receipt · '+deliveryLabel({delivery:result.ok.level});
         if (goal) { tab = 'agents'; goalId = goal; }
       }
     }
@@ -383,29 +465,32 @@ function startLive() {
     }
     review = null;
     switch (action) {
-      case 'go': tab = key; goalId = ''; kind = 'ask'; sheet = false; break;
-      case 'home': case 'goal': tab = 'agents'; goalId = key; break;
-      case 'notes': tab = 'inbox'; kind = 'note'; sheet = false; break;
-      case 'ask': case 'note': tab = 'inbox'; kind = action; selected = key; sheet = true; break;
-      case 'kind': kind = key === 'Asks' ? 'ask' : 'note'; sheet = false; break;
+      case 'go': tab = key; goalId = taskKey = ''; kind = 'All'; selected = null; sheet = false; break;
+      case 'home': tab = 'agents'; goalId = taskKey = ''; break;
+      case 'goal': tab = 'agents'; goalId = key; break;
+      case 'project': expanded.has(key) ? expanded.delete(key) : expanded.add(key); break;
+      case 'task': taskKey = key; goalId = ''; break;
+      case 'expired': showExpired = !showExpired; break;
+      case 'ask': case 'card': kind = 'All'; tab = 'inbox'; selected = key; sheet = true; break;
+      case 'row': selected = key; sheet = true; break;
+      case 'kind': kind = key; sheet = false; break;
       case 'layout': mode = key; sheet = false; break;
       case 'close': sheet = false; break;
       case 'page': {
-        const rows = kind === 'ask' ? asks : notes;
+        const rows = inboxRows();
         selected = identity(rows[rows.indexOf(current)+Number(key)]);
         break;
       }
-      case 'choose': case 'review': {
+      case 'review': {
         const text = drafts.get(selected)?.trim();
-        if (problem(current) || pending) return;
-        const choice = current.detail.render?.actions.find(a => a.id === key);
-        if (!choice && (!text || [...text].length > 2048)) {
+        if (!presidentAsk(current) || problem(current) || pending) return;
+        if (!text || [...text].length > 2048) {
           warning = 'Write between 1 and 2048 characters.';
           break;
         }
         warning = receipt = '';
         review = { id:selected, offerHash:current.detail.offerHash,
-          label:choice ? choice.label+' · '+choice.id : text, choice:choice?.id, text };
+          label:text, text };
         break;
       }
       case 'dismiss': warning = receipt = ''; break;

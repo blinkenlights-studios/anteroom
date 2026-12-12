@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import { execFileSync, spawn } from 'node:child_process';
 import { once } from 'node:events';
-import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { createInterface } from 'node:readline';
 import { setTimeout as delay } from 'node:timers/promises';
 
@@ -23,12 +23,14 @@ try {
   assert.equal((await fetch(origin+'/bindings/crew')).status,403);
   const {ok:view} = await (await post({op:'view'},auth)).json();
   assert.doesNotMatch(JSON.stringify(view),/"(binding|route|returnPath|turn|retryAt|task|session)"/);
-  const card = view.items.find(row => row.key.object === 'map');
+  const card = view.work.cards.find(row => row.id === 'map');
   const question = view.items.find(row => row.askId === 'urgent-choose');
   assert.equal((await (await post({op:'answer',key:question.key,revision:question.revision,
     offerHash:question.detail.offerHash,text:' \t\n ',operationId:'empty'},auth)).json()).error, 'refused');
-  assert.equal((await (await post({op:'decide',key:card.key,revision:card.revision,
-    offerHash:'changed',choice:'share',operationId:'outdated'},auth)).json()).error, 'superseded');
+  assert.equal(view.work.freshness,'fresh');
+  const key = {source:'infinitary',object:card.id};
+  for (const op of ['decide','answer','form'])
+    assert.equal((await (await post({op,key,choice:'share',operationId:'denied'},auth)).json()).error,'refused');
 
   chrome = spawn('/usr/bin/google-chrome', ['--headless','--remote-debugging-pipe','--disable-background-networking',
     '--no-first-run','--disable-component-update','--user-data-dir='+dir+'/chrome',
@@ -98,24 +100,60 @@ try {
   await cdp('Page.navigate',{url:launch});
   await wait('!!'+query('.chiefname'));
   assert.equal(await evaluate(query('.navcount')+'.textContent'),'2');
+  assert.equal(await evaluate(query('.chiefname')+'.textContent'),'First mate');
+  assert.equal(await evaluate(query('.brief h3')+'.textContent'),'Clear skies for the morning walk');
+  assert.equal(await evaluate(query('.task h2')+'.textContent'),'Map the north trail');
+  assert.match(await evaluate(query('.treeitem.active')+'.innerText'),/North trail mapped/);
+  assert.match(await evaluate(query('.task')+'.innerText'),/two miles/);
+  assert.match(await evaluate(query('.task')+'.innerText'),/Share the route map/);
+  assert(!await evaluate('!!'+query('[data-key=winter]')));
   await capture('home');
-  await click('note');
-  await wait(query('.detail p')+'?.textContent.includes("Light rain")');
-  assert.equal(await evaluate(query('.detail .actions')+' === null'),true);
-  await click('go','inbox');
-  await click('page','1');
-  await click('layout','List');
+  await click('expired');
+  assert(await evaluate('!!'+query('[data-key=winter]')));
+  await click('expired');
+  await click('project','CAMP');
+  await click('task','CAMP-3');
+  assert.match(await evaluate(query('.task')+'.innerText'),/Shelter reserved/);
+  await click('project','CAMP');
+  await click('task','RIDGE-14');
+  await evaluate(query('.task [data-action=card]')+'.click()');
   assert.equal(await evaluate(query('.row.active .row-title')+'.textContent'),'Share the route map?');
+  assert.match(await evaluate(query('.cardthread')+'.innerText'),/meeting point/);
+  assert.equal(await evaluate('document.querySelectorAll(".mac [data-action=readonly]:disabled").length'),2);
+  assert.match(await evaluate(query('.detail')+'.innerText'),/read-only in this tracer/);
+  assert.deepEqual(await evaluate('[...document.querySelectorAll(".mac .row .row-title")].map(x=>x.innerText)'),
+    ['Share the route map?',question.detail.ask.title,'Clear skies for the morning walk','Base camp is ready']);
+  await capture('inbox');
+  await click('kind','Notes');
+  await wait(query('.detail p')+'?.textContent.includes("Light rain")');
+  assert.match(await evaluate(query('.cardthread')+'.innerText'),/rain covers/);
+  await capture('note');
+  await click('go','agents');
+  await click('card');
+  assert.match(await evaluate(query('.detail p')+'.innerText'),/Light rain/);
+  await click('go','inbox');
   await click('layout','Stack');
   assert.equal(await evaluate(query('.detail h2')+'.textContent'),'Share the route map?');
-  await click('page','-1');
-  await capture('inbox');
+  await click('page','1');
   await evaluate('document.querySelector("[data-mode=phone]").click()');
   assert(await evaluate('document.querySelector(".phone .detail textarea").clientWidth > 0'));
+  await click('go','agents');
+  assert(await evaluate('document.querySelector(".phone .treeitem").clientWidth > 0'));
   await capture('phone');
+  await evaluate('document.querySelector(".phone [data-key=RIDGE-14]").click()');
+  assert.match(await evaluate('document.querySelector(".phone .task").innerText'),/two miles/);
+  await evaluate('document.querySelector(".phone [data-action=home]").click()');
   await evaluate('document.querySelector("[data-mode=mac]").click()');
   await click('goal','atlas');
-  await wait('!!'+query('[data-message="bridge"] .urgent'));
+  await wait('!!'+query('[data-message="bridge"]'));
+  for (const [entry, label] of [
+    [{delivery:'queued'},'waiting to deliver'], [{delivery:'rung'},'notified'],
+    [{delivery:'picked up'},'read'], [{delivery:'inbox'},'waiting on you'],
+    [{delivery:'queued',pickedUp:true},'read'], [{delivery:'queued',answered:true},'answered'],
+    [{delivery:'blocked'},'blocked'], [{delivery:'failed'},'failed']
+  ]) assert.equal(await evaluate('deliveryLabel('+JSON.stringify(entry)+')'),label);
+  assert.match(await evaluate(query('[data-message="trail"]')+'.innerText'),/answered/);
+  assert.match(await evaluate(query('[data-message="choose"]')+'.innerText'),/waiting on you/);
   await click('jump','finding');
   assert.equal(await evaluate('document.activeElement.dataset.message'),'finding');
   await evaluate('document.activeElement.blur()');
@@ -141,23 +179,23 @@ try {
   const thread = cli('agent','--binding',dir+'/bindings/crew','read_thread','{"goalId":"atlas"}');
   assert.equal(thread.messages.find(e => e.message.id === 'choose').presidentAnswer,text);
   assert.equal(thread.messages.find(e => e.message.id === 'trail').answer,'finding');
-  assert.equal(thread.messages.find(e => e.message.id === 'bridge').delivery,'blocked');
-  await wait(query('[data-message="bridge"]')+'.innerText.includes("picked up")');
-  await click('go','inbox');
-  await click('choose','hold');
-  await click('confirm');
-  await wait(query('.notice')+'?.innerText.includes("rung")');
-  const actions = readFileSync(dir+'/calls','utf8').trim().split('\n').map(JSON.parse).filter(a => a[1] === 'act');
-  assert.deepEqual(actions,[['card','act','map','hold','--version','edition/1']]);
-  // The source retires the card. The note and the unanswered commission remain.
-  writeFileSync(dir+'/list',JSON.stringify({count:1,cards:[{id:'weather'}]}));
-  writeFileSync(dir+'/cursor','closed');
+  await wait(query('[data-message="bridge"]')+'.innerText.includes("read")');
+  // Only the fixture changes. The page cannot close a card.
+  const file = dir+'/work.json';
+  const work = JSON.parse(readFileSync(file));
+  work.cards = work.cards.filter(c => c.id !== 'map');
+  work.cursor = 'closed';
+  work.changes = [{channel:'inf:cards',payload:work.cards.map(c => ({id:c.id}))}];
+  writeFileSync(file+'.tmp',JSON.stringify(work));
+  renameSync(file+'.tmp',file);
   await click('dismiss');
+  await click('go','inbox');
+  await click('kind','Asks');
   await wait(query('.count')+'?.textContent === "0"');
   assert.match(await evaluate(query('.app')+'.innerText'),/1 thread in progress/);
   const waiting = await evaluate(query('.waiting')+'.innerText');
   assert.match(waiting,/Waiting on crew/);
-  assert.match(waiting,/blocked/);
+  assert.match(waiting,/read/);
   assert.match(waiting,/Check the footbridge/);
   assert.match(waiting,/Which trail should we take/);
   assert.doesNotMatch(waiting,/Waiting on (reviewer|president)/);
@@ -167,6 +205,7 @@ try {
   await click('goal','atlas');
   assert(await evaluate('!!'+query('[data-message="bridge"]')));
   await click('go','inbox');
+  await click('kind','Asks');
   cli('agent','--binding',dir+'/bindings/crew','send_message',JSON.stringify({
     goalId:'atlas',id:'checked',kind:'finding',to:{agent:'mate'},replyTo:'bridge',
     urgency:'normal',expiresAt:'2030-01-01T00:00:00Z',body:'The footbridge is open.'
@@ -175,7 +214,9 @@ try {
   assert.equal(await evaluate(query('.count')+'.textContent'),'0');
   await cdp('Page.navigate',{url:origin+'/mock#cockpit'});
   await wait('!!document.querySelector(".mock-page .mac [aria-current=page][data-key=cockpit]")');
-  console.log('Chrome passed. Verified trimmed review and reply, one fake card action and a waiting thread until its linked answer.');
+  for (const args of readFileSync(dir+'/calls','utf8').trim().split('\n').map(JSON.parse))
+    assert.match(args.join(' '),/^(watch |project list |card (list|show) |task (list|show|crewmate) )/);
+  console.log('Chrome passed. Verified projects, task reports, read-only cards, delivery labels and reviewed local answers.');
 } finally {
   if (chrome && chrome.exitCode === null && chrome.signalCode === null) {
     chrome.kill();
