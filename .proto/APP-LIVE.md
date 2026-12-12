@@ -43,3 +43,4 @@ Core plus bridge from `869aaa8` on the r5 dir, sends on. Real MCP: Infinitary in
 - In `read_thread`, find your original `message.id` and check `answered`, `answerId` and `answerBody` on that entry.
 - [Review](live-shots/review.png) trims outer whitespace, keeps inner line breaks and rejects blank answers. Confirm sends the displayed text.
 - With no asks, the [Inbox](live-shots/waiting.png) shows each active thread awaiting a reply, its latest message, who owes a reply and the delivery state.
+- 2026-12-12 Mac: rebuilt at d9d2fdb; read-only core (no sends) and bridge restarted on the r5 data; page loads (HTTP 200), core ready. No live send in round 7.
