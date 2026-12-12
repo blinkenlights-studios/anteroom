@@ -100,6 +100,8 @@ impl Client {
             loop {
                 match socket.accept() {
                     Ok((stream, _)) => {
+                        // macOS inherits the listener's nonblocking mode on accept.
+                        stream.set_nonblocking(false)?;
                         stream.set_read_timeout(Some(Duration::from_secs(8)))?;
                         stream.set_write_timeout(Some(Duration::from_secs(8)))?;
                         client.links.insert(role, stream);
