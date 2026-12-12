@@ -7,6 +7,7 @@ use crate::{
 use std::collections::{BTreeMap, BTreeSet};
 
 pub struct Roster {
+    chief: String,
     agents: BTreeMap<String, V>,
     goals: BTreeMap<String, V>,
 }
@@ -24,6 +25,24 @@ fn name(s: &str) -> bool {
             .all(|b| b.is_ascii_alphanumeric() || b"_.-".contains(&b))
 }
 impl Roster {
+    pub fn screen_roster(&self) -> V {
+        let agents = self
+            .agents
+            .iter()
+            .map(|(id, route)| {
+                let source = match route["route"].s() {
+                    "say" | "steer" => "infinitary",
+                    "hermes" => "hermes",
+                    _ => "unknown",
+                };
+                obj!("id"=>id.as_str(),"source"=>source)
+            })
+            .collect::<Vec<_>>();
+        let goals = self.goals.iter().map(|(id, g)| {
+            obj!("goalId"=>id.as_str(),"chief"=>&g["chief"],"members"=>&g["members"],"until"=>&g["until"])
+        }).collect::<Vec<_>>();
+        obj!("chief"=>self.chief.as_str(),"agents"=>agents,"goals"=>goals)
+    }
     pub fn agents(&self) -> &BTreeMap<String, V> {
         &self.agents
     }
@@ -118,6 +137,7 @@ impl Core {
         }
         tx.commit()?;
         Ok(Roster {
+            chief: chief.to_owned(),
             agents: agents.clone(),
             goals,
         })
@@ -180,11 +200,19 @@ impl Core {
     }
     pub fn read_thread(&self, r: &Roster, who: &str, goal: &str, now: &str) -> Result<V> {
         let g = r.grant(who, goal)?;
+        self.thread(g, goal, Some((who, now)))
+    }
+    pub fn screen_thread(&self, r: &Roster, goal: &str) -> Result<V> {
+        let g = r.goals.get(goal).ok_or(Error("refused"))?;
+        self.thread(g, goal, None)
+    }
+    fn thread(&self, g: &V, goal: &str, pickup: Option<(&str, &str)>) -> Result<V> {
         let tx = self.db.begin()?;
         let mut messages = vec![];
         for id in self.db.get(&format!("thread/{goal}"))?["ids"].list() {
             let mut e = self.db.get(&message_key(id.s()))?;
-            if e["message"]["to"]["agent"].s() == who
+            if let Some((who, now)) = pickup
+                && e["message"]["to"]["agent"].s() == who
                 && !e["pickedUp"].yes()
                 && current(&e["message"]["expiresAt"], now)?
                 && current(&g["until"], now)?

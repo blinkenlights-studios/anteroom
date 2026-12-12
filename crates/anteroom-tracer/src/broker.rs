@@ -100,7 +100,7 @@ impl Route for Inbox {
 // Binding files are local, ephemeral launch capabilities. No principal comes
 // from a tool argument or an MCP clientInfo label.
 pub struct Broker {
-    roster: Roster,
+    pub(crate) roster: Roster,
     bindings: BTreeMap<String, String>,
     enabled: bool,
     retry: Instant,

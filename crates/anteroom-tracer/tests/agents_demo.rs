@@ -43,6 +43,18 @@ fn through_anteroom() {
         "--allow-sends",
     ];
     let mut s = Server::start(d, &args);
+    let roster = s.rpc("read.sock", obj!("op"=>"roster"));
+    assert_eq!(roster["ok"]["chief"].s(), "mate");
+    assert_eq!(
+        roster["ok"]["agents"].list(),
+        &[
+            obj!("id"=>"crew","source"=>"infinitary"),
+            obj!("id"=>"mate","source"=>"infinitary"),
+            obj!("id"=>"reviewer","source"=>"hermes"),
+        ]
+    );
+    assert_eq!(roster["ok"]["goals"].list()[0]["goalId"].s(), "atlas");
+    let thread = obj!("op"=>"thread","goalId"=>"atlas");
     let mut crew = Mcp::open(&s, "crew");
     let mut hermes = Mcp::open(&s, "reviewer");
     let goal = json!({"goalId":"atlas"});
@@ -50,6 +62,13 @@ fn through_anteroom() {
     assert_eq!(req["delivery"], "queued");
     assert_eq!(req, crew.call("send_message", send("trail")));
     assert_eq!(req["pickedUp"], false);
+    let screen = s.rpc("read.sock", thread.clone());
+    assert_eq!(screen["ok"]["members"].list().len(), 2);
+    assert_eq!(screen["ok"]["messages"].list().len(), 1);
+    assert_eq!(
+        screen["ok"]["messages"].list()[0].to_string(),
+        req.to_string()
+    );
     println!("1. Crew requested a finding through MCP. Hermes queued trail.");
 
     s.restart(&args);
@@ -145,6 +164,8 @@ fn through_anteroom() {
     let t = crew.call("read_thread", goal);
     assert_eq!(t["messages"][2]["message"]["id"], "choose");
     assert_eq!(t["messages"][2]["presidentAnswer"], "Take the north trail.");
+    let screen = s.rpc("read.sock", thread);
+    assert_eq!(screen["ok"].to_string(), t.to_string());
     assert_eq!(crew.call("report_done", words("turn"))["error"], "turn cap");
     for id in ["five", "six"] {
         assert_eq!(hermes.call("report_done", words(id))["message"]["id"], id);

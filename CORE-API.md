@@ -57,6 +57,18 @@ Responses have one member, `{"ok":value}` or `{"error":"reason"}`. On the read s
 - Use the full item key and revision for detail. It returns `key`, `owner`, `ask` without the private return path, `render`, `offerHash` and `claimed`. Render `ask.title`, `ask.detail` and the offered labels as inert text. For approvals show the entire supplied command. Never preselect `render.recommended`.
 - Disable actions on stale or expired rows, claimed asks, failed detail reads and `render.openInSource`. The source can retire an item later. A successful call alone does not close the row.
 
+## Goal reads
+
+When `sources` includes `inbox`, the authorized screen can send these on the read socket.
+
+```jsonl
+{"op":"roster"}
+{"op":"thread","goalId":"atlas"}
+```
+
+- `roster` returns the current `chief`, `agents` (each with `id` and `source`) and `goals` (each with `goalId`, original `chief`, `members` and `until`). Source identifies the configured provider. Check freshness separately.
+- `thread` returns `goalId`, original `chief`, `members` and ordered `messages` as in [agent reads](contracts/agent-message.md). Each entry has `message`, `delivery` and `pickedUp`. Show `routeError`, linked `answer` and `message.replyTo` IDs, `askId` and `presidentAnswer` when present. Screen reads never acknowledge pickup. Both operations require a roster. Unknown goals are refused.
+
 ## Decisions and reviewed answers
 
 Send `{"op":"decide","body":"..."}`, `{"op":"reply","body":"..."}` or `{"op":"form","body":"..."}` on the decision socket. **Body is a string.** Encode the inner object once, save those exact bytes with a new operation ID, then JSON-encode the outer object. Keep both until the outcome is known. The following three blocks show inner objects.

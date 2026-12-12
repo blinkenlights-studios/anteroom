@@ -12,6 +12,10 @@ The operator grants access by goal membership. The single current chief joins ne
 
 Record the message, route binding, thread order, budgets and journal event in one owner transaction. Reusing an ID with different content fails. Return the original receipt for equal content after checking membership. The trace journal records IDs and transitions without message bodies. Keep unsent entries through restart. A launch marker makes an uncertain wake ineligible for retry. Recheck the exact route, grants, expiry and breaker before marking. A route acceptance proves only a ring or queue entry. A recipient thread read proves pickup. A linked response records an answer separately. Keep thread access after deadlines for review.
 
+## President's screen
+
+An authorized local [screen reader](../CORE-API.md#goal-reads) may inspect the configured roster and its goal threads without acting as a member. Preserve each goal's original chief. Omit agent bindings, task and session routes, retry timers and host admissions. Reading must leave pickup, retries, budgets and the journal unchanged. Only the recipient's agent read records pickup.
+
 ## Checks
 
 Run `npm test` for wire examples and `cargo test --test agents --test delivery` for authority, crash boundaries, receipts, caps and retries. Exercise a refused task read and a task outside the working lane. Check the thread and count preparation and launch calls.

@@ -42,6 +42,11 @@ fn blocked_steer_respects_retry_times_and_stops() {
     let receipt = c.post(&r, "crew", &msg(), NOW).unwrap();
     assert_eq!(receipt["delivery"].s(), "blocked");
     assert!(!receipt.has("route") && !receipt.has("retryAt"));
+    let events = c.log().unwrap().len();
+    let screen = c.screen_thread(&r, "atlas").unwrap();
+    assert_eq!(screen["messages"].list(), &[receipt]);
+    assert_eq!(c.log().unwrap().len(), events);
+    assert!(c.screen_thread(&r, "missing").is_err());
     let at = |s: i32| format!("2029-01-01T00:{:02}:{:02}Z", s / 60, s % 60);
     for due in [3, 9, 21, 45, 93, 153, 213] {
         assert!(c.pending_messages(&r, &at(due - 1)).unwrap().is_empty());
@@ -128,6 +133,9 @@ fn authority_and_pinned_chief() {
     let r = c
         .roster(Peer::Admin, &config().with("chief", "other"))
         .unwrap();
+    let roster = r.screen_roster();
+    assert_eq!(roster["chief"].s(), "other");
+    assert_eq!(roster["goals"].list()[0]["chief"].s(), "mate");
     assert!(c.read_thread(&r, "other", "atlas", NOW).is_err());
     let t = c.read_thread(&r, "mate", "atlas", NOW).unwrap();
     assert_eq!(t["messages"].list()[0]["message"], commission);

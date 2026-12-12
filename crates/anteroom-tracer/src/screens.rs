@@ -186,6 +186,14 @@ impl Screens {
                 c.authorize(Peer::Reader(SCREEN), "read", name, &now)?;
             }
             return match op {
+                "roster" | "thread" => {
+                    let roster = &self.broker.as_ref().ok_or(Error("refused"))?.roster;
+                    if op == "roster" {
+                        Ok(roster.screen_roster())
+                    } else {
+                        c.screen_thread(roster, msg["goalId"].s())
+                    }
+                }
                 "snapshot" | "refresh" => {
                     if op == "refresh" {
                         require(matches!(msg["cursor"], V::Object(_)), "refused")?;
