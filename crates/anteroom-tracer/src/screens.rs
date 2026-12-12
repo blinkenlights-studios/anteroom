@@ -15,6 +15,9 @@ pub(crate) fn now() -> Result<String> {
 pub trait Feed: Route + Send {
     fn name(&self) -> &'static str;
     fn poll(&mut self, core: &mut Core) -> Result<()>;
+    fn tick(&mut self, _: &mut Core) -> Result<()> {
+        Ok(())
+    }
     fn before_decision(&mut self, _: &mut Core) -> Result<()> {
         Ok(())
     }
@@ -150,12 +153,16 @@ impl Screens {
                     if op == "refresh" {
                         require(matches!(msg["cursor"], V::Object(_)), "refused")?;
                     }
-                    for (&name, feed) in &mut self.feeds {
-                        if feed.poll(c).is_err() {
-                            c.reader_lost(name)?;
-                        }
-                    }
                     c.snapshot(&crate::screens::now()?)
+                }
+                "watch" if self.feeds.contains_key("infinitary") => {
+                    let stats = c.db.get("axi-watch")?.without("cursor");
+                    Ok(stats.with(
+                        "freshness",
+                        c.health("infinitary")
+                            .map(|_| "fresh")
+                            .unwrap_or_else(|e| e.0),
+                    ))
                 }
                 "sources" => {
                     let mut states = V::object();
@@ -207,12 +214,16 @@ impl Screens {
         }
         let now = crate::screens::now()?;
         let peer = Peer::Screen(SCREEN);
-        match op {
+        let response = match op {
             "decide" => c.decide(peer, body, &now, route, ""),
             "form" => c.send_form(peer, body, &now, route),
             "reply" => c.send_draft(peer, body, &now, route),
             _ => Err(Error("refused")),
+        };
+        if route.tick(c).is_err() {
+            c.reader_lost(source)?;
         }
+        response
     }
 }
 
@@ -294,7 +305,27 @@ pub fn run(dir: &Path, args: &[String]) -> Result<()> {
             _ => return Err(Error("unknown source")),
         }
     }
-    let server = Arc::new(Mutex::new(Screens::open(dir, feeds)?));
+    let mut state = Screens::open(dir, feeds)?;
+    for (&name, feed) in &mut state.feeds {
+        state.core.reader_lost(name)?;
+        if feed.poll(&mut state.core).is_err() {
+            state.core.reader_lost(name)?;
+        }
+    }
+    let server = Arc::new(Mutex::new(state));
+    let monitor = server.clone();
+    thread::spawn(move || {
+        loop {
+            thread::sleep(Duration::from_millis(80));
+            let Ok(mut state) = monitor.lock() else { break };
+            let Screens { core, feeds } = &mut *state;
+            for (&name, feed) in feeds {
+                if feed.tick(core).is_err() {
+                    let _ = core.reader_lost(name);
+                }
+            }
+        }
+    });
     let read = bind(dir, "read")?;
     let decision = bind(dir, "decision")?;
     let other = server.clone();

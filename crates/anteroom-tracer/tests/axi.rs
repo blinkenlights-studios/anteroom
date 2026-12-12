@@ -34,6 +34,19 @@ fn configured(v: V, extra: &[&str]) -> Server {
     flags.extend_from_slice(extra);
     Server::start(d, &flags)
 }
+fn change(s: &Server, cursor: &str, expected: &str) {
+    fs::write(s.0.0.join("cursor"), cursor).unwrap();
+    for _ in 0..150 {
+        let v = s.rpc("read.sock", obj!("op"=>"watch"));
+        if v["ok"]["freshness"].s() == expected
+            && (expected == "stale" || v["ok"]["reloads"].n() >= cursor.parse().unwrap())
+        {
+            return;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(40));
+    }
+    panic!("no stream update")
+}
 fn row(s: &Server) -> String {
     s.cli(&["list"], true)["items"].list()[0]["askId"]
         .s()
@@ -84,15 +97,18 @@ fn versions_and_failures() {
     s.cli(&["decide", &id, "save"], false);
     let path = s.0.0.join("ticket.json");
     fs::write(&path, card().with("questions", vec![]).to_string()).unwrap();
+    change(&s, "1", "fresh");
     let next = row(&s);
     assert_ne!(next, id);
     s.cli(&["decide", &id, "save"], false);
     fs::write(&path, "{}").unwrap();
+    change(&s, "2", "stale");
     let stale = s.cli(&["list"], true);
     let item = &stale["items"].list()[0];
     assert_eq!(item["freshness"].s(), "stale");
     assert_eq!(item["askId"].s(), next);
     fs::write(&path, card().with("questions", vec![]).to_string()).unwrap();
+    change(&s, "2", "fresh");
     fs::write(s.0.0.join("fail"), "").unwrap();
     let lost = s.cli(&["decide", &next, "save"], false);
     assert_eq!(lost["error"].s(), "unknown");
@@ -167,6 +183,7 @@ fn reread_before_launch() {
     assert_eq!(response["error"].s(), "superseded");
     assert!(acts(&s).is_empty());
     fs::write(s.0.0.join("list"), r#"{"cards":[],"count":"0 of 1"}"#).unwrap();
+    change(&s, "1", "stale");
     let snap = s.cli(&["list"], true);
     assert_eq!(snap["items"].list()[0]["freshness"].s(), "stale");
 }
@@ -240,4 +257,49 @@ fn notes_are_informational() {
     assert!(!d.has("ask"));
     s.cli(&["decide", id, "save"], false);
     assert!(acts(&s).is_empty());
+}
+#[test]
+fn watch_reloads_and_polls_without_advancing_on_failure() {
+    let mut s = server(card());
+    let exe = s.0.0.join("axi");
+    s.restart(&["--axi", exe.to_str().unwrap()]);
+    assert!(
+        fs::read_to_string(s.0.0.join("calls"))
+            .unwrap()
+            .contains(r#"["watch","--after","initial","--for","0","--json"]"#)
+    );
+    assert_eq!(s.cli(&["watch"], true)["mode"].s(), "watch");
+    fs::write(
+        s.0.0.join("tasks"),
+        r#"{"tasks":[{"key":"T-1","lane":"working"}],"count":"1 of 1"}"#,
+    )
+    .unwrap();
+    change(&s, "1", "fresh");
+    let w = s.cli(&["watch"], true);
+    assert_eq!(w["tasks"].n(), 1);
+    fs::write(s.0.0.join("watch-fail"), "").unwrap();
+    fs::write(s.0.0.join("list"), r#"{"cards":[],"count":"0 cards"}"#).unwrap();
+    for _ in 0..100 {
+        if s.rpc("read.sock", obj!("op"=>"watch"))["ok"]["mode"].s() == "poll" {
+            assert!(s.cli(&["list"], true)["items"].list().is_empty());
+            assert_eq!(s.cli(&["sources"], true)["infinitary"].s(), "fresh");
+            return;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(50));
+    }
+    panic!("no fallback")
+}
+#[test]
+#[ignore = "requires external watch captures"]
+fn captured_watch() {
+    let (d, exe) = fixture();
+    symlink(
+        std::env::var_os("AXI_WATCH").unwrap(),
+        d.0.join("watch-capture"),
+    )
+    .unwrap();
+    let first = anteroom_tracer::axi::watch(&exe, "", true).unwrap();
+    let second = anteroom_tracer::axi::watch(&exe, first["cursor"].s(), false).unwrap();
+    assert!(first["cursor"] != second["cursor"]);
+    assert_eq!((first["changes"].n(), second["changes"].n()), (1, 1));
 }

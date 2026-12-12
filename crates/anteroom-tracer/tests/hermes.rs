@@ -73,3 +73,27 @@ fn withdrawn_before_send() {
     drop(s);
     assert_eq!(worker.join().unwrap(), 0);
 }
+#[test]
+fn observes_unsolicited_settlement() {
+    let (s, worker) = gateway("stream", "once");
+    for _ in 0..40 {
+        let v = s.rpc("read.sock", obj!("op"=>"snapshot"));
+        if v["ok"]["items"].list().is_empty() {
+            assert_eq!(v["ok"]["cursor"]["desktop"].n(), 2);
+            drop(s);
+            assert_eq!(worker.join().unwrap(), 0);
+            return;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(50));
+    }
+    panic!("no settlement");
+}
+#[test]
+fn reconnect_resumes_saved_watermark() {
+    let (mut s, worker) = gateway("resolved", "once");
+    let (port, other) = fake::listen("replay", "once");
+    s.restart(&["--hermes", &port.to_string()]);
+    assert_eq!(s.cli(&["sources"], true)["hermes"].s(), "fresh");
+    drop(s);
+    assert_eq!(worker.join().unwrap() + other.join().unwrap(), 0);
+}

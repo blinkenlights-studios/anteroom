@@ -71,3 +71,7 @@ Verified the annotated v1.0.2 tag resolves to `750c82d8` and read the ticket, We
 ## Round 3 · R1. Mac regressions (0.04 h)
 
 Reproduced the wrong row kind, an early I/O failure with orphan sockets and the codec pipe error. After the fixes, `AXI_FIXTURES="$HOME/handoffs/axi-fixtures" cargo test --locked --test screens --test axi --test views_and_wakes -- --include-ignored` passed 15, failed 0. `npm test` passed including the note schema checks. The tests simulate the Mac cases on Linux.
+
+## Round 3 · R2. Streams (0.04 h)
+
+`AXI_WATCH="$HOME/handoffs/axi-watch" AXI_FIXTURES="$HOME/handoffs/axi-fixtures" cargo test --locked --test axi --test hermes --test screens -- --include-ignored` passed 19, failed 0. Clippy passed with warnings denied. Replayed both external watch captures and tested restart cursors, reload, fallback, stale reads, an unsolicited settlement and Hermes reconnect. Background watches and subscriptions use fakes. Source discovery refreshes periodically. Screen reads use the cache. No live traffic.

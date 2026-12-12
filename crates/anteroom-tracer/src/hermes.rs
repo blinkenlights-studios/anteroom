@@ -1,4 +1,4 @@
-//! Hermes Webapp v1.0.2. The local bridge owns sign-in. Never log gateway data.
+//! Hermes Webapp v1.0.0 and v1.0.2. The local bridge owns sign-in. Never log gateway data.
 use super::*;
 use crate::screens::{Feed, publish};
 use anteroom_core::intake::valid_id;
@@ -121,15 +121,45 @@ impl Gateway {
             return Ok(frame["result"].clone());
         }
     }
-    fn read_pending(&mut self) -> Result<BTreeMap<String, V>> {
+    // Drain buffered notifications even when no screen is connected. A wake
+    // triggers a complete read on the subscription, including replay gaps.
+    fn changed(&mut self) -> Result<bool> {
+        self.socket.get_mut().set_nonblocking(true)?;
+        let result = self.drain();
+        self.socket.get_mut().set_nonblocking(false)?;
+        result
+    }
+    fn drain(&mut self) -> Result<bool> {
+        let mut changed = false;
+        for _ in 0..256 {
+            match self.socket.read() {
+                Ok(Message::Text(t)) => {
+                    let v: Json = serde_json::from_str(&t).map_err(|_| LOST)?;
+                    if v["method"] == "event"
+                        && matches!(
+                            v["params"]["type"].as_str(),
+                            Some("approval.request" | "approval.settled" | "session.replay_gap")
+                        )
+                    {
+                        changed = true;
+                    }
+                }
+                Ok(Message::Ping(_) | Message::Pong(_)) => {}
+                Err(tungstenite::Error::Io(e)) if e.kind() == std::io::ErrorKind::WouldBlock => {
+                    break;
+                }
+                _ => return Err(LOST),
+            }
+        }
+        Ok(changed)
+    }
+    fn read_pending(&mut self, saved: &V, watermarks: &mut V) -> Result<BTreeMap<String, V>> {
+        let reconnect = self.next == 0;
         let mut events = vec![];
         let list = self.rpc("session.active_list", json!({}), &mut events)?;
         let mut pending = BTreeMap::new();
         let start = Instant::now();
         for row in list["sessions"].as_array().ok_or(LOST)? {
-            if row["status"] == "idle" {
-                continue;
-            }
             let sid = row["id"].as_str().ok_or(LOST)?;
             require(
                 valid_id(sid)
@@ -137,6 +167,9 @@ impl Gateway {
                     && !pending.contains_key(sid),
                 "stale",
             )?;
+            if reconnect && saved.has(sid) {
+                self.rpc("session.events.since",json!({"session_id":sid,"last_sequence":saved[sid]["seq"].n(),"replay_epoch":saved[sid]["epoch"].s()}),&mut events)?;
+            }
             let snap = self.rpc(
                 "session.resume",
                 json!({"session_id":sid,"omit_messages":true}),
@@ -191,7 +224,10 @@ impl Gateway {
             }
         }
         let mut offers = BTreeMap::new();
-        for (sid, (_, _, _, prompts)) in pending {
+        for (sid, (_, epoch, seq, prompts)) in pending {
+            require((0..=9007199254740991).contains(&seq), "stale")?;
+            *watermarks = std::mem::take(watermarks)
+                .with(&sid, obj!("epoch"=>epoch.as_str().ok_or(LOST)?,"seq"=>seq));
             for (id, p) in prompts {
                 require(valid_id(&id) && p["kind"] == "approval", "stale")?;
                 let cmd = p["command"].as_str().ok_or(LOST)?;
@@ -228,6 +264,7 @@ impl Gateway {
 }
 pub struct Hermes {
     port: u16,
+    refresh: Instant,
     gateway: Option<Gateway>,
     offers: BTreeMap<String, V>,
 }
@@ -235,6 +272,7 @@ impl Hermes {
     pub fn new(port: u16) -> Self {
         Self {
             port,
+            refresh: Instant::now(),
             gateway: None,
             offers: BTreeMap::new(),
         }
@@ -245,6 +283,7 @@ impl Feed for Hermes {
         SOURCE_ID
     }
     fn poll(&mut self, c: &mut Core) -> Result<()> {
+        self.refresh = Instant::now() + Duration::from_secs(2);
         let old = c.db.get("reader/hermes")?;
         if old == V::Null {
             c.start_reader(SOURCE_ID, 0)?;
@@ -253,7 +292,8 @@ impl Feed for Hermes {
             Some(g) => g,
             None => Gateway::connect(self.port)?,
         };
-        let mut offers = gateway.read_pending()?;
+        let mut watermarks = V::object();
+        let mut offers = gateway.read_pending(&c.db.get("hermes-watermarks")?, &mut watermarks)?;
         for (id, card) in &mut offers {
             // Re-reading the same prompt must never extend its local review window.
             let deadline = if let Some(prev) = old["cards"]
@@ -271,8 +311,27 @@ impl Feed for Hermes {
                 .with("ask", card["ask"].clone().with("expiresAt", deadline));
         }
         publish(c, SOURCE_ID, offers.values().cloned().collect())?;
+        c.db.put("hermes-watermarks", &watermarks)?;
+        self.refresh = Instant::now() + Duration::from_secs(15);
         self.offers = offers;
         self.gateway = Some(gateway);
+        Ok(())
+    }
+    fn tick(&mut self, c: &mut Core) -> Result<()> {
+        if let Some(g) = self.gateway.as_mut() {
+            match g.changed() {
+                Ok(true) => return self.poll(c),
+                Ok(false) => {}
+                Err(e) => {
+                    self.gateway = None;
+                    self.refresh = Instant::now() + Duration::from_secs(1);
+                    return Err(e);
+                }
+            }
+        }
+        if Instant::now() >= self.refresh {
+            self.poll(c)?;
+        }
         Ok(())
     }
     fn before_decision(&mut self, core: &mut Core) -> Result<()> {
@@ -306,6 +365,7 @@ impl Route for Hermes {
         let params = json!({"session_id":ask["sessionId"].s(),"execution_generation":ask["revision"].n(),
  "prompt_id":ask["returnPath"].s(),"choice":op["payload"]["choice"].s()});
         let mut gateway = self.gateway.take().ok_or(LOST)?;
+        self.refresh = Instant::now();
         let reply = gateway.rpc("approval.respond", params, &mut vec![])?;
         require(reply["prompt_id"] == ask["returnPath"].s(), "unknown")?;
         self.gateway = Some(gateway);

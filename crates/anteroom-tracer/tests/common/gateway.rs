@@ -65,18 +65,31 @@ pub fn listen(status: &'static str, choice: &'static str) -> (u16, thread::JoinH
                     assert_eq!(params, &json!({}));
                     json!({"sessions":[{"id":"work","session_key":"work","status":"waiting","last_active":1000.25,"started_at":1000.1}]})
                 }
+                "session.events.since" => {
+                    assert_eq!(status, "replay");
+                    assert_eq!(
+                        params,
+                        &json!({"session_id":"work","last_sequence":2,"replay_epoch":"epoch"})
+                    );
+                    json!({"snapshot_required":true,"events":[]})
+                }
                 "session.resume" => {
+                    if status == "replay" {
+                        assert_eq!(rpc["id"], 3);
+                    }
                     assert_eq!(params, &json!({"session_id":"work","omit_messages":true}));
                     resumes += 1;
                     let mut prompts = vec![];
                     let mut seq = 1;
-                    if resumes == 1 {
+                    if status == "stream" && resumes > 1 {
+                        seq = 3;
+                    } else if resumes == 1 {
                         ws.send(event(2, "approval.request", prompt.clone()))
                             .unwrap();
                     } else if calls == 0 {
                         prompts.push(prompt.clone());
                         seq = 2;
-                        if status == "withdrawn" && resumes >= 3 {
+                        if status == "withdrawn" && resumes >= 2 {
                             ws.send(event(
                                 3,
                                 "approval.settled",
@@ -123,6 +136,18 @@ pub fn listen(status: &'static str, choice: &'static str) -> (u16, thread::JoinH
                 json!({"jsonrpc":"2.0","id":rpc["id"],"result":result}).to_string(),
             ))
             .unwrap();
+            if status == "stream" && resumes == 1 && rpc["method"] == "session.resume" {
+                thread::sleep(Duration::from_millis(400));
+                ws.send(event(
+                    3,
+                    "approval.settled",
+                    json!({"prompt_id":"p","execution_generation":7}),
+                ))
+                .unwrap();
+            }
+        }
+        if status == "stream" {
+            assert_eq!(resumes, 2);
         }
         calls
     });

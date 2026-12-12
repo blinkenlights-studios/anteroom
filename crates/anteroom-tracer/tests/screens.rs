@@ -84,11 +84,13 @@ fn readiness_requires_live_owner() {
     for role in ["read", "decision"] {
         drop(std::os::unix::net::UnixListener::bind(path.join(format!("{role}.sock"))).unwrap());
     }
-    let s = Server::start(scratch, &["--fixture"]);
+    let mut s = Server::start(scratch, &["--fixture"]);
     let pid = s.cli(&["ready"], true)["pid"].n();
     assert!(pid > 0);
     s.cli(&["ready", "0"], false);
     s.cli(&["ready", &pid.to_string()], true);
+    s.restart(&["--fixture"]);
+    s.cli(&["ready", &pid.to_string()], false);
 }
 
 #[test]

@@ -16,13 +16,27 @@ impl Drop for Server {
 }
 impl Server {
     pub fn start(d: Scratch, args: &[&str]) -> Self {
-        let child = Command::new(env!("CARGO_BIN_EXE_anteroom-core"))
+        let child = Self::spawn(&d, args);
+        let mut server = Self(d, child);
+        server.await_ready();
+        server
+    }
+    pub fn restart(&mut self, args: &[&str]) {
+        self.1.kill().unwrap();
+        self.1.wait().unwrap();
+        self.1 = Self::spawn(&self.0, args);
+        self.await_ready()
+    }
+    fn spawn(d: &Scratch, args: &[&str]) -> Child {
+        Command::new(env!("CARGO_BIN_EXE_anteroom-core"))
             .args(["screens", "--dir"])
             .arg(&d.0)
             .args(args)
             .spawn()
-            .unwrap();
-        let mut s = Self(d, child);
+            .unwrap()
+    }
+    fn await_ready(&mut self) {
+        let s = self;
         for _ in 0..500 {
             if s.0.0.join("decision.sock").exists()
                 && Command::new(env!("CARGO_BIN_EXE_anteroom"))
@@ -35,7 +49,7 @@ impl Server {
                     .status
                     .success()
             {
-                return s;
+                return;
             }
             assert!(s.1.try_wait().unwrap().is_none());
             thread::sleep(Duration::from_millis(10));

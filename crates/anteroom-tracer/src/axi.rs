@@ -12,6 +12,9 @@ const DEADLINE: Duration = Duration::from_secs(5);
 pub struct Axi {
     path: PathBuf,
     receipts: Store,
+    worker: Option<thread::JoinHandle<Result<Batch>>>,
+    retry: Instant,
+    last_full: Instant,
 }
 impl Axi {
     pub fn new(dir: &Path, path: PathBuf) -> Result<Self> {
@@ -21,17 +24,25 @@ impl Axi {
         )?;
         Ok(Self {
             path,
+            worker: None,
+            retry: Instant::now(),
+            last_full: Instant::now(),
             receipts: Store::open(&dir.join("axi-receipts"))?,
         })
     }
     pub fn list(&self) -> Result<Vec<String>> {
-        let list = command_read(&self.path, &["card", "list", "--json"], LIMIT, DEADLINE)?;
+        Self::card_ids(&self.path)
+    }
+    fn card_ids(path: &Path) -> Result<Vec<String>> {
+        let list = command_read(path, &["card", "list", "--json"], LIMIT, DEADLINE)?;
         let V::Array(cards) = &list["cards"] else {
             return Err(Error("stale"));
         };
         let count = cards.len();
         require(
-            list["count"].s() == format!("{count} of {count}") || list["count"].n() == count as i64,
+            (count == 0 && list["count"].s() == "0 cards")
+                || list["count"].s() == format!("{count} of {count}")
+                || list["count"].n() == count as i64,
             "stale",
         )?;
         let mut seen = HashSet::new();
@@ -45,9 +56,12 @@ impl Axi {
             .collect()
     }
     pub fn show(&self, id: &str) -> Result<V> {
+        Self::show_card(&self.path, id)
+    }
+    fn show_card(path: &Path, id: &str) -> Result<V> {
         require(valid_id(id), "refused")?;
         let raw = command_read(
-            &self.path,
+            path,
             &["card", "show", id, "--full", "--json"],
             LIMIT,
             DEADLINE,
@@ -134,6 +148,104 @@ pub fn map_card(raw: &V) -> Result<V> {
  "lookup"=>true,"actionOnly"=>true,"complete"=>true,"questions"=>questions,"recommended"=>recommended),
     )
 }
+pub fn watch(path: &Path, after: &str, first: bool) -> Result<V> {
+    let mut args = vec!["watch"];
+    if !after.is_empty() {
+        args.extend(["--after", after]);
+    }
+    args.extend(["--for", if first { "0" } else { "10" }, "--json"]);
+    let w = command_read(path, &args, LIMIT, Duration::from_secs(15))?;
+    let cursor = w["cursor"].s();
+    require(
+        valid_id(cursor)
+            && cursor.len() <= 512
+            && matches!(w["changes"], V::Array(_))
+            && (!w.has("reloaded") || matches!(w["reloaded"], V::Bool(_))),
+        "stale",
+    )?;
+    Ok(
+        obj!("cursor"=>cursor,"changes"=>w["changes"].list().len() as i64,"reloaded"=>w["reloaded"].yes()),
+    )
+}
+pub(crate) fn tasks(path: &Path) -> Result<Vec<V>> {
+    let v = command_read(
+        path,
+        &["task", "list", "--limit", "1000", "--json"],
+        LIMIT,
+        DEADLINE,
+    )?;
+    let V::Array(rows) = &v["tasks"] else {
+        return Err(Error("stale"));
+    };
+    let n = rows.len();
+    let mut keys = HashSet::new();
+    require(
+        (v["count"].s() == format!("{n} of {n}") || n == 0 && v["count"].s() == "0 tasks")
+            && rows.iter().all(|t| {
+                valid_id(t["key"].s())
+                    && keys.insert(t["key"].s().to_ascii_uppercase())
+                    && !t["lane"].s().is_empty()
+            }),
+        "stale",
+    )?;
+    Ok(rows
+        .iter()
+        .map(|t| obj!("key"=>&t["key"],"lane"=>&t["lane"]))
+        .collect())
+}
+struct Batch {
+    stats: V,
+    full: Option<(Vec<V>, Vec<V>)>,
+}
+impl Axi {
+    // Only this worker blocks on the long poll and provider commands.
+    fn batch(path: &Path, after: &str, first: bool, force: bool) -> Result<Batch> {
+        let stats = match watch(path, after, first) {
+            Ok(w) => w.with("mode", "watch"),
+            Err(_) => obj!("mode"=>"poll","cursor"=>after,"changes"=>0,"reloaded"=>false),
+        };
+        let full = if first
+            || force
+            || stats["mode"].s() == "poll"
+            || stats["reloaded"].yes()
+            || stats["changes"].n() > 0
+            || stats["cursor"].s() != after
+        {
+            let start = Instant::now();
+            let mut cards = vec![];
+            for id in Self::card_ids(path)? {
+                require(start.elapsed() < Duration::from_secs(25), "stale")?;
+                let raw = Self::show_card(path, &id)?;
+                if open(&raw) {
+                    cards.push(map_card(&raw)?);
+                }
+            }
+            Some((cards, tasks(path)?))
+        } else {
+            None
+        };
+        Ok(Batch { stats, full })
+    }
+    fn apply(&mut self, c: &mut Core, b: Batch) -> Result<()> {
+        let old = c.db.get("axi-watch")?;
+        let mut count = old["tasks"].n();
+        if let Some((cards, rows)) = b.full {
+            count = rows.len() as i64;
+            publish(c, NAME, cards)?;
+            c.db.put("axi-tasks", &rows.into())?;
+            self.last_full = Instant::now();
+        }
+        let reloads = old["reloads"].n().max(0) + i64::from(b.stats["reloaded"].yes());
+        if b.stats["mode"].s() == "poll" {
+            self.retry = Instant::now() + Duration::from_secs(2);
+        }
+        let stats = b.stats.with("tasks", count).with("reloads", reloads);
+        if stats != old {
+            c.db.put("axi-watch", &stats)?;
+        }
+        Ok(())
+    }
+}
 impl Feed for Axi {
     fn name(&self) -> &'static str {
         NAME
@@ -142,16 +254,35 @@ impl Feed for Axi {
         if c.db.get("reader/infinitary")? == V::Null {
             c.start_reader(NAME, 0)?;
         }
-        let mut cards = vec![];
-        let start = Instant::now();
-        for id in self.list()? {
-            require(start.elapsed() < Duration::from_secs(25), "stale")?;
-            let raw = self.show(&id)?;
-            if open(&raw) {
-                cards.push(map_card(&raw)?);
+        let b = Self::batch(&self.path, c.db.get("axi-watch")?["cursor"].s(), true, true)?;
+        self.apply(c, b)
+    }
+    fn tick(&mut self, c: &mut Core) -> Result<()> {
+        if let Some(worker) = &self.worker {
+            if !worker.is_finished() {
+                return Ok(());
             }
+            let result = self
+                .worker
+                .take()
+                .unwrap()
+                .join()
+                .map_err(|_| Error("stale"))?;
+            self.retry =
+                Instant::now() + Duration::from_millis(if result.is_ok() { 120 } else { 500 });
+            return self.apply(c, result?);
         }
-        publish(c, NAME, cards)
+        if Instant::now() >= self.retry {
+            let path = self.path.clone();
+            let last = c.db.get("axi-watch")?;
+            let force = self.last_full.elapsed() >= Duration::from_secs(30)
+                || c.health(NAME).is_err()
+                || last["mode"].s() == "poll";
+            self.worker = Some(thread::spawn(move || {
+                Self::batch(&path, last["cursor"].s(), false, force)
+            }));
+        }
+        Ok(())
     }
 }
 impl Route for Axi {

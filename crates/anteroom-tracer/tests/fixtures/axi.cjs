@@ -7,8 +7,21 @@ const captured = fs.existsSync(here('capture'));
 const args = process.argv.slice(2);
 const [card, op, id] = args;
 fs.appendFileSync(here('calls'), JSON.stringify(captured ? args.slice(0, 2) : args) + '\n');
-if (card !== 'card') process.exit(1);
-if (op === 'list' && args.join(' ') === 'card list --json') {
+if (card === 'watch') {
+  if (fs.existsSync(here('watch-fail'))) process.exit(2);
+  const after = op === '--after' ? id : '';
+  if (fs.existsSync(here('watch-capture'))) {
+    const file = after ? 'watch-after.json' : 'watch-first.json';
+    process.stdout.write(fs.readFileSync(here('watch-capture/' + file)));
+  } else {
+    const cursor = fs.existsSync(here('cursor')) ? fs.readFileSync(here('cursor'), 'utf8') : 'initial';
+    const changes = cursor === after ? [] : [{cursor,channel:'inf:event',at:'2026-01-01T00:00:00Z',summary:'ignored'}];
+    process.stdout.write(JSON.stringify({cursor,changes,...(after && after !== cursor ? {reloaded:true} : {})}));
+  }
+} else if (card === 'task' && op === 'list') {
+  process.stdout.write(fs.existsSync(here('tasks')) ? fs.readFileSync(here('tasks')) : '{"tasks":[],"count":"0 tasks"}');
+} else if (card !== 'card') process.exit(1);
+else if (op === 'list' && args.join(' ') === 'card list --json') {
   process.stdout.write(fs.readFileSync(here(captured ? 'capture/card-list.json' : 'list')));
 } else if (op === 'show' && args.slice(3).join(' ') === '--full --json' && /^[\w-]+$/.test(id)) {
   if (captured) {

@@ -76,6 +76,9 @@ fn run(args: &[String]) -> Result<V> {
     require(flag == "--dir", "expected --dir")?;
     let dir = Path::new(path);
     private(dir)?;
+    if matches!(command.as_str(), "watch" | "sources") && rest.is_empty() {
+        return call(dir, "read", &obj!("op"=>command.as_str()));
+    }
     if command == "ready" {
         let probe = obj!("op"=>"ready");
         let r = call(dir, "read", &probe)?;
