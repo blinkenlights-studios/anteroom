@@ -1536,7 +1536,7 @@ function messageHTML(m) {
     <p>${esc(m.text)}${m.streaming?'<span class="cyan"> ▍</span>':''}</p>${m.file?hint(icon('clip')+' '+esc(m.file)):''}
     ${m.mine?`<div class="hint"><span class="${stateColor(m.result)}">${m.spoken&&m.result.includes('Undo')?'Sent · '+link('undo','Undo 3 s',m.seq):m.result}</span> · ${devices[m.device]}${m.spoken?' → '+m.name:''} ${m.result==='Failed before send'?link('retry','Retry',m.seq):m.result.startsWith('Undo')?link('undo','Undo',m.seq):''}</div>`:''}</div>`;
 }
-function history(id,s,a) {
+function chatHistory(id,s,a) {
   const ask=asks.find(i=>i.kind==='ask'&&i.agent===a.name&&!edge.empty);
   const existing=db.messages.filter(m=>m.name===a.name);
   const intro=a.fresh?'':messageHTML({mine:true,actor:'President',device:'mac',result:'Delivered',time:'Earlier',text:a.role==='mate'?'Catch me up on the upload fix.':'Where are we on '+a.task.toLowerCase()+'?'})+
@@ -1553,7 +1553,7 @@ function thread(id,s,a) {
     <div class="lineup chathead">${id==='phone'?glyph('backAgents','back','Agents'):''}${mono(a)}
     <div class="grow"><h3>${a.name}</h3>${hint(`${a.source} · ${a.key} · ${a.project}`)}</div>
     ${link('live',icon('wave')+' Live<span> voice</span>',a.name)}${glyph('search','search','Search')}</div>
-    <div class="history scroll" data-scroll="history">${history(id,s,a)}</div>
+    <div class="history scroll" data-scroll="history">${chatHistory(id,s,a)}</div>
     ${why?banner(why+' · messages paused. '+(why==='Over quota'?'Check usage in Cockpit.':'')):
     `<div class="composer stack dense">${composer(id,s,draft,false,a)}</div>`}
   </section>`;
@@ -2637,8 +2637,16 @@ function edit(id,el) {
   renderAll();
 }
 
-// A tap simulates one utterance. A held pointer sends only on release.
+// The local bridge supplies this hook. The file preview stays offline.
+/* LIVE_SCREEN */
+document.querySelector('.modes').addEventListener('click',e=>{
+  const mode=e.target.closest('[data-mode]');
+  if(mode) setLayout(mode.dataset.mode);
+});
 let hold;
+if(typeof startLive==='function') startLive();
+else {
+// A tap simulates one utterance. A held pointer sends only on release.
 for(const id of Object.keys(devices)) {
   const root=deviceRoot(id);
   root.addEventListener('pointerdown',e=>{
@@ -2688,8 +2696,6 @@ function toggleMenu(open) {
 document.addEventListener('click',e=>{
   if(e.target.closest('#demo')) return toggleMenu(menu.hidden);
   if(!menu.contains(e.target)) toggleMenu(false);
-  const mode=e.target.closest('[data-mode]');
-  if(mode) setLayout(mode.dataset.mode);
   if(e.target.closest('#reset')) reset();
 });
 menu.addEventListener('click',e=>{
@@ -2732,6 +2738,15 @@ document.addEventListener('keydown',e=>{
   root?.querySelector('[data-action=dismiss],[data-action=end],.close:not([inert] .close)')?.click();
 });
 reset();
+if(document.body.classList.contains('mock-page')) {
+  $('#title').innerHTML = brand + '<small>Mock · fictional data</small>';
+  const target = location.hash.slice(1);
+  for(const id of Object.keys(devices)) {
+    if(Object.hasOwn(tabs,target)) go(id,target);
+    if(target==='new') act(id,{dataset:{action:'new'}});
+  }
+}
+}
 
 </script>
 </body>
