@@ -3,11 +3,12 @@
 set -eu
 umask 077
 usage() {
-    echo 'Usage: scripts/live-mac.sh --axi /absolute/guard [--hermes PORT] [--seconds N] [--allow-sends [--agents /absolute/roster.json]]' >&2
+    echo 'Usage: scripts/live-mac.sh --axi /absolute/guard [--hermes PORT [--hermes-cookie-file PATH]] [--seconds N] [--allow-sends [--agents /absolute/roster.json]]' >&2
     exit 2
 }
 axi=
 port=
+jar=
 agents=
 seconds=15
 mode=--read-only
@@ -15,6 +16,10 @@ while [ "$#" -gt 0 ]; do
     case $1 in
         --axi) [ "$#" -ge 2 ] || usage; axi=$2; shift 2 ;;
         --hermes) [ "$#" -ge 2 ] || usage; port=$2; shift 2 ;;
+        --hermes-cookie-file)
+            [ "$#" -ge 2 ] && [ -n "$2" ] && [ -z "$jar" ] || usage
+            case $2 in /*) jar=$2 ;; *) jar=$PWD/$2 ;; esac
+            shift 2 ;;
         --seconds) [ "$#" -ge 2 ] || usage; seconds=$2; shift 2 ;;
         --allow-sends) mode=--allow-sends; shift ;;
         --agents) [ "$#" -ge 2 ] || usage; agents=$2; shift 2 ;;
@@ -24,6 +29,7 @@ done
 case $axi in /*) [ -x "$axi" ] || usage ;; *) usage ;; esac
 case $seconds in ''|*[!0-9]*) usage ;; esac
 [ "$seconds" -gt 0 ] || usage
+[ -z "$jar" ] || [ -n "$port" ] || usage
 case $port in *[!0-9]*) usage ;; esac
 if [ -n "$agents" ]; then
     [ "$mode" = --allow-sends ] || usage
@@ -48,6 +54,7 @@ trap cleanup 0
 trap 'exit 1' HUP INT TERM
 set -- screens --dir "$dir" --axi "$axi" "$mode"
 if [ -n "$port" ]; then set -- "$@" --hermes "$port"; fi
+if [ -n "$jar" ]; then set -- "$@" --hermes-cookie-file "$jar"; fi
 if [ -n "$agents" ]; then set -- "$@" --agents "$agents"; fi
 "$bin/anteroom-core" "$@" &
 pid=$!

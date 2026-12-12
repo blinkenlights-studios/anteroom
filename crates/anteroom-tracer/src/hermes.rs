@@ -1,4 +1,4 @@
-//! Hermes Webapp v1.0.0 and v1.0.2. The local bridge owns sign-in. Never log gateway data.
+//! Hermes Webapp v1.0.0 and v1.0.2. The operator owns sign-in. Never log gateway data.
 use super::*;
 use crate::screens::{Feed, publish};
 use anteroom_core::intake::valid_id;
@@ -16,12 +16,88 @@ const PROTOCOL: &str = "hermes-gateway-v1";
 const WAIT: Duration = Duration::from_secs(5);
 const LOST: Error = Error("stale");
 
+const TICKET: &str = "/api/webapp/socket-ticket";
+const PRIVATE: Error = Error("private cookie file required");
+
+fn open_jar(path: &Path) -> Result<fs::File> {
+    use rustix::fs::{Mode, OFlags, open};
+    use std::os::unix::fs::MetadataExt;
+    let flags = OFlags::RDONLY | OFlags::NOFOLLOW | OFlags::CLOEXEC | OFlags::NONBLOCK;
+    let file = fs::File::from(open(path, flags, Mode::empty()).map_err(|_| PRIVATE)?);
+    let m = file.metadata().map_err(|_| PRIVATE)?;
+    require(
+        m.is_file() && m.uid() == rustix::process::getuid().as_raw() && m.mode() & 0o077 == 0,
+        PRIVATE.0,
+    )?;
+    Ok(file)
+}
+
+// One request, one loopback host. Never combine cookies from distinct origins.
+fn ticket_cookies(path: &Path) -> Result<(String, ureq::http::HeaderValue)> {
+    let mut jar = String::new();
+    open_jar(path)?
+        .take(65537)
+        .read_to_string(&mut jar)
+        .map_err(|_| LOST)?;
+    require(jar.len() <= 65536, "stale")?;
+    let now = OffsetDateTime::now_utc().unix_timestamp();
+    let mut cookies = vec![];
+    let mut host = None;
+    for line in jar.lines() {
+        let line = line.strip_prefix("#HttpOnly_").unwrap_or(line);
+        if line.is_empty() || line.starts_with('#') {
+            continue;
+        }
+        let fields: Vec<_> = line.split('\t').collect();
+        let &[domain, subdomains, scope, secure, expiry, name, value] = fields.as_slice() else {
+            return Err(LOST);
+        };
+        let domain = domain.strip_prefix('.').unwrap_or(domain);
+        if !(domain == Ipv4Addr::LOCALHOST.to_string() || domain == "localhost")
+            || !matches!(subdomains, "TRUE" | "FALSE")
+            || secure != "FALSE"
+            || !scope.starts_with('/')
+            || !TICKET.strip_prefix(scope).is_some_and(|rest| {
+                rest.is_empty() || scope.ends_with('/') || rest.starts_with('/')
+            })
+            || !expiry.parse::<i64>().is_ok_and(|t| t == 0 || t > now)
+        {
+            continue;
+        }
+        require(
+            !name.is_empty()
+                && name
+                    .bytes()
+                    .all(|b| b.is_ascii_alphanumeric() || b"!#$%&'*+-.^_`|~".contains(&b))
+                && value.bytes().all(|b| b.is_ascii_graphic() && b != b';')
+                && host.is_none_or(|h| h == domain),
+            "stale",
+        )?;
+        host = Some(domain);
+        cookies.push((scope.len(), name, value));
+    }
+    let host = host.ok_or(LOST)?.to_owned();
+    cookies.sort_by_key(|c| std::cmp::Reverse(c.0));
+    let mut header = String::new();
+    for (_, name, value) in cookies {
+        if !header.is_empty() {
+            header.push_str("; ");
+        }
+        header.push_str(name);
+        header.push('=');
+        header.push_str(value);
+    }
+    let mut value = ureq::http::HeaderValue::from_str(&header).map_err(|_| LOST)?;
+    value.set_sensitive(true);
+    Ok((host, value))
+}
+
 struct Gateway {
     socket: WebSocket<TcpStream>,
     next: i64,
 }
 impl Gateway {
-    fn connect(port: u16) -> Result<Self> {
+    fn connect(port: u16, jar: Option<&Path>) -> Result<Self> {
         let addr = SocketAddr::from((Ipv4Addr::LOCALHOST, port));
         let agent: ureq::Agent = ureq::Agent::config_builder()
             .proxy(None)
@@ -29,12 +105,14 @@ impl Gateway {
             .timeout_global(Some(WAIT))
             .build()
             .into();
-        let mut response = agent
-            .post(format!(
-                "http://{addr}/api/webapp/socket-ticket?socket=gateway"
-            ))
-            .send_empty()
-            .map_err(|_| LOST)?;
+        let mut authority = addr.to_string();
+        let mut post = agent.post(format!("http://{addr}{TICKET}?socket=gateway"));
+        if let Some(path) = jar {
+            let (host, cookies) = ticket_cookies(path)?;
+            authority = format!("{host}:{port}");
+            post = post.header("host", &authority).header("cookie", cookies);
+        }
+        let mut response = post.send_empty().map_err(|_| LOST)?;
         require(response.status().is_success(), "stale")?;
         let body = response
             .body_mut()
@@ -51,7 +129,7 @@ impl Gateway {
                     .all(|b| b.is_ascii_alphanumeric() || b"-_.".contains(&b)),
             "stale",
         )?;
-        let mut request = format!("ws://{addr}/api/ws")
+        let mut request = format!("ws://{authority}/api/ws")
             .into_client_request()
             .map_err(|_| LOST)?;
         request.headers_mut().insert(
@@ -263,6 +341,7 @@ impl Gateway {
     }
 }
 pub struct Hermes {
+    jar: Option<PathBuf>,
     port: u16,
     refresh: Instant,
     prepared: Option<(String, bool)>,
@@ -272,12 +351,18 @@ pub struct Hermes {
 impl Hermes {
     pub fn new(port: u16) -> Self {
         Self {
+            jar: None,
             port,
             refresh: Instant::now(),
             prepared: None,
             gateway: None,
             offers: BTreeMap::new(),
         }
+    }
+    pub fn with_jar(mut self, path: PathBuf) -> Result<Self> {
+        open_jar(&path)?;
+        self.jar = Some(path);
+        Ok(self)
     }
 }
 impl Feed for Hermes {
@@ -292,7 +377,7 @@ impl Feed for Hermes {
         }
         let mut gateway = match self.gateway.take() {
             Some(g) => g,
-            None => Gateway::connect(self.port)?,
+            None => Gateway::connect(self.port, self.jar.as_deref())?,
         };
         let mut watermarks = V::object();
         let mut offers = gateway.read_pending(&c.db.get("hermes-watermarks")?, &mut watermarks)?;
@@ -342,7 +427,7 @@ impl Feed for Hermes {
         require(r["route"].s() == "hermes" && valid_id(sid), "refused")?;
         let mut gateway = match self.gateway.take() {
             Some(g) => g,
-            None => Gateway::connect(self.port)?,
+            None => Gateway::connect(self.port, self.jar.as_deref())?,
         };
         self.refresh = Instant::now();
         let snap = gateway.rpc(

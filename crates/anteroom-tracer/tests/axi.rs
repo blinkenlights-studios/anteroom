@@ -310,7 +310,23 @@ fn captured_watch() {
 #[test]
 fn live_script_only_reads_and_redacts() {
     let (d, exe) = fixture();
-    let (port, worker) = fake::listen("resolved", "once");
+    let (port, worker) = fake::listen("cookie", "once");
+    let jar = d.0.join("test jar");
+    let host = std::net::Ipv4Addr::LOCALHOST;
+    fs::write(
+        &jar,
+        format!(
+            "# Netscape HTTP Cookie File\n\
+        #HttpOnly_{host}\tFALSE\t/\tFALSE\t0\tsession\tfixture-token\n\
+        {host}\tFALSE\t/api/webapp\tFALSE\t4102444800\tscope\tdemo\n\
+        {host}\tFALSE\t/api/web\tFALSE\t0\twrong\tpath\n\
+        {host}\tFALSE\t/\tFALSE\t1\told\texpired\n\
+        {host}\tFALSE\t/\tTRUE\t0\ttls\tonly\n\
+        example.org\tFALSE\t/\tFALSE\t0\twrong\thost\n"
+        ),
+    )
+    .unwrap();
+    fs::set_permissions(&jar, fs::Permissions::from_mode(0o600)).unwrap();
     fs::write(
         d.0.join("list"),
         r#"{"cards":[{"id":"ticket"}],"count":"1 of 1"}"#,
@@ -328,6 +344,8 @@ fn live_script_only_reads_and_redacts() {
         ))
         .arg("--axi")
         .arg(&exe)
+        .arg("--hermes-cookie-file")
+        .arg(&jar)
         .args(["--hermes", &port.to_string(), "--seconds", "1"])
         .env(
             "CARGO_TARGET_DIR",
@@ -339,8 +357,10 @@ fn live_script_only_reads_and_redacts() {
         )
         .output()
         .unwrap();
+    assert!(!String::from_utf8_lossy(&output.stderr).contains("fixture-token"));
+    assert!(!String::from_utf8_lossy(&output.stdout).contains("fixture-token"));
+    assert!(output.status.success());
     assert_eq!(worker.join().unwrap(), 0);
-    assert!(output.status.success(), "{output:?}");
     let log = String::from_utf8(output.stdout).unwrap();
     assert!(
         log.contains(r#""notes":1"#)

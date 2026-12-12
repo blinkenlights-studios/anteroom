@@ -97,3 +97,38 @@ fn reconnect_resumes_saved_watermark() {
     drop(s);
     assert_eq!(worker.join().unwrap() + other.join().unwrap(), 0);
 }
+
+#[test]
+fn refuses_exposed_cookie_jar_before_serving() {
+    use std::{
+        fs,
+        os::unix::fs::{PermissionsExt, symlink},
+        process::Command,
+    };
+    let d = Scratch::new().unwrap();
+    let jar = d.0.join("jar");
+    fs::write(&jar, "fixture-token").unwrap();
+    let refused = |file: &std::path::Path| {
+        let out = Command::new(env!("CARGO_BIN_EXE_anteroom-core"))
+            .args(["screens", "--dir"])
+            .arg(&d.0)
+            .args(["--hermes-cookie-file"])
+            .arg(file)
+            .args(["--hermes", "1"])
+            .output()
+            .unwrap();
+        assert!(!out.status.success());
+        assert!(out.stdout.is_empty());
+        let error = String::from_utf8(out.stderr).unwrap();
+        assert!(error.contains("private cookie file") && !error.contains("fixture-token"));
+    };
+    for mode in [0o640, 0o604] {
+        fs::set_permissions(&jar, fs::Permissions::from_mode(mode)).unwrap();
+        refused(&jar);
+    }
+    fs::set_permissions(&jar, fs::Permissions::from_mode(0o600)).unwrap();
+    let link = d.0.join("link");
+    symlink(&jar, &link).unwrap();
+    refused(&link);
+    refused(&d.0);
+}

@@ -113,3 +113,7 @@ Only Linux, local commands and a loopback fake ran. The owner trusts its OS acco
 ## Round 4 · Infinitary reads
 
 Reproduced an extra card list, card show and task list for 92 synthetic telemetry changes in one batch. After the fix each count stayed at one including startup. A mixed batch exposed a body-only change and an unreadable event summary forced another refresh. `cargo test --locked --offline --test axi -- --include-ignored` passed all 10 tests with both capture directories configured. No Mac measurements this round.
+
+## Round 4 · Ticket authentication
+
+`sh -n scripts/live-mac.sh`, Clippy with warnings denied and `cargo test --locked --offline --test hermes --test axi -- --include-ignored` passed (18 tests, both captures configured). A loopback fake required two synthetic cookies on the ticket POST, excluded unrelated, expired and Secure cookies, and checked the upgrade had none. The script printed neither test token nor card content. Tests refused exposed permissions, a symlink and a directory. The UID check runs on the open descriptor. No second OS account, real jar or live sign-in was used.

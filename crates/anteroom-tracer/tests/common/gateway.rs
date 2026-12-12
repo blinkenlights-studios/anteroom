@@ -22,12 +22,27 @@ pub fn listen(status: &'static str, choice: &'static str) -> (u16, thread::JoinH
             line,
             "POST /api/webapp/socket-ticket?socket=gateway HTTP/1.1\r\n"
         );
+        let mut authorized = false;
         loop {
             line.clear();
             assert!(input.read_line(&mut line).unwrap() > 0);
             if line == "\r\n" {
                 break;
             }
+            if let Some((key, value)) = line.split_once(':')
+                && key.eq_ignore_ascii_case("cookie")
+            {
+                assert!(!authorized && status == "cookie");
+                authorized = value.trim() == "scope=demo; session=fixture-token";
+            }
+        }
+        if status == "cookie" && !authorized {
+            write!(
+                ticket,
+                "HTTP/1.1 401 Unauthorized\r\nContent-Length: 0\r\n\r\n"
+            )
+            .unwrap();
+            return 0;
         }
         let data = r#"{"ticket":"fixture","ttl_seconds":30}"#;
         write!(ticket,"HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{data}",data.len()).unwrap();
@@ -39,6 +54,7 @@ pub fn listen(status: &'static str, choice: &'static str) -> (u16, thread::JoinH
         let mut ws =
             tungstenite::accept_hdr(stream, |request: &Request, mut response: Response| {
                 assert_eq!(request.uri().to_string(), "/api/ws");
+                assert!(!request.headers().contains_key("cookie"));
                 assert_eq!(
                     request.headers()["sec-websocket-protocol"],
                     "hermes-gateway-v1, hermes-gateway-ticket.fixture"

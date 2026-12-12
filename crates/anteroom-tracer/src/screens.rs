@@ -307,6 +307,8 @@ pub fn run(dir: &Path, args: &[String]) -> Result<()> {
     let mut feeds: Vec<Box<dyn Feed>> = vec![];
 
     let mut config = None;
+    let mut hermes = None;
+    let mut jar = None;
     let mut enabled = false;
     let mut read_only = false;
     let mut options = args.iter();
@@ -316,13 +318,18 @@ pub fn run(dir: &Path, args: &[String]) -> Result<()> {
                 dir,
                 PathBuf::from(options.next().ok_or(Error("expected executable"))?),
             )?)),
-            "--hermes" => {
+            "--hermes" if hermes.is_none() => {
                 let port = options
                     .next()
                     .and_then(|s| s.parse::<u16>().ok())
                     .filter(|p| *p > 0)
                     .ok_or(Error("expected loopback port"))?;
-                feeds.push(Box::new(crate::hermes::Hermes::new(port)));
+                hermes = Some(crate::hermes::Hermes::new(port));
+            }
+            "--hermes-cookie-file" if jar.is_none() => {
+                jar = Some(PathBuf::from(
+                    options.next().ok_or(Error("expected cookie file"))?,
+                ));
             }
             "--agents" if config.is_none() => {
                 let path = options.next().ok_or(Error("expected roster"))?;
@@ -339,6 +346,12 @@ pub fn run(dir: &Path, args: &[String]) -> Result<()> {
         !read_only || (!enabled && config.is_none()),
         "conflicting modes",
     )?;
+    if let Some(path) = jar {
+        hermes = Some(hermes.ok_or(Error("expected --hermes"))?.with_jar(path)?);
+    }
+    if let Some(feed) = hermes {
+        feeds.push(Box::new(feed));
+    }
     let mut state = Screens::open(dir, feeds)?;
     state.read_only = read_only;
     if let Some(cfg) = config {
