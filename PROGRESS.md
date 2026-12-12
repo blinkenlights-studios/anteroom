@@ -95,3 +95,11 @@ Reproduced the wrong row kind, an early I/O failure with orphan sockets and the 
 ## Round 3 · R7. Mac observation script (0.02 h)
 
 `sh -n scripts/live-mac.sh` and Clippy passed. `AXI_WATCH="$HOME/handoffs/axi-watch" AXI_FIXTURES="$HOME/handoffs/axi-fixtures" cargo test --locked --test axi --test screens -- --include-ignored` passed 14, failed 0. One test ran the script with a fake CLI and gateway, observed a resumed watch and count-only output, and made zero writes to providers. Another refused both screen write paths in read-only mode. macOS, real accounts and cookies remain untested.
+
+## Round 3 · R8. Proposed decisions and validation (0.08 h)
+
+[ADR-DRAFTS.md](ADR-DRAFTS.md) contains ten proposals in 83 lines. [FINDINGS.md](FINDINGS.md) opens with the revised top ten. The voice proposal includes a screen-side release, undo and action-confirmation test using a supplied clock. The native app must schedule the timer. Checking Infinitary's real empty-list wording exposed one false stale state in the demo. The exact response now passes.
+
+In the pinned Nix shell run `AXI_WATCH="$HOME/handoffs/axi-watch" AXI_FIXTURES="$HOME/handoffs/axi-fixtures" cargo test --workspace --locked --offline -- --include-ignored`. Passed 85, failed 0, ignored 0. Without captures omit `-- --include-ignored` to skip the two private replay cases. `cargo fmt --all -- --check`, `cargo clippy --workspace --locked --offline --all-targets -- -D warnings` and `npm test` passed. Conformance covers 21 schemas, 21 examples, 56 rejection fixtures, seven flows and seeded properties. `sh scripts/core-demo.sh` and `sh scripts/agents-demo.sh` each passed all six outcomes.
+
+Only Linux, local commands and a loopback fake ran. The owner trusts its OS account. No production pairing, cross-process isolation within that account, actual push, audio device, Mac host, live vendor or credential was tested. [Agent setup](AGENT-API.md) and [the Mac check](CORE-API.md#live-mac-check) describe the operator steps.

@@ -32,3 +32,7 @@ The voice message is versioned independently from the target field. Version 1 is
 ## Checks
 
 A future behavioral suite must verify field binding, editable output, cancellation, error handling, and that recognized text cannot send or approve an action.
+
+## Tracer proposal for the host screen
+
+Recognition still only edits the bound draft. The trusted screen owns the separate push-to-talk release gesture. Release authorizes one plain text message to the displayed destination and starts a three-second local undo timer. When it fires, submit the unchanged draft through the existing reply channel. Undo, editing or losing the host cancels it. Any action executed by Anteroom needs a separate confirmation of the exact action. No recognized words can count as that confirmation.

@@ -40,7 +40,7 @@ impl Axi {
         };
         let count = cards.len();
         require(
-            (count == 0 && list["count"].s() == "0 cards")
+            (count == 0 && list["count"].s() == "0 open cards; nothing waits on you")
                 || list["count"].s() == format!("{count} of {count}")
                 || list["count"].n() == count as i64,
             "stale",

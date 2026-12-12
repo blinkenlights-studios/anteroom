@@ -88,6 +88,10 @@ For `form` copy `offerHash` from detail and supply one array per `render.questio
  "askId":"survey","revision":1,"expiresAt":"2030-01-01T00:00:00Z"}}
 ```
 
+## Push-to-talk
+
+Recognition edits the visible draft. The screen owns release. For plain text, start the three-second undo timer on release. Cancel on undo or edits. Submit the unchanged reply when due. For an action, show its exact effect and require separate confirmation before submitting. The Rust `PushToTalk` helper exercises host state with a supplied monotonic clock. The native host must provide gestures, recognition, scheduling and the final submission.
+
 ## Outcomes
 
 - Read `{"op":"receipt","id":"op-colour"}` on the read socket. A receipt can report a terminal `state` or evidence, e.g. `{"ok":{"version":1,"level":"picked up","evidence":"op-colour"}}`. Infinitary command success proves only `rung`. A matching Hermes resolution proves `picked up`.

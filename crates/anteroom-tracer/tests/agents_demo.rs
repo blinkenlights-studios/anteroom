@@ -16,7 +16,11 @@ fn through_anteroom() {
     let exe = d.0.join("axi");
     fs::write(&exe, include_bytes!("fixtures/axi.cjs")).unwrap();
     fs::set_permissions(&exe, fs::Permissions::from_mode(0o700)).unwrap();
-    fs::write(d.0.join("list"), r#"{"count":"0 cards","cards":[]}"#).unwrap();
+    fs::write(
+        d.0.join("list"),
+        r#"{"count":"0 open cards; nothing waits on you","cards":[]}"#,
+    )
+    .unwrap();
     fs::write(
         d.0.join("task"),
         r#"{"key":"T-1","status":"active","lane":"working"}"#,

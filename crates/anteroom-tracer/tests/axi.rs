@@ -278,7 +278,11 @@ fn watch_reloads_and_polls_without_advancing_on_failure() {
     let w = s.cli(&["watch"], true);
     assert_eq!(w["tasks"].n(), 1);
     fs::write(s.0.0.join("watch-fail"), "").unwrap();
-    fs::write(s.0.0.join("list"), r#"{"cards":[],"count":"0 cards"}"#).unwrap();
+    fs::write(
+        s.0.0.join("list"),
+        r#"{"cards":[],"count":"0 open cards; nothing waits on you"}"#,
+    )
+    .unwrap();
     for _ in 0..100 {
         if s.rpc("read.sock", obj!("op"=>"watch"))["ok"]["mode"].s() == "poll" {
             assert!(s.cli(&["list"], true)["items"].list().is_empty());

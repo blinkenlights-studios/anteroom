@@ -245,3 +245,57 @@ impl Core {
         )
     }
 }
+
+// Screen-side state. Recognition cannot release a message or confirm an action.
+// The host schedules the timer and calls the regular owner submission methods.
+#[derive(Default)]
+pub enum PushToTalk {
+    #[default]
+    Idle,
+    Message(V, std::time::Instant),
+    Action(V),
+}
+impl PushToTalk {
+    pub fn release_message(&mut self, draft: &V, now: std::time::Instant) -> Result<()> {
+        require(
+            matches!(self, Self::Idle)
+                && !draft.has("choice")
+                && !draft["text"].s().trim().is_empty(),
+            "refused",
+        )?;
+        let saved = reviewed(draft)?;
+        require(saved["hash"] == draft["hash"], "superseded")?;
+        *self = Self::Message(draft.clone(), now + std::time::Duration::from_secs(3));
+        Ok(())
+    }
+    pub fn undo(&mut self) {
+        *self = Self::Idle;
+    }
+    pub fn due(&mut self, current: &V, now: std::time::Instant) -> Result<Option<V>> {
+        let Self::Message(saved, end) = self else {
+            return Ok(None);
+        };
+        if saved != current {
+            self.undo();
+            return Err(Error("superseded"));
+        }
+        if now < *end {
+            return Ok(None);
+        }
+        self.undo();
+        Ok(Some(reviewed(current)?))
+    }
+    pub fn release_action(&mut self, decision: &V) -> Result<()> {
+        require(matches!(self, Self::Idle), "refused")?;
+        check("decision-envelope", decision)?;
+        *self = Self::Action(decision.clone());
+        Ok(())
+    }
+    pub fn confirm(&mut self, shown: &V) -> Result<V> {
+        let Self::Action(decision) = std::mem::take(self) else {
+            return Err(Error("refused"));
+        };
+        require(&decision == shown, "superseded")?;
+        Ok(decision)
+    }
+}

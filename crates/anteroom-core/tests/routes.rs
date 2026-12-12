@@ -276,3 +276,54 @@ fn restart_requires_a_new_complete_read_and_one_writer() {
     assert!(reopened.detail(&key, 1, NOW).is_ok());
     assert_eq!(reopened.log().unwrap().len(), 1);
 }
+#[test]
+fn release_undo_and_explicit_action_confirmation() {
+    use std::time::{Duration, Instant};
+    let start = Instant::now();
+    let end = start + Duration::from_secs(3);
+    let (_d, mut c) = open_core();
+    permissions(&c, "device-1", &["reply"]);
+    let mut route = Fake::default();
+    let mut d = flow("intake", 3).without("choice").with("fieldId", "reply");
+    let binding = obj!("fieldId"=>"reply","fieldVersion"=>1,"session"=>"session-1","recipient"=>"source-1","askId"=>"ask-1","occurrence"=>"ask-1");
+    let mut voice = Voice::default();
+    voice
+        .apply(&flow("voice", 0).with("binding", &binding), &mut d)
+        .unwrap();
+    voice
+        .apply(&flow("voice", 1).with("binding", binding), &mut d)
+        .unwrap();
+    let mut host = PushToTalk::default();
+    host.release_message(&d, start).unwrap();
+    assert!(
+        host.due(&d, end - Duration::from_millis(1))
+            .unwrap()
+            .is_none()
+    );
+    host.undo();
+    assert!(host.due(&d, end).unwrap().is_none());
+    host.release_message(&d, start).unwrap();
+    assert_eq!(
+        host.due(&d.clone().with("text", "changed"), end),
+        Err(Error("superseded"))
+    );
+    assert!(host.due(&d, end).unwrap().is_none());
+    assert_eq!(route.calls, 0);
+    host.release_message(&d, start).unwrap();
+    let draft = host.due(&d, end).unwrap().unwrap();
+    c.send_draft(SCREEN, &reply(draft), NOW, &mut route)
+        .unwrap();
+    assert_eq!(route.calls, 1);
+    assert!(host.due(&d, end).unwrap().is_none());
+    assert!(host.release_message(&flow("intake", 3), start).is_err());
+    let action = decision();
+    host.release_action(&action).unwrap();
+    assert!(host.due(&action, end).unwrap().is_none());
+    assert!(
+        host.confirm(&action.clone().with("operationId", "changed"))
+            .is_err()
+    );
+    host.release_action(&action).unwrap();
+    assert_eq!(host.confirm(&action).unwrap(), action);
+    assert!(host.confirm(&action).is_err());
+}
