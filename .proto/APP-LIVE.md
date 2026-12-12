@@ -37,3 +37,9 @@ Core plus bridge from `869aaa8` on the r5 dir, sends on. Real MCP: Infinitary in
 - **Finding: the answer box keeps a trailing newline.** The answer arrived as "bridge?\n". Trim it, or show the exact bytes in the review step.
 - The President first didn't see the question because it hadn't been asked yet. The Inbox could show "waiting for agents" activity in the meantime.
 - **Teardown:** PERS-23 stopped, integration removed, Hermes restored and reloaded (removed: anteroom_r6), core restarted without sends so the app stays usable.
+
+## Round 7
+
+- In `read_thread`, find your original `message.id` and check `answered`, `answerId` and `answerBody` on that entry.
+- [Review](live-shots/review.png) trims outer whitespace, keeps inner line breaks and rejects blank answers. Confirm sends the displayed text.
+- With no asks, the [Inbox](live-shots/waiting.png) shows each active thread awaiting a reply, its latest message, who owes a reply and the delivery state.
