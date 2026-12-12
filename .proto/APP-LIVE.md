@@ -1,15 +1,15 @@
-# Round 4 on the local core
+# Anteroom on the local core
 
-On the Mac, use the checkout root with Node 22+ on PATH. For the [round 5 setup](../scripts/live-round5.md) keep the same private directory, guard, roster, jar and account. If this build already owns the directory, skip to B.
+On the Mac, use the checkout root with Node 22+ on PATH. For the [round 5 setup](../scripts/live-round5.md) keep the same private directory, roster, jar and account. Use the [read-only guard](../scripts/app-live-guard.sh) below. The old guard lacks the project and crew reads. If this build already owns the directory, skip to B.
 
-In A, stop the old owner first. This starts live readers and allows screen decisions. External agent wakes stay off.
+In A, stop the old owner first. This starts read-only screens with no agent listener, wakes or decisions.
 
 ```sh
 npm ci --ignore-scripts
 export XDG_CACHE_HOME="$PWD/target/cache" CARGO_HOME="$PWD/target/cargo-home"
 nix develop --command cargo build --locked -p anteroom-tracer --bins
 dir="$HOME/Library/Application Support/anteroom-tracer/r5"
-target/debug/anteroom-core screens --dir "$dir" --agents "$dir/roster.json" --axi "$dir/guard" --hermes 9119 --hermes-cookie-file "$HOME/.config/anteroom-tracer/hermes.cookies"
+target/debug/anteroom-core screens --dir "$dir" --read-only --agents "$dir/roster.json" --axi "$PWD/scripts/app-live-guard.sh" --hermes 9119 --hermes-cookie-file "$HOME/.config/anteroom-tracer/hermes.cookies"
 ```
 
 In B, open the printed URL on this Mac. Keep the link private. Ctrl-C in B stops just the bridge.
@@ -20,9 +20,7 @@ target/debug/anteroom --dir "$dir" ready && target/debug/anteroom --dir "$dir" s
 ```
 
 - For the fake demo, use the cache export above and run `nix develop --offline --command sh scripts/app-live-demo.sh`. Append `--proof` on Linux for the [Chrome screenshots](live-shots/). Only in this isolated builder, insert `env CHROME_NO_SANDBOX=1 CHROME_LOOPBACK_RELAY=1` before `sh`.
-- Agents, goal threads, delivery, linked replies, Inbox Stack/List and separate Notes poll every three seconds. Review the exact text or choice, then press Confirm to send. The round 5 guard denies Infinitary card writes. Forms stay in source.
-- Chief chat, attachments, voice, pause, new tasks and other tabs carry **mock** tags. Both device frames share one local screen.
-- Gaps found here include missing ask titles in snapshots, no message times or project labels, and no way to see which writes a guard permits. Agent reads acknowledge pickup, so the new screen reads observe without acknowledging.
+- For Infinitary alone, use a fresh private directory and run `target/debug/anteroom-core screens --dir "$dir" --read-only --axi "$PWD/scripts/app-live-guard.sh"`. Use that same directory in B. No roster or Hermes session is needed.
 
 ## Live Mac app test (admiral, 2026-12-12 10:26-10:31)
 
@@ -44,3 +42,12 @@ Core plus bridge from `869aaa8` on the r5 dir, sends on. Real MCP: Infinitary in
 - [Review](live-shots/review.png) trims outer whitespace, keeps inner line breaks and rejects blank answers. Confirm sends the displayed text.
 - With no asks, the [Inbox](live-shots/waiting.png) shows each active thread awaiting a reply, its latest message, who owes a reply and the delivery state.
 - 2026-12-12 Mac: rebuilt at d9d2fdb; read-only core (no sends) and bridge restarted on the r5 data; page loads (HTTP 200), core ready. No live send in round 7.
+
+## Round 8
+
+- [Agents](live-shots/home.png) and [phone](live-shots/phone.png) read the [work view](../CORE-API.md#infinitary-work). Expand a project, select a task and follow its crew reports and related cards. The first mate’s latest open card leads the screen. Agent threads sit below projects. Use Show expired to see old goals.
+- [Inbox](live-shots/inbox.png) puts decisions and President questions ahead of [notes](live-shots/note.png). Open a card for its body and thread. Card controls are disabled and the bridge refuses provider actions. The launch above also disables local answers. The fictional demo still exercises round 7’s reviewed local reply.
+- [Delivery](live-shots/thread.png) shows waiting to deliver, notified, read or waiting on you. A linked reply takes precedence. A fake Hermes run reproduced the old queued label after an answer. The core keeps the original queue receipt separately.
+- Both frames poll the local view every three seconds. The owner refreshes lists on card pushes, watch gaps and after a quiet minute. It reuses unchanged tasks. A new crew line alone can lag until the title, lane or activity changes. Missing details are marked stale.
+- The lists omit completion and card times. We use the first eight done tasks and the first matching chief card in source order. Backlog counts as queued. Project keys come from task prefixes. Cards link by exact sender. The thread may contain only a reply count.
+- New task, pause, Cockpit, Panels and More remain mock. Chief chat, voice and attachments are outside this view. The committed Chrome shots use the [fictional fixture](../crates/anteroom-tracer/tests/fixtures/work.json). Private replay shots stay under `target/`. No live provider was contacted in this round.
