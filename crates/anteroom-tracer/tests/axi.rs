@@ -307,6 +307,26 @@ fn captured_watch() {
     assert!(first["cursor"] != second["cursor"]);
     assert_eq!((first["changes"].n(), second["changes"].n()), (1, 1));
 }
+fn live_mac(guard: &std::path::Path, port: u16) -> std::process::Command {
+    let mut script = std::process::Command::new("sh");
+    script
+        .arg(concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/../../scripts/live-mac.sh"
+        ))
+        .arg("--axi")
+        .arg(guard)
+        .args(["--hermes", &port.to_string()])
+        .env(
+            "CARGO_TARGET_DIR",
+            std::path::Path::new(env!("CARGO_BIN_EXE_anteroom-core"))
+                .parent()
+                .unwrap()
+                .parent()
+                .unwrap(),
+        );
+    script
+}
 #[test]
 fn live_script_only_reads_and_redacts() {
     let (d, exe) = fixture();
@@ -337,24 +357,10 @@ fn live_script_only_reads_and_redacts() {
         card().with("kind", "note").to_string(),
     )
     .unwrap();
-    let output = std::process::Command::new("sh")
-        .arg(concat!(
-            env!("CARGO_MANIFEST_DIR"),
-            "/../../scripts/live-mac.sh"
-        ))
-        .arg("--axi")
-        .arg(&exe)
+    let output = live_mac(&exe, port)
         .arg("--hermes-cookie-file")
         .arg(&jar)
-        .args(["--hermes", &port.to_string(), "--seconds", "1"])
-        .env(
-            "CARGO_TARGET_DIR",
-            std::path::Path::new(env!("CARGO_BIN_EXE_anteroom-core"))
-                .parent()
-                .unwrap()
-                .parent()
-                .unwrap(),
-        )
+        .args(["--seconds", "1"])
         .output()
         .unwrap();
     assert!(!String::from_utf8_lossy(&output.stderr).contains("fixture-token"));
@@ -427,4 +433,78 @@ fn watch_counts_noise_without_rereading_cards() {
         96,
     );
     assert_eq!(counts(), [3, 3, 3]);
+}
+
+#[test]
+fn live_hermes_lists_then_sends_once_with_pickup() {
+    let (dir, guard) = fixture();
+    let denied = std::process::Command::new(env!("CARGO_BIN_EXE_anteroom-core"))
+        .args(["screens", "--dir"])
+        .arg(&dir.0)
+        .args(["--hermes", "1", "--send-hermes", "work"])
+        .output()
+        .unwrap();
+    assert!(
+        !denied.status.success()
+            && String::from_utf8_lossy(&denied.stderr).contains("expected --allow-sends")
+    );
+    let send = ["--allow-sends", "--send-hermes", "work"];
+    assert!(
+        !live_mac(&guard, 1)
+            .args(&send[1..])
+            .output()
+            .unwrap()
+            .status
+            .success()
+    );
+    let (port, worker) = fake::listen("live", "list");
+    let out = live_mac(&guard, port)
+        .arg("--hermes-sessions")
+        .output()
+        .unwrap();
+    assert!(out.status.success(), "{out:?}");
+    assert_eq!(worker.join().unwrap(), 0);
+    assert_eq!(
+        parse(std::str::from_utf8(&out.stdout).unwrap()).unwrap(),
+        V::Array(vec![obj!("id"=>"work","title"=>"Demo session")])
+    );
+    for (state, choice, session, calls) in [
+        ("live", "absent", "other", 0),
+        ("held", "held", "work", 0),
+        ("live", "mismatch", "work", 1),
+        ("live", "pickup", "work", 1),
+    ] {
+        let (port, worker) = fake::listen(state, choice);
+        let mut script = live_mac(&guard, port);
+        if choice == "pickup" {
+            let jar = dir.0.join("jar");
+            fs::write(
+                &jar,
+                concat!(
+                    "#HttpOnly_localhost\tFALSE\t/\tFALSE\t0\tsession\tfixture-token\n",
+                    "localhost\tFALSE\t/api\tFALSE\t0\tscope\tdemo\n",
+                ),
+            )
+            .unwrap();
+            fs::set_permissions(&jar, fs::Permissions::from_mode(0o600)).unwrap();
+            script.arg("--hermes-cookie-file").arg(jar);
+        }
+        let out = script.args([send[0], send[1], session]).output().unwrap();
+        assert!(!String::from_utf8_lossy(&out.stderr).contains("fixture-token"));
+        assert!(!String::from_utf8_lossy(&out.stdout).contains("fixture-token"));
+        assert_eq!(out.status.success(), choice == "pickup");
+        assert_eq!(worker.join().unwrap(), calls);
+        let output = std::str::from_utf8(&out.stdout).unwrap();
+        if choice == "pickup" {
+            let row = parse(output).unwrap();
+            assert_eq!(row["sessionId"].s(), "work");
+            assert_eq!(row["admissionId"].s(), "a");
+            assert!(!row["messageId"].s().is_empty());
+            anteroom_core::check("delivery-level", &row["receipt"]).unwrap();
+            assert_eq!(row["receipt"]["level"].s(), "picked up");
+        } else {
+            assert!(!output.contains("picked up"));
+        }
+    }
+    assert!(!dir.0.join("calls").exists());
 }

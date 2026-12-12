@@ -345,6 +345,7 @@ pub struct Hermes {
     port: u16,
     refresh: Instant,
     prepared: Option<(String, bool)>,
+    admission: Option<(String, Json)>,
     gateway: Option<Gateway>,
     offers: BTreeMap<String, V>,
 }
@@ -355,9 +356,26 @@ impl Hermes {
             port,
             refresh: Instant::now(),
             prepared: None,
+            admission: None,
             gateway: None,
             offers: BTreeMap::new(),
         }
+    }
+    pub(crate) fn sessions(&mut self) -> Result<Vec<V>> {
+        let mut gateway = Gateway::connect(self.port, self.jar.as_deref())?;
+        let list = gateway.rpc("session.active_list", json!({}), &mut vec![])?;
+        self.gateway = Some(gateway);
+        let mut ids = std::collections::HashSet::new();
+        list["sessions"]
+            .as_array()
+            .ok_or(LOST)?
+            .iter()
+            .map(|row| {
+                let id = row["id"].as_str().ok_or(LOST)?;
+                require(valid_id(id) && ids.insert(id), "stale")?;
+                Ok(obj!("id"=>id,"title"=>row["title"].as_str().unwrap_or_default()))
+            })
+            .collect()
     }
     pub fn with_jar(mut self, path: PathBuf) -> Result<Self> {
         open_jar(&path)?;
@@ -423,6 +441,7 @@ impl Feed for Hermes {
     }
     fn prepare(&mut self, r: &V) -> Result<()> {
         self.prepared = None;
+        self.admission = None;
         let sid = r["session"].s();
         require(r["route"].s() == "hermes" && valid_id(sid), "refused")?;
         let mut gateway = match self.gateway.take() {
@@ -457,10 +476,45 @@ impl Feed for Hermes {
                 && receipt["admission_id"].as_str().is_some_and(valid_id),
             "unknown",
         )?;
-        match receipt["status"].as_str() {
-            Some("queued") => Ok("queued"),
-            Some("started" | "terminal") => Ok("rung"),
-            _ => Err(Error("unknown")),
+        let state = match receipt["status"].as_str() {
+            Some("queued") => "queued",
+            Some("started" | "terminal") => "rung",
+            _ => return Err(Error("unknown")),
+        };
+        self.admission = Some((id.to_owned(), receipt));
+        Ok(state)
+    }
+    fn agent_receipt(&mut self, id: &str) -> Result<V> {
+        let (sent, accepted) = self.admission.take().ok_or(LOST)?;
+        let sid = accepted["ref"]["session_id"].as_str().ok_or(LOST)?;
+        let admission = accepted["admission_id"].as_str().ok_or(LOST)?;
+        require(
+            sent == id && accepted["ref"]["profile_id"].as_str().is_some_and(valid_id),
+            "unknown",
+        )?;
+        let gateway = self.gateway.as_mut().ok_or(LOST)?;
+        let params = json!({"session_id":sid, "admission_id":admission});
+        let start = Instant::now();
+        loop {
+            let r = gateway.rpc("prompt.receipt", params.clone(), &mut vec![])?;
+            require(
+                r["ref"] == accepted["ref"] && r["admission_id"] == admission,
+                "unknown",
+            )?;
+            let status = r["status"].as_str().ok_or(LOST)?;
+            if status == "queued" && start.elapsed() < Duration::from_secs(15) {
+                thread::sleep(Duration::from_millis(500));
+                continue;
+            }
+            let receipt = match status {
+                "started" => proof("picked up", "Hermes started the turn"),
+                "terminal" if r["outcome"] == "completed" => {
+                    proof("picked up", "Hermes completed the turn")
+                }
+                "queued" => proof("rung", "Hermes queued the turn"),
+                _ => return Err(Error("unknown")),
+            };
+            return Ok(obj!("admissionId"=>admission,"hermesStatus"=>status,"receipt"=>receipt));
         }
     }
     fn before_decision(&mut self, core: &mut Core) -> Result<()> {

@@ -24,6 +24,9 @@ pub trait Feed: Route + Send {
     fn ring(&mut self, _: &V, _: &str, _: &str) -> Result<&'static str> {
         Err(Error("refused"))
     }
+    fn agent_receipt(&mut self, _: &str) -> Result<V> {
+        Err(Error("unknown"))
+    }
     fn before_decision(&mut self, _: &mut Core) -> Result<()> {
         Ok(())
     }
@@ -299,6 +302,64 @@ fn accept(server: Arc<Mutex<Screens>>, listener: UnixListener, role: &'static st
     }
     Err(Error("owner offline"))
 }
+// This invocation has no listeners or retries and never loads an operator roster.
+fn hermes_test(
+    dir: &Path,
+    mut feed: crate::hermes::Hermes,
+    target: Option<&str>,
+    enabled: bool,
+) -> Result<()> {
+    require(target.is_none() || enabled, "expected --allow-sends")?;
+    let sessions = feed.sessions()?;
+    let Some(sid) = target else {
+        println!("{}", V::Array(sessions));
+        return Ok(());
+    };
+    require(
+        sessions.iter().any(|s| s["id"].s() == sid),
+        "session is not active",
+    )?;
+
+    // Exclusive scratch owner. No existing work can enter this dispatch.
+    let scratch = dir.join("hermes-test");
+    fs::DirBuilder::new().mode(0o700).create(&scratch)?;
+    let mut state = Screens::open(&scratch, vec![Box::new(feed)])?;
+    let core = &state.core;
+    let until = (OffsetDateTime::now_utc() + time::Duration::minutes(5))
+        .format(&Rfc3339)
+        .map_err(|_| Error("clock failure"))?;
+    let goal =
+        obj!("members"=>vec!["hermes".into()],"until"=>&*until,"maxMessages"=>1,"maxTurns"=>1);
+    let agents = obj!("test-agent"=>V::object(),"hermes"=>obj!("route"=>"hermes","session"=>sid));
+    let roster = core.roster(
+        Peer::Admin,
+        &obj!("version"=>1,"chief"=>"test-agent",
+        "agents"=>agents,"goals"=>obj!("ping"=>goal)),
+    )?;
+    let mut bytes = [0; 16];
+    getrandom::fill(&mut bytes).map_err(|_| Error("id failure"))?;
+    let id = format!("test-{:032x}", u128::from_be_bytes(bytes));
+    let message = obj!("version"=>1,"from"=>"test-agent","to"=>obj!("agent"=>"hermes"),
+        "id"=>&*id,"goalId"=>"ping","expiresAt"=>until,"kind"=>"request","urgency"=>"normal",
+        "body"=>"Anteroom delivery check. Please acknowledge briefly without using tools.");
+    core.post(&roster, "test-agent", &message, &now()?)?;
+    crate::broker::dispatch(core, &roster, &mut state.feeds, enabled)?;
+    // An identical post retrieves the stored outcome without another dispatch.
+    let entry = core.post(&roster, "test-agent", &message, &now()?)?;
+    if matches!(entry["delivery"].s(), "queued" | "rung") {
+        let feed = state.feeds.get_mut("hermes").ok_or(Error("refused"))?;
+        if let Ok(receipt) = feed.agent_receipt(&id) {
+            core.db.put(&format!("hermes-receipt/{id}"), &receipt)?;
+            let picked_up = receipt["receipt"]["level"].s() == "picked up";
+            println!("{}", receipt.with("messageId", id).with("sessionId", sid));
+            return require(picked_up, "pickup pending");
+        }
+    }
+    let result = obj!("messageId"=>id,"sessionId"=>sid,"delivery"=>&entry["delivery"],"error"=>"pickup unconfirmed");
+    println!("{result}");
+    Err(Error("pickup unconfirmed"))
+}
+
 pub fn run(dir: &Path, args: &[String]) -> Result<()> {
     if !dir.try_exists()? {
         fs::DirBuilder::new().mode(0o700).create(dir)?;
@@ -309,6 +370,8 @@ pub fn run(dir: &Path, args: &[String]) -> Result<()> {
     let mut config = None;
     let mut hermes = None;
     let mut jar = None;
+    let mut list_sessions = false;
+    let mut target = None;
     let mut enabled = false;
     let mut read_only = false;
     let mut options = args.iter();
@@ -331,6 +394,10 @@ pub fn run(dir: &Path, args: &[String]) -> Result<()> {
                     options.next().ok_or(Error("expected cookie file"))?,
                 ));
             }
+            "--hermes-sessions" => list_sessions = true,
+            "--send-hermes" if target.is_none() => {
+                target = Some(options.next().ok_or(Error("expected session ID"))?.as_str());
+            }
             "--agents" if config.is_none() => {
                 let path = options.next().ok_or(Error("expected roster"))?;
                 config = Some(parse(&fs::read_to_string(path)?)?);
@@ -348,6 +415,18 @@ pub fn run(dir: &Path, args: &[String]) -> Result<()> {
     )?;
     if let Some(path) = jar {
         hermes = Some(hermes.ok_or(Error("expected --hermes"))?.with_jar(path)?);
+    }
+    if list_sessions || target.is_some() {
+        require(
+            config.is_none() && list_sessions != target.is_some(),
+            "conflicting modes",
+        )?;
+        return hermes_test(
+            dir,
+            hermes.ok_or(Error("expected --hermes"))?,
+            target,
+            enabled,
+        );
     }
     if let Some(feed) = hermes {
         feeds.push(Box::new(feed));

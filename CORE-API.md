@@ -104,4 +104,23 @@ In the pinned shell, build the binaries above and run `sh scripts/live-mac.sh --
 
 The President signs in and provides the **path only** to a dedicated curl/Netscape jar outside the checkout. Nobody else needs to inspect or copy it. Both `anteroom-core screens` and the script accept `--hermes PORT --hermes-cookie-file PATH`. Use a regular file owned by the running user, mode 0600 or 0400, at most 64 KiB. Use the trusted local Webapp port and one host per jar, either IPv4 loopback or localhost. The core checks the opened file on every dial. It sends only unexpired, path-matching HTTP cookies (including HttpOnly) on the ticket POST. Secure cookies are excluded over HTTP. The socket uses the ticket alone. Without a jar a local bridge can supply the login. Failed authentication leaves Hermes stale. Omit both options to run Infinitary alone.
 
-By default the live script sets `--read-only`, which blocks decisions and agent ingress at the core. Only `--allow-sends` permits a separate screen to submit decisions. With that flag, `--agents /absolute/path/to/roster.json` also accepts [agent launches](AGENT-API.md) and enables external wakes. The script itself never submits a message. Keep the command guard in place.
+By default the live script sets `--read-only`, which blocks decisions and agent ingress at the core. Only `--allow-sends` permits a separate screen to submit decisions. With that flag, `--agents /absolute/path/to/roster.json` also accepts [agent launches](AGENT-API.md) and enables external wakes. The observation mode itself never submits a message. Keep the command guard in place.
+
+## One Hermes test message
+
+Use the same trusted Webapp port and profile for both commands. In the development shell set `guard` to the absolute read-only Infinitary guard, `port` to the Webapp port and `jar` to the path supplied by the President. List active sessions first. The JSON array contains only IDs and titles.
+
+```sh
+sh scripts/live-mac.sh --axi "$guard" --hermes "$port" --hermes-cookie-file "$jar" --hermes-sessions
+```
+
+Choose one session where a test turn is appropriate. Replace the fictional ID below with its exact ID. This starts real work and can incur usage. Run once.
+
+```sh
+session='example-session'
+sh scripts/live-mac.sh --axi "$guard" --hermes "$port" --hermes-cookie-file "$jar" --allow-sends --send-hermes "$session"
+```
+
+The owner checks the active list again, resumes only that session and refuses a held queue. A fresh goal allows one message from `test-agent` asking for a brief acknowledgement without tools. These modes open no listeners, load no agent roster and invoke no Infinitary commands.
+
+The send prints the message ID and a receipt. A matching `prompt.receipt` for the same session, profile and admission proves Hermes picked up the turn when the status is `started` or the outcome is `completed` at `terminal`. This evidence is separate from the agent reading an Anteroom thread or answering. The command polls for up to 15 seconds while queued. A queued admission alone reaches only `rung`. The send exits nonzero if pickup is pending or unconfirmed. Check the named session directly if uncertain. Rerunning creates another message.

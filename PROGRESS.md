@@ -117,3 +117,9 @@ Reproduced an extra card list, card show and task list for 92 synthetic telemetr
 ## Round 4 · Ticket authentication
 
 `sh -n scripts/live-mac.sh`, Clippy with warnings denied and `cargo test --locked --offline --test hermes --test axi -- --include-ignored` passed (18 tests, both captures configured). A loopback fake required two synthetic cookies on the ticket POST, excluded unrelated, expired and Secure cookies, and checked the upgrade had none. The script printed neither test token nor card content. Tests refused exposed permissions, a symlink and a directory. The UID check runs on the open descriptor. No second OS account, real jar or live sign-in was used.
+
+## Round 4 · One Hermes test message
+
+[Commands and receipt interpretation](CORE-API.md#one-hermes-test-message) cover the session list and one explicit send. The loopback test used a synthetic jar, returned only IDs and titles, sent exactly one agent message, then observed queued followed by started for the same admission. Missing opt-in, inactive targets and held queues failed before submission. A mismatched admission failed after one submission with no retry. Zero Infinitary commands ran in these modes.
+
+`cargo test --workspace --locked --offline -- --include-ignored` with both captures passed 88, failed 0, ignored 0. `cargo fmt --all -- --check`, `cargo clippy --workspace --locked --offline --all-targets -- -D warnings`, `sh -n scripts/live-mac.sh`, `npm test`, `sh scripts/core-demo.sh` and `sh scripts/agents-demo.sh` passed. Only Linux and fakes ran. No real login, Mac run or external send.

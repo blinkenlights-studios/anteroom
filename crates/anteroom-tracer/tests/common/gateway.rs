@@ -22,6 +22,7 @@ pub fn listen(status: &'static str, choice: &'static str) -> (u16, thread::JoinH
             line,
             "POST /api/webapp/socket-ticket?socket=gateway HTTP/1.1\r\n"
         );
+        let needs_cookie = status == "cookie" || choice == "pickup";
         let mut authorized = false;
         loop {
             line.clear();
@@ -32,11 +33,11 @@ pub fn listen(status: &'static str, choice: &'static str) -> (u16, thread::JoinH
             if let Some((key, value)) = line.split_once(':')
                 && key.eq_ignore_ascii_case("cookie")
             {
-                assert!(!authorized && status == "cookie");
+                assert!(!authorized && needs_cookie);
                 authorized = value.trim() == "scope=demo; session=fixture-token";
             }
         }
-        if status == "cookie" && !authorized {
+        if needs_cookie && !authorized {
             write!(
                 ticket,
                 "HTTP/1.1 401 Unauthorized\r\nContent-Length: 0\r\n\r\n"
@@ -72,6 +73,7 @@ pub fn listen(status: &'static str, choice: &'static str) -> (u16, thread::JoinH
         };
         let mut calls = 0;
         let mut resumes = 0;
+        let mut lookups = 0;
         while let Ok(frame) = ws.read() {
             let rpc: Value = serde_json::from_str(frame.to_text().unwrap()).unwrap();
             assert_eq!(rpc["jsonrpc"], "2.0");
@@ -79,7 +81,7 @@ pub fn listen(status: &'static str, choice: &'static str) -> (u16, thread::JoinH
             let result = match rpc["method"].as_str().unwrap() {
                 "session.active_list" => {
                     assert_eq!(params, &json!({}));
-                    json!({"sessions":[{"id":"work","session_key":"work","status":"waiting","last_active":1000.25,"started_at":1000.1}]})
+                    json!({"sessions":[{"id":"work","title":"Demo session","session_key":"work","status":"waiting","last_active":1000.25,"started_at":1000.1}]})
                 }
                 "session.events.since" => {
                     assert_eq!(status, "replay");
@@ -128,7 +130,7 @@ pub fn listen(status: &'static str, choice: &'static str) -> (u16, thread::JoinH
                     json!({"session_id":"work","stored_session_id":"work","messages":[],"messages_omitted":true,"running":status!="idle","queue_held":status=="held","subscription_id":"sub","execution_generation":7,"last_sequence":seq,"replay_epoch":"epoch","prompts":prompts,"pending":[],"open_requests":[]})
                 }
                 "prompt.submit" => {
-                    assert!(matches!(status, "busy" | "idle" | "wrong-session"));
+                    assert!(matches!(status, "busy" | "idle" | "wrong-session" | "live"));
                     assert_eq!(params["session_id"], "work");
                     assert_eq!(params["queued"], status != "idle");
                     let text = params["text"].as_str().unwrap();
@@ -141,10 +143,27 @@ pub fn listen(status: &'static str, choice: &'static str) -> (u16, thread::JoinH
                         params["submission_id"],
                         format!("anteroom-{}", m["id"].as_str().unwrap())
                     );
-                    assert_eq!(m["from"], "crew");
+                    if status == "live" {
+                        assert_eq!(m["from"], "test-agent");
+                        assert_eq!(m["to"], json!({"agent":"hermes"}));
+                        assert_eq!(m["kind"], "request");
+                        assert_eq!(resumes, 1);
+                    } else {
+                        assert_eq!(m["from"], "crew");
+                    }
                     calls += 1;
                     json!({"admission_id":"a","ref":{"profile_id":"demo","session_id":if status=="wrong-session"{"other"}else{"work"}},"sequence":1,
                     "status":if status=="idle"{"started"}else{"queued"},"outcome":null,"authority_epoch":1,"execution_generation":7})
+                }
+                "prompt.receipt" => {
+                    assert_eq!(status, "live");
+                    assert_eq!(calls, 1);
+                    assert_eq!(params, &json!({"session_id":"work","admission_id":"a"}));
+                    lookups += 1;
+                    let state = if lookups == 1 { "queued" } else { "started" };
+                    json!({"ref":{"profile_id":"demo","session_id":"work"},
+                           "admission_id": if choice=="mismatch" {"b"} else {"a"},
+                           "status":state,"outcome":null,"sequence":1})
                 }
                 "approval.respond" => {
                     assert_eq!(
@@ -182,6 +201,9 @@ pub fn listen(status: &'static str, choice: &'static str) -> (u16, thread::JoinH
                 ))
                 .unwrap();
             }
+        }
+        if status == "live" && choice == "pickup" {
+            assert_eq!(lookups, 2);
         }
         if status == "stream" {
             assert_eq!(resumes, 2);
