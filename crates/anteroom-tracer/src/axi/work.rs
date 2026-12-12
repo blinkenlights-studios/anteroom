@@ -116,11 +116,12 @@ pub(super) fn projects(path: &Path, rows: &[V], previous: &V) -> Result<Vec<V>> 
     for p in names {
         let key = p["key"].s();
         require(valid_id(key) && !p["name"].s().is_empty(), "stale")?;
-        let project = Project {
-            name: p["name"].s().into(),
+        let name = p["name"].s();
+        let project = projects.entry(key.to_owned()).or_insert_with(|| Project {
+            name: name.into(),
             ..Project::default()
-        };
-        require(projects.insert(key.to_owned(), project).is_none(), "stale")?;
+        });
+        require(project.name == name, "stale")?;
     }
     let old: BTreeMap<_, _> = previous
         .list()

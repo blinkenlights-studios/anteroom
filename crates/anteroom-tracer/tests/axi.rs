@@ -627,6 +627,10 @@ fn work_is_read_only_and_shows_only_changed_tasks() {
     let file = d.0.join("work.json");
     let mut data: serde_json::Value =
         serde_json::from_str(include_str!("fixtures/work.json")).unwrap();
+    // More than one folder can describe the same project.
+    let mut copy = data["projects"][0].clone();
+    copy["folder"] = "second-folder".into();
+    data["projects"].as_array_mut().unwrap().push(copy);
     for n in 10..19 {
         let mut done = data["tasks"][3].clone();
         done["key"] = format!("CAMP-{n}").into();
@@ -662,6 +666,7 @@ fn work_is_read_only_and_shows_only_changed_tasks() {
             .unwrap()
             .clone()
     };
+    assert_eq!(work["projects"].list().len(), 2);
     let ridge = project(&work, "RIDGE");
     assert_eq!(ridge["name"].s(), "Ridge walk");
     assert_eq!(ridge["counts"]["waiting"].n(), 1);
