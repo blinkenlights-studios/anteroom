@@ -371,13 +371,14 @@ impl Axi {
         } else {
             None
         };
-        let refresh = first
-            || last_check.elapsed() >= Duration::from_secs(60)
-            || stats["changes"].n() > 0
-            || stats["reloaded"].yes();
+        let due = first || last_check.elapsed() >= Duration::from_secs(60);
+        let refresh = due || stats["changes"].n() > 0 || stats["reloaded"].yes();
         let projects = refresh.then(|| {
             let rows = tasks(path)?;
-            Ok((rows.len() as i64, work::projects(path, &rows, previous)?))
+            Ok((
+                rows.len() as i64,
+                work::projects(path, &rows, previous, due)?,
+            ))
         });
         Ok(Batch {
             stats,

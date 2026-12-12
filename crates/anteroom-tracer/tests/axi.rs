@@ -719,11 +719,25 @@ fn work_is_read_only_and_shows_only_changed_tasks() {
         "Changed goal"
     );
     assert_eq!(changed["cards"].list()[1]["thread"].s(), "New reply");
+    // Losing one crew read must not discard a new goal or repeatedly show
+    // unchanged tasks on every card push.
+    data["tasks"][0]["title"] = "Updated route".into();
+    data["tasks"][0]["goal"] = "Review the detour".into();
+    data["tasks"][0]["lines"] = serde_json::Value::Null;
+    push(&mut data, "missing");
+    let partial = read();
+    let project_row = project(&partial, "RIDGE");
+    let task = &project_row["tasks"].list()[0];
+    assert_eq!(task["freshness"].s(), "stale");
+    assert_eq!(task["goal"].s(), "Review the detour");
+    assert_eq!(task["lines"].list().len(), 3);
+    push(&mut data, "still-missing");
+    assert_eq!(reads(), [5, 5, 13, 13]);
     data["projects"][1]["key"] = "RIDGE".into();
     push(&mut data, "broken");
     let stale = read();
     assert_eq!(stale["freshness"].s(), "stale");
-    assert_eq!(stale["projects"], changed["projects"]);
+    assert_eq!(stale["projects"], partial["projects"]);
     for line in log().lines() {
         let args = parse(line).unwrap();
         assert!(matches!(

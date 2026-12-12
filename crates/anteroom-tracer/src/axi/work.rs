@@ -71,16 +71,27 @@ impl Project {
     }
 }
 
-fn details(path: &Path, row: &V) -> Result<V> {
+fn details(path: &Path, row: &V, prior: &V) -> Result<V> {
     let key = row["key"].s();
     let task = command_read(path, &["task", "show", key, "--json"], LIMIT, DEADLINE)?;
     require(
         task["key"] == row["key"] && task["lane"] == row["lane"],
         "stale",
     )?;
+    let (freshness, lines) = match crew_lines(path, key) {
+        Ok(lines) => ("fresh", lines),
+        Err(_) => ("stale", prior["lines"].list().to_vec()),
+    };
+    Ok(
+        obj!("freshness"=>freshness,"status"=>task["status"].s(),"goal"=>task["goal"].s(),
+        "outcome"=>task["outcome"].s(),"lines"=>lines),
+    )
+}
+
+fn crew_lines(path: &Path, key: &str) -> Result<Vec<V>> {
     let crew = command_read(path, &["task", "crewmate", key, "--json"], LIMIT, DEADLINE)?;
     require(
-        crew["key"] == row["key"] && matches!(crew["lines"], V::Array(_)),
+        crew["key"].s() == key && matches!(crew["lines"], V::Array(_)),
         "stale",
     )?;
     let mut lines = vec![];
@@ -96,13 +107,15 @@ fn details(path: &Path, row: &V) -> Result<V> {
     // The command prints UTC timestamps in the same ISO format.
     lines.sort_by(|a, b| b["at"].s().cmp(a["at"].s()));
     lines.truncate(6);
-    Ok(
-        obj!("freshness"=>"fresh","status"=>task["status"].s(),"goal"=>task["goal"].s(),
-        "outcome"=>task["outcome"].s(),"lines"=>lines),
-    )
+    Ok(lines)
 }
 
-pub(super) fn projects(path: &Path, rows: &[V], previous: &V) -> Result<Vec<V>> {
+pub(super) fn projects(
+    path: &Path,
+    rows: &[V],
+    previous: &V,
+    retry_missing: bool,
+) -> Result<Vec<V>> {
     let list = command_read(path, &["project", "list", "--json"], LIMIT, DEADLINE)?;
     let V::Array(names) = &list["projects"] else {
         return Err(Error("stale"));
@@ -153,7 +166,7 @@ pub(super) fn projects(path: &Path, rows: &[V], previous: &V) -> Result<Vec<V>> 
         let title = row["title"].s();
         let activity = row["activity"].s();
         let prior = old.get(key).copied().unwrap_or(&V::Null);
-        if prior["freshness"].s() == "fresh"
+        if (prior["freshness"].s() == "fresh" || !retry_missing)
             && prior["title"].s() == title
             && prior["activity"].s() == activity
             && prior["lane"].s() == lane
@@ -162,7 +175,7 @@ pub(super) fn projects(path: &Path, rows: &[V], previous: &V) -> Result<Vec<V>> 
             continue;
         }
         let detail = if start.elapsed() < Duration::from_secs(25) {
-            details(path, row)
+            details(path, row, prior)
         } else {
             Err(Error("stale"))
         };
