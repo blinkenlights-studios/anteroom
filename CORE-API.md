@@ -67,7 +67,7 @@ When `sources` includes `inbox`, the authorized screen can send these on the rea
 ```
 
 - `roster` returns the current `chief`, `agents` (each with `id` and `source`) and `goals` (each with `goalId`, original `chief`, `members` and `until`). Source identifies the configured provider. Check freshness separately.
-- `thread` returns `goalId`, original `chief`, `members` and ordered `messages` as in [agent reads](contracts/agent-message.md). Each entry has `message`, `delivery` and `pickedUp`. Show `routeError`, linked `answer` and `message.replyTo` IDs, `askId` and `presidentAnswer` when present. Screen reads never acknowledge pickup. Both operations require a roster. Unknown goals are refused.
+- `thread` returns `goalId`, original `chief`, `members` and ordered `messages` as in [agent reads](contracts/agent-message.md#answer-state-on-thread-reads). Each entry has `message`, `delivery` and `pickedUp`. Requests, commissions and escalations also have `answered`, `answerId` and `answerBody`. Show `routeError`, linked `answer` and `message.replyTo` IDs, `askId` and `presidentAnswer` when present. Screen reads never acknowledge pickup. Both operations require a roster. Unknown goals are refused.
 
 ## Decisions and reviewed answers
 

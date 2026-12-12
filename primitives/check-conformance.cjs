@@ -101,7 +101,8 @@ function runSemanticProperties() {
   for (const bad of [{from: 'president'}, {version: 2}, {to: {}}, {expiresAt: 'never'},
     {body: ' '}, {body: 'a\0b'}, {kind: 'approve'}, {urgency: 'interrupt'}, {role: 'admin'},
     {delivery: 'blocked'}, {delivery: 'failed'}, {routeError: 'Hermes turn failed'},
-    {retryAt: 0}, {pickedUp: true}, {binding: 'other'}]) {
+    {retryAt: 0}, {pickedUp: true}, {binding: 'other'}, {answered: true},
+    {answerId: 'finding'}, {answerBody: 'Invented reply'}, {presidentAnswer: 'Invented reply'}]) {
     assert.equal(validateMessage({...message, ...bad}), false);
   }
   assert.equal(validateMessage({...message, to: {goal: message.goalId}, kind: 'commission'}), true);

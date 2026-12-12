@@ -220,7 +220,29 @@ impl Core {
                 e = e.with("pickedUp", true);
                 self.transition(&e, "picked up")?;
             }
-            messages.push(visible(&e));
+            let mut row = visible(&e);
+            if matches!(
+                e["message"]["kind"].s(),
+                "request" | "commission" | "escalation"
+            ) {
+                // Project from existing evidence so older threads need no migration.
+                let (id, body) = if e.has("presidentAnswer") {
+                    (
+                        self.db.winner(e["askId"].s())?,
+                        e["presidentAnswer"].clone(),
+                    )
+                } else if e.has("answer") {
+                    let reply = self.db.get(&message_key(e["answer"].s()))?;
+                    (e["answer"].clone(), reply["message"]["body"].clone())
+                } else {
+                    (V::Null, V::Null)
+                };
+                row = row
+                    .with("answered", body != V::Null)
+                    .with("answerId", id)
+                    .with("answerBody", body);
+            }
+            messages.push(row);
         }
         tx.commit()?;
         Ok(obj!("goalId"=>goal,"chief"=>&g["chief"],"members"=>&g["members"],"messages"=>messages))

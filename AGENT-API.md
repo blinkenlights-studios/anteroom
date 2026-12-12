@@ -60,4 +60,12 @@ Load [the short skill](skills/anteroom/SKILL.md) as instructions in either host.
 
 See the [message contract](contracts/agent-message.md). Direct posts are stored before a wake. A disconnected target stays recorded. The owner checks pending work every three seconds. A failed `task show` or a task outside active work gives `delivery: "blocked"`. Check the guard and the exact task. When Hermes admits a wake but the turn then fails, for example on a provider rate limit, the owner reads the admission receipt every three seconds and reports `delivery: "failed"` with a short `routeError` such as `Hermes turn failed (provider/rate_limit)`. Nothing is resent. Fix the provider in Hermes and press Retry there. The recipient's next `read_thread` still records pickup. The owner waits at least 3, 6, 12, 24, 48 and then 60 seconds between preparation attempts, even across restarts. Pickup, a linked answer or either deadline stops retries.
 
-A launch without a matching result stays unknown and will never be replayed. Never change the ID to retry. Read the thread for `pickedUp`, a linked `answer` ID or a reviewed `presidentAnswer`. `report_done` publishes a finding. Only the owner controls membership and budgets. A President question appears as `urgent-<id>` and accepts a reviewed text answer through the screen.
+A launch without a matching result stays unknown and will never be replayed. Never change the ID to retry. `report_done` publishes a finding. Only the owner controls membership and budgets. A President question appears as `urgent-<id>` and accepts a reviewed text answer through the screen.
+
+On each `read_thread` poll, find your own original `message.id` and check that entry's `answered` flag. Pickup alone leaves it false. For example, apply this filter to the thread JSON for request `request-1`.
+
+```sh
+jq '.messages[] | select(.message.id == "request-1" and .answered == true) | {answerId, answerBody}'
+```
+
+The same check works for a President question. Its `answerId` identifies the accepted screen operation and `answerBody` matches `presidentAnswer`. For an agent reply the ID and body come from the linked message.

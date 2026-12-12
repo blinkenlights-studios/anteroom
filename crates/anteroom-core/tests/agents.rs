@@ -44,7 +44,11 @@ fn blocked_steer_respects_retry_times_and_stops() {
     assert!(!receipt.has("route") && !receipt.has("retryAt"));
     let events = c.log().unwrap().len();
     let screen = c.screen_thread(&r, "atlas").unwrap();
-    assert_eq!(screen["messages"].list(), &[receipt]);
+    let pending = receipt
+        .with("answered", false)
+        .with("answerId", V::Null)
+        .with("answerBody", V::Null);
+    assert_eq!(screen["messages"].list(), &[pending]);
     assert_eq!(c.log().unwrap().len(), events);
     assert!(c.screen_thread(&r, "missing").is_err());
     let at = |s: i32| format!("2029-01-01T00:{:02}:{:02}Z", s / 60, s % 60);
@@ -106,6 +110,36 @@ fn durable_dispatch_and_independent_receipts() {
         "answer"
     );
     assert_eq!(c.log().unwrap().len(), 5);
+}
+#[test]
+fn answer_state_follows_the_original_request_across_restart() {
+    let (d, c, r) = setup();
+    c.post(&r, "crew", &msg(), NOW).unwrap();
+    c.post(
+        &r,
+        "crew",
+        &msg().with("id", "other").with("kind", "commission"),
+        NOW,
+    )
+    .unwrap();
+    c.read_thread(&r, "reviewer", "atlas", NOW).unwrap();
+    let finding = reply().with("body", "Take the north trail.\nMeet at the café.");
+    c.post(&r, "reviewer", &finding, NOW).unwrap();
+    drop(c);
+    let c = core(&d);
+    let thread = c.read_thread(&r, "crew", "atlas", NOW).unwrap();
+    let rows = thread["messages"].list();
+    assert_eq!(rows[0]["message"], msg());
+    assert_eq!(rows[0]["answered"], V::Bool(true));
+    assert_eq!(rows[0]["answerId"], rows[0]["answer"]);
+    assert_eq!(rows[0]["answerId"], finding["id"]);
+    assert_eq!(rows[0]["answerBody"], finding["body"]);
+    assert_eq!(rows[2]["message"], finding);
+    assert!(rows[1]["pickedUp"].yes());
+    assert_eq!(rows[1]["answered"], V::Bool(false));
+    assert!(rows[1].has("answerId") && rows[1]["answerId"] == V::Null);
+    assert!(rows[1].has("answerBody") && rows[1]["answerBody"] == V::Null);
+    assert_eq!(c.screen_thread(&r, "atlas").unwrap(), thread);
 }
 #[test]
 fn authority_and_pinned_chief() {

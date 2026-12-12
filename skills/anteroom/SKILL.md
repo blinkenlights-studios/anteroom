@@ -28,4 +28,11 @@ infinitary-integrations-axi call 'Anteroom crew' send_message '{"id":"request-1"
 
 ## Outcomes
 
+On each `read_thread` poll, find your original request, commission or President question by its own `message.id`. Check `answered` on that entry. When true, read `answerId` and `answerBody`. For example, given the returned thread JSON
+
+```js
+const mine = thread.messages.find(entry => entry.message.id === 'request-1');
+if (mine?.answered) console.log(mine.answerId, mine.answerBody);
+```
+
 A ring, a queue entry and pickup are distinct from an answer. `delivery: "failed"` with a `routeError` means the recipient's host could not run the turn. Nothing is resent. Wait for a human to fix the host. Never post the same request under a new ID. On uncertainty read the thread and keep the same ID and arguments. Stop on a cap, refusal or expiry. Never start another goal to bypass a limit.

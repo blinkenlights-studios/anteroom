@@ -62,12 +62,16 @@ fn through_anteroom() {
     assert_eq!(req["delivery"], "queued");
     assert_eq!(req, crew.call("send_message", send("trail")));
     assert_eq!(req["pickedUp"], false);
+    let mut pending = req.clone();
+    pending["answered"] = json!(false);
+    pending["answerId"] = Value::Null;
+    pending["answerBody"] = Value::Null;
     let screen = s.rpc("read.sock", thread.clone());
     assert_eq!(screen["ok"]["members"].list().len(), 2);
     assert_eq!(screen["ok"]["messages"].list().len(), 1);
     assert_eq!(
         screen["ok"]["messages"].list()[0].to_string(),
-        req.to_string()
+        pending.to_string()
     );
     println!("1. Crew requested a finding through MCP. Hermes queued trail.");
 
@@ -75,7 +79,7 @@ fn through_anteroom() {
     assert_eq!(s.cli(&["sources"], true)["hermes"].s(), "fresh");
     assert_eq!(
         crew.call("read_thread", goal.clone())["messages"],
-        json!([req])
+        json!([pending])
     );
     assert_eq!(req, crew.call("send_message", send("trail")));
     let t = hermes.call("read_thread", goal.clone());
@@ -114,6 +118,9 @@ fn through_anteroom() {
     assert_eq!(delivered, reply["message"]);
     let t = crew.call("read_thread", goal.clone());
     assert_eq!(t["messages"][0]["answer"], "finding");
+    assert_eq!(t["messages"][0]["answered"], true);
+    assert_eq!(t["messages"][0]["answerId"], "finding");
+    assert_eq!(t["messages"][0]["answerBody"], reply["message"]["body"]);
     assert_eq!(t["messages"][1]["pickedUp"], true);
     println!("3. One task steer delivered the linked answer to T-1.");
 
@@ -122,6 +129,11 @@ fn through_anteroom() {
     for _ in 0..2 {
         assert_eq!(crew.call("ask_president", ask.clone())["delivery"], "inbox");
     }
+    let t = crew.call("read_thread", goal.clone());
+    let question = &t["messages"][2];
+    assert_eq!(question["answered"], false);
+    assert_eq!(question.get("answerId"), Some(&Value::Null));
+    assert_eq!(question.get("answerBody"), Some(&Value::Null));
     let list = s.cli(&["list"], true);
     assert_eq!(list["items"].list().len(), 1);
     assert_eq!(list["items"].list()[0]["askId"].s(), "urgent-choose");
@@ -157,13 +169,19 @@ fn through_anteroom() {
     // Reopen with the gateway offline. Neither the ask nor the calls may duplicate.
     s.restart(&args);
     assert_eq!(s.cli(&["list"], true)["items"].list().len(), 1);
-    s.cli(
+    let receipt = s.cli(
         &["answer", "urgent-choose", "--text", "Take the north trail."],
         true,
     );
     let t = crew.call("read_thread", goal);
     assert_eq!(t["messages"][2]["message"]["id"], "choose");
     assert_eq!(t["messages"][2]["presidentAnswer"], "Take the north trail.");
+    assert_eq!(t["messages"][2]["answered"], true);
+    assert_eq!(t["messages"][2]["answerId"], receipt["operationId"].s());
+    assert_eq!(
+        t["messages"][2]["answerBody"],
+        t["messages"][2]["presidentAnswer"]
+    );
     let screen = s.rpc("read.sock", thread);
     assert_eq!(screen["ok"].to_string(), t.to_string());
     assert_eq!(crew.call("report_done", words("turn"))["error"], "turn cap");
