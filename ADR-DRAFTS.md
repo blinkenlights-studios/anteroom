@@ -29,7 +29,7 @@ All proposals are open for review. Tests establish the Linux tracer behavior wit
 ## A4 · Store messages before waking recipients
 
 - **Context.** Subscriptions can drop, cursors can expire and the owner can die during a call.
-- **Decision.** Store intent and its journal transition together. Commit a launch marker before external I/O. Use Infinitary watch to wake full card and task reads. Save cursors after success. Resume Hermes subscriptions from their watermarks and reload after gaps.
+- **Decision.** Store intent and its journal transition together. Commit a launch marker before external I/O. Use Infinitary watch to wake full card and task reads. Skip known telemetry. Save cursors after success. Resume Hermes subscriptions from their watermarks and reload after gaps.
 - **Consequences.** Unlaunched work survives offline periods. Poll during stream outages. Preserve stale rows on incomplete reads. Never replay an uncertain launch without proof.
 - **Rejected.** Parsing watch summaries as authoritative changes loses content. Blind retries can steer twice.
 - **Evidence.** `watch_reloads_and_polls_without_advancing_on_failure`, `observes_unsolicited_settlement`, `reconnect_resumes_saved_watermark` and `durable_dispatch_and_independent_receipts`.

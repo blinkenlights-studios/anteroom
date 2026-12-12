@@ -20,6 +20,10 @@ if (!captured && card === 'say' && args.length === 3 && id === '--json') {
   if (fs.existsSync(here('watch-capture'))) {
     const file = after ? 'watch-after.json' : 'watch-first.json';
     process.stdout.write(fs.readFileSync(here('watch-capture/' + file)));
+  } else if (fs.existsSync(here('wake'))) {
+    const batch = JSON.parse(fs.readFileSync(here('wake'), 'utf8'));
+    if (batch.cursor === after) batch.changes = [];
+    process.stdout.write(JSON.stringify(batch));
   } else {
     const cursor = fs.existsSync(here('cursor')) ? fs.readFileSync(here('cursor'), 'utf8') : 'initial';
     const changes = cursor === after ? [] : [{cursor,channel:'inf:event',at:'2026-01-01T00:00:00Z',summary:'ignored'}];

@@ -358,3 +358,53 @@ fn live_script_only_reads_and_redacts() {
         );
     }
 }
+
+#[test]
+fn watch_counts_noise_without_rereading_cards() {
+    let s = server(card());
+    let original = row(&s);
+    let dir = &s.0.0;
+    let counts = || {
+        let calls = fs::read_to_string(dir.join("calls")).unwrap();
+        ["card\",\"list", "card\",\"show", "task\",\"list"].map(|pair| calls.matches(pair).count())
+    };
+    let wake = |cursor: &str, changes: Vec<V>, total: i64| {
+        let batch = obj!("cursor"=>cursor,"changes"=>changes);
+        fs::write(dir.join("next"), batch.to_string()).unwrap();
+        fs::rename(dir.join("next"), dir.join("wake")).unwrap();
+        for _ in 0..150 {
+            let w = s.rpc("read.sock", obj!("op"=>"watch"));
+            if w["ok"]["totalChanges"].n() == total {
+                return;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(40));
+        }
+        panic!("watch cursor did not advance")
+    };
+    let resources = obj!("channel"=>"inf:computers:resources");
+    let crews = obj!("channel"=>"inf:event","summary"=>r#"{"type":"crew_counts","working":1}"#);
+    wake(
+        "noise",
+        [resources.clone(), crews]
+            .into_iter()
+            .cycle()
+            .take(92)
+            .collect(),
+        93,
+    );
+    assert_eq!(counts(), [1, 1, 1]);
+    fs::write(
+        dir.join("ticket.json"),
+        card().with("body", "Changed").to_string(),
+    )
+    .unwrap();
+    wake("mixed", vec![resources, obj!("channel"=>"inf:cards")], 95);
+    assert_ne!(row(&s), original);
+    assert_eq!(counts(), [2, 2, 2]);
+    wake(
+        "unclear",
+        vec![obj!("channel"=>"inf:event","summary"=>"truncated")],
+        96,
+    );
+    assert_eq!(counts(), [3, 3, 3]);
+}

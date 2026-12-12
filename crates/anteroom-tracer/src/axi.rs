@@ -148,6 +148,15 @@ pub fn map_card(raw: &V) -> Result<V> {
  "lookup"=>true,"actionOnly"=>true,"complete"=>true,"questions"=>questions,"recommended"=>recommended),
     )
 }
+// Only skip positively identified telemetry. A truncated summary is ambiguous.
+fn telemetry(change: &V) -> bool {
+    match change["channel"].s() {
+        "inf:computers:resources" => true,
+        "inf:event" => serde_json::from_str::<serde_json::Value>(change["summary"].s())
+            .is_ok_and(|event| event["type"] == "crew_counts"),
+        _ => false,
+    }
+}
 pub fn watch(path: &Path, after: &str, first: bool) -> Result<V> {
     let mut args = vec!["watch"];
     if !after.is_empty() {
@@ -163,9 +172,15 @@ pub fn watch(path: &Path, after: &str, first: bool) -> Result<V> {
             && (!w.has("reloaded") || matches!(w["reloaded"], V::Bool(_))),
         "stale",
     )?;
-    Ok(
-        obj!("cursor"=>cursor,"changes"=>w["changes"].list().len() as i64,"reloaded"=>w["reloaded"].yes()),
-    )
+    let changes = w["changes"].list();
+    let reload = w["reloaded"].yes();
+    let refresh = reload
+        || if changes.is_empty() {
+            cursor != after
+        } else {
+            !changes.iter().all(telemetry)
+        };
+    Ok(obj!("cursor"=>cursor,"changes"=>changes.len() as i64,"reloaded"=>reload,"refresh"=>refresh))
 }
 pub(crate) fn tasks(path: &Path) -> Result<Vec<V>> {
     let v = command_read(
@@ -204,13 +219,7 @@ impl Axi {
             Ok(w) => w.with("mode", "watch"),
             Err(_) => obj!("mode"=>"poll","cursor"=>after,"changes"=>0,"reloaded"=>false),
         };
-        let full = if first
-            || force
-            || stats["mode"].s() == "poll"
-            || stats["reloaded"].yes()
-            || stats["changes"].n() > 0
-            || stats["cursor"].s() != after
-        {
+        let full = if first || force || stats["mode"].s() == "poll" || stats["refresh"].yes() {
             let start = Instant::now();
             let mut cards = vec![];
             for id in Self::card_ids(path)? {
@@ -224,7 +233,10 @@ impl Axi {
         } else {
             None
         };
-        Ok(Batch { stats, full })
+        Ok(Batch {
+            stats: stats.without("refresh"),
+            full,
+        })
     }
     fn apply(&mut self, c: &mut Core, b: Batch) -> Result<()> {
         let old = c.db.get("axi-watch")?;
