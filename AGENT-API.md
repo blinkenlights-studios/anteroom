@@ -4,6 +4,8 @@ Build the binaries as in [CORE-API.md](CORE-API.md). Use disposable data. Run th
 
 ## Owner
 
+For the two-host check on macOS, follow the [round 5 live kit](scripts/live-round5.md).
+
 ```sh
 dir=$(mktemp -d /tmp/anteroom.XXXXXX)
 anteroom-core screens --dir "$dir" --agents crates/anteroom-tracer/tests/fixtures/agents.json &
