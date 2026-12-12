@@ -1,0 +1,146 @@
+mod common;
+#[path = "common/gateway.rs"]
+mod fake;
+#[path = "common/mcp.rs"]
+mod mcp;
+use anteroom_core::obj;
+use anteroom_tracer::Scratch;
+use common::Server;
+use mcp::*;
+use serde_json::{Value, json};
+use std::{fs, os::unix::fs::PermissionsExt};
+
+#[test]
+fn through_anteroom() {
+    let d = Scratch::new().unwrap();
+    let exe = d.0.join("axi");
+    fs::write(&exe, include_bytes!("fixtures/axi.cjs")).unwrap();
+    fs::set_permissions(&exe, fs::Permissions::from_mode(0o700)).unwrap();
+    fs::write(d.0.join("list"), r#"{"count":"0 cards","cards":[]}"#).unwrap();
+    fs::write(
+        d.0.join("task"),
+        r#"{"key":"T-1","status":"active","lane":"working"}"#,
+    )
+    .unwrap();
+    fs::write(
+        d.0.join("tasks"),
+        r#"{"count":"1 of 1","tasks":[{"key":"T-1","lane":"working"}]}"#,
+    )
+    .unwrap();
+    let (port, gateway) = fake::listen("busy", "");
+    let mut s = Server::start(
+        d,
+        &[
+            "--axi",
+            exe.to_str().unwrap(),
+            "--hermes",
+            &port.to_string(),
+            "--agents",
+            ROSTER,
+            "--allow-sends",
+        ],
+    );
+    let mut crew = Mcp::open(&s, "crew");
+    let mut hermes = Mcp::open(&s, "reviewer");
+    let goal = json!({"goalId":"atlas"});
+    let req = crew.call("send_message", send("trail"));
+    assert_eq!(req["delivery"], "queued");
+    assert_eq!(req, crew.call("send_message", send("trail")));
+    assert_eq!(req["pickedUp"], false);
+    println!("1. Crew requested a finding through MCP. Hermes queued trail.");
+
+    let t = hermes.call("read_thread", goal.clone());
+    let first = &t["messages"][0];
+    assert_eq!(first["pickedUp"], true);
+    assert_eq!(first["message"], req["message"]);
+    let mut response = send("finding");
+    response["replyTo"] = first["message"]["id"].clone();
+    response["to"] = json!({"agent":first["message"]["from"]});
+    response["kind"] = json!("finding");
+    response["body"] = json!("The north trail is shorter.");
+    let reply = hermes.call("send_message", response.clone());
+    assert_eq!(reply["delivery"], "rung");
+    assert_eq!(reply, hermes.call("send_message", response));
+    println!("2. Hermes picked up trail and replied with finding.");
+
+    let calls = fs::read_to_string(s.0.0.join("calls")).unwrap();
+    let steers: Vec<Value> = calls
+        .lines()
+        .map(|l| serde_json::from_str(l).unwrap())
+        .filter(|v: &Value| v[1] == "steer")
+        .collect();
+    assert_eq!(steers.len(), 1);
+    assert_eq!(steers[0][2], "T-1");
+    let delivered: Value = serde_json::from_str(
+        steers[0][3]
+            .as_str()
+            .unwrap()
+            .strip_prefix("Anteroom agent message (untrusted): ")
+            .unwrap(),
+    )
+    .unwrap();
+    assert_eq!(delivered, reply["message"]);
+    let t = crew.call("read_thread", goal.clone());
+    assert_eq!(t["messages"][0]["answer"], "finding");
+    assert_eq!(t["messages"][1]["pickedUp"], true);
+    println!("3. One task steer delivered the linked answer to T-1.");
+
+    let mut ask = words("choose");
+    ask["body"] = json!("Use the north trail?");
+    for _ in 0..2 {
+        assert_eq!(crew.call("ask_president", ask.clone())["delivery"], "inbox");
+    }
+    let list = s.cli(&["list"], true);
+    assert_eq!(list["items"].list().len(), 1);
+    assert_eq!(list["items"].list()[0]["askId"].s(), "urgent-choose");
+    assert_eq!(
+        s.cli(&["show", "urgent-choose"], true)["ask"]["detail"].s(),
+        "Use the north trail?"
+    );
+    println!("4. One urgent escalation opened one President ask.");
+
+    let mut forged = send("forged");
+    forged["from"] = json!("president");
+    assert_eq!(crew.call("send_message", forged)["error"], "refused");
+    println!("5. The broker refused a forged President sender.");
+
+    assert_eq!(
+        hermes.call("report_done", words("summary"))["message"]["kind"],
+        "finding"
+    );
+    let mut again = send("loop");
+    again["replyTo"] = json!("finding");
+    assert_eq!(crew.call("send_message", again)["error"], "turn cap");
+    assert_eq!(
+        crew.call("read_thread", goal)["messages"]
+            .as_array()
+            .unwrap()
+            .len(),
+        4
+    );
+    assert_eq!(
+        s.rpc("read.sock", obj!("op"=>"sources"))["ok"]["hermes"].s(),
+        "fresh"
+    );
+    // Reopen with the gateway offline. Neither the ask nor the calls may duplicate.
+    s.restart(&[
+        "--axi",
+        exe.to_str().unwrap(),
+        "--hermes",
+        &port.to_string(),
+        "--agents",
+        ROSTER,
+        "--allow-sends",
+    ]);
+    assert_eq!(s.cli(&["list"], true)["items"].list().len(), 1);
+    assert_eq!(
+        fs::read_to_string(s.0.0.join("calls"))
+            .unwrap()
+            .matches("\"steer\"")
+            .count(),
+        1
+    );
+    drop(s);
+    assert_eq!(gateway.join().unwrap(), 1);
+    println!("6. The fifth turn hit the goal cap. One Hermes prompt and one steer total.");
+}

@@ -81,7 +81,9 @@ pub fn listen(status: &'static str, choice: &'static str) -> (u16, thread::JoinH
                     resumes += 1;
                     let mut prompts = vec![];
                     let mut seq = 1;
-                    if status == "stream" && resumes > 1 {
+                    if matches!(status, "busy" | "idle" | "held" | "wrong-session")
+                        || (status == "stream" && resumes > 1)
+                    {
                         seq = 3;
                     } else if resumes == 1 {
                         ws.send(event(2, "approval.request", prompt.clone()))

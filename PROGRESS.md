@@ -87,3 +87,7 @@ Reproduced the wrong row kind, an early I/O failure with orphan sockets and the 
 ## Round 3 · R5. MCP and CLI ingress (0.06 h)
 
 `cargo test --locked --test mcp --test delivery` passed 4, failed 0. Clippy passed. The stdio test negotiates, discovers and uses all four tools, rejects caller-specified senders and proves binding rotation and CLI access across restart. The skill validator passed and both config snippets parsed. Checked the host sources, with no host installation or sign-in. Isolation between programs sharing a local account or integration remains an operator assumption.
+
+## Round 3 · R6. Agents demo (0.02 h)
+
+`sh scripts/agents-demo.sh` passed twice in fresh directories, six of six outcomes each run. A crew and a reviewer used separate MCP processes. The busy fake gateway admitted one prompt. One answer reached the fictional crew command. One urgent ask survived an owner restart with the gateway offline. Forgery and a fifth turn were refused. Clippy passed. All sends were to local fakes.
