@@ -24,6 +24,9 @@ try {
   const {ok:view} = await (await post({op:'view'},auth)).json();
   assert.doesNotMatch(JSON.stringify(view),/"(binding|route|returnPath|turn|retryAt|task|session)"/);
   const card = view.items.find(row => row.key.object === 'map');
+  const question = view.items.find(row => row.askId === 'urgent-choose');
+  assert.equal((await (await post({op:'answer',key:question.key,revision:question.revision,
+    offerHash:question.detail.offerHash,text:' \t\n ',operationId:'empty'},auth)).json()).error, 'refused');
   assert.equal((await (await post({op:'decide',key:card.key,revision:card.revision,
     offerHash:'changed',choice:'share',operationId:'outdated'},auth)).json()).error, 'superseded');
 
@@ -118,14 +121,19 @@ try {
   await evaluate('document.activeElement.blur()');
   await capture('thread');
   await click('ask');
-  const text = '  Take the north trail.\nMeet at the café at 9.  ';
+  const text = 'Take the north trail.\nMeet at the café at 9.';
+  const draft = ' \n  '+text+'  \n';
   await evaluate(query('textarea')+'.focus()');
-  await cdp('Input.insertText',{text});
+  await cdp('Input.insertText',{text:' \n '});
+  assert.equal(await evaluate(query('[data-action=review]')+'.disabled'),true);
+  await evaluate(query('textarea')+'.select()');
+  await cdp('Input.insertText',{text:draft});
   await click('layout','List');
-  assert.equal(await evaluate(query('textarea')+'.value'),text);
+  assert.equal(await evaluate(query('textarea')+'.value'),draft);
   await capture('list');
   await click('review');
   assert.equal(await evaluate(query('.answer strong')+'.textContent'),text);
+  await capture('review');
   await click('confirm');
   await wait('!!'+query('.report p'));
   assert.equal(await evaluate(query('.report p')+'.textContent'),text);

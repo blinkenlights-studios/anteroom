@@ -353,10 +353,10 @@ function startLive() {
         break;
       }
       case 'choose': case 'review': {
-        const text = drafts.get(selected);
+        const text = drafts.get(selected)?.trim();
         if (problem(current) || pending) return;
         const choice = current.detail.render?.actions.find(a => a.id === key);
-        if (!choice && (!text?.trim() || [...text].length > 2048)) {
+        if (!choice && (!text || [...text].length > 2048)) {
           warning = 'Write between 1 and 2048 characters.';
           break;
         }
