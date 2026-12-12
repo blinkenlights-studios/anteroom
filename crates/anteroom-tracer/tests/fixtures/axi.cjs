@@ -26,7 +26,10 @@ if (!captured && card === 'say' && args.length === 3 && id === '--json') {
     process.stdout.write(fs.readFileSync(here('watch-capture/' + file)));
   } else if (fs.existsSync(here('wake'))) {
     const batch = JSON.parse(fs.readFileSync(here('wake'), 'utf8'));
-    batch.changes = batch.cursor === after ? [] : batch.changes.filter(keep);
+    if (batch.cursor === after) {
+      batch.changes = [];
+      batch.reloaded = false;
+    } else batch.changes = batch.changes.filter(keep);
     process.stdout.write(JSON.stringify(batch));
   } else {
     const cursor = fs.existsSync(here('cursor')) ? fs.readFileSync(here('cursor'), 'utf8') : 'initial';

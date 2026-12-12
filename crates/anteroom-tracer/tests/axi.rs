@@ -524,6 +524,9 @@ fn shows_only_changed_cards() {
     assert_eq!(asks().len(), 2);
     // A gap in the stream reloads everything.
     wake(&s, batch("gap", vec![]).with("reloaded", true));
+    // A heartbeat at the recovered cursor must not report that same gap again.
+    let heartbeat = anteroom_tracer::axi::watch(&dir.join("axi"), "gap", false).unwrap();
+    assert!(!heartbeat["reloaded"].yes());
     steps.push(("gap", counts(&s)));
     eprintln!("provider reads [card list, card show, task list]: {steps:?}");
     assert_eq!(
