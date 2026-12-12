@@ -5,16 +5,20 @@ use anteroom_core::{
     adapters::{command_bytes, command_read, render},
     intake::valid_id,
 };
-use std::collections::HashSet;
+use std::collections::{BTreeSet, HashSet};
 
 const NAME: &str = "infinitary";
 const DEADLINE: Duration = Duration::from_secs(5);
+// Each card's last full record, valid only after a complete read.
+type Known = BTreeMap<String, V>;
 pub struct Axi {
     path: PathBuf,
     receipts: Store,
     worker: Option<thread::JoinHandle<Result<Batch>>>,
     retry: Instant,
     last_full: Instant,
+    last_check: Instant,
+    known: Option<Known>,
 }
 impl Axi {
     pub fn new(dir: &Path, path: PathBuf) -> Result<Self> {
@@ -27,6 +31,8 @@ impl Axi {
             worker: None,
             retry: Instant::now(),
             last_full: Instant::now(),
+            last_check: Instant::now(),
+            known: None,
             receipts: Store::open(&dir.join("axi-receipts"))?,
         })
     }
@@ -157,7 +163,66 @@ fn telemetry(change: &V) -> bool {
         _ => false,
     }
 }
+// The card version `card show` prints: offer and lifecycle, or none.
+fn row_version(row: &serde_json::Value) -> Option<String> {
+    let part = |k: &str| row[k].as_str().unwrap_or_default().to_owned();
+    (row.get("offerId").is_some() || row.get("lifecycleId").is_some())
+        .then(|| format!("{}/{}", part("offerId"), part("lifecycleId")))
+}
+/// What one watch batch requires. Infinitary pushes card changes only on
+/// `inf:cards` (the whole open list) and `inf:cards:thread` (one card's
+/// thread, `cardId` first). Task and activity pushes never change a card.
+#[derive(Default)]
+struct Plan {
+    full: bool,
+    tasks: bool,
+    show: BTreeSet<String>,
+    rows: Option<Vec<(String, Option<String>)>>,
+}
+impl Plan {
+    fn add(&mut self, change: &V) {
+        let summary = change["summary"].s();
+        match change["channel"].s() {
+            _ if telemetry(change) => {}
+            "inf:tasks" | "inf:tasks:delta" | "inf:event" => self.tasks = true,
+            "inf:quota" => {}
+            "inf:cards:thread" => {
+                let id = summary
+                    .strip_prefix(r#"{"cardId":""#)
+                    .and_then(|rest| rest.split_once('"'))
+                    .map(|(id, _)| id)
+                    .filter(|id| valid_id(id));
+                match id {
+                    Some(id) => {
+                        self.show.insert(id.to_owned());
+                    }
+                    None => self.full = true,
+                }
+            }
+            // A complete summary is the whole list. A cut one cannot say which card moved.
+            "inf:cards" => {
+                let rows = serde_json::from_str::<Vec<serde_json::Value>>(summary).ok();
+                let rows = rows.and_then(|rows| {
+                    rows.iter()
+                        .map(|r| {
+                            let id = r["id"].as_str().filter(|id| valid_id(id))?;
+                            Some((id.to_owned(), row_version(r)))
+                        })
+                        .collect::<Option<Vec<_>>>()
+                });
+                match rows {
+                    Some(rows) => self.rows = Some(rows),
+                    None => self.full = true,
+                }
+            }
+            _ => self.full = true,
+        }
+    }
+}
 pub fn watch(path: &Path, after: &str, first: bool) -> Result<V> {
+    watch_plan(path, after, first).map(|(stats, _)| stats)
+}
+fn watch_plan(path: &Path, after: &str, first: bool) -> Result<(V, Plan)> {
     let mut args = vec!["watch"];
     if !after.is_empty() {
         args.extend(["--after", after]);
@@ -174,13 +239,15 @@ pub fn watch(path: &Path, after: &str, first: bool) -> Result<V> {
     )?;
     let changes = w["changes"].list();
     let reload = w["reloaded"].yes();
-    let refresh = reload
-        || if changes.is_empty() {
-            cursor != after
-        } else {
-            !changes.iter().all(telemetry)
-        };
-    Ok(obj!("cursor"=>cursor,"changes"=>changes.len() as i64,"reloaded"=>reload,"refresh"=>refresh))
+    let mut plan = Plan {
+        full: reload || (changes.is_empty() && cursor != after),
+        ..Plan::default()
+    };
+    for change in changes {
+        plan.add(change);
+    }
+    let stats = obj!("cursor"=>cursor,"changes"=>changes.len() as i64,"reloaded"=>reload);
+    Ok((stats, plan))
 }
 pub(crate) fn tasks(path: &Path) -> Result<Vec<V>> {
     let v = command_read(
@@ -210,43 +277,116 @@ pub(crate) fn tasks(path: &Path) -> Result<Vec<V>> {
 }
 struct Batch {
     stats: V,
-    full: Option<(Vec<V>, Vec<V>)>,
+    known: Known,
+    cards: Option<Vec<V>>,
+    tasks: Option<Vec<V>>,
+    full: bool,
+    shows: i64,
+}
+#[derive(Clone, Copy, PartialEq)]
+enum Check {
+    Watch,
+    // Confirm the open list and tasks. Show only new cards.
+    List,
+    Full,
 }
 impl Axi {
     // Only this worker blocks on the long poll and provider commands.
-    fn batch(path: &Path, after: &str, first: bool, force: bool) -> Result<Batch> {
-        let stats = match watch(path, after, first) {
-            Ok(w) => w.with("mode", "watch"),
-            Err(_) => obj!("mode"=>"poll","cursor"=>after,"changes"=>0,"reloaded"=>false),
+    fn batch(
+        path: &Path,
+        after: &str,
+        first: bool,
+        check: Check,
+        known: Option<Known>,
+    ) -> Result<Batch> {
+        let (stats, plan) = match watch_plan(path, after, first) {
+            Ok((w, plan)) => (w.with("mode", "watch"), plan),
+            Err(_) => (
+                obj!("mode"=>"poll","cursor"=>after,"changes"=>0,"reloaded"=>false),
+                Plan::default(),
+            ),
         };
-        let full = if first || force || stats["mode"].s() == "poll" || stats["refresh"].yes() {
-            let start = Instant::now();
-            let mut cards = vec![];
-            for id in Self::card_ids(path)? {
-                require(start.elapsed() < Duration::from_secs(25), "stale")?;
-                let raw = Self::show_card(path, &id)?;
-                if open(&raw) {
-                    cards.push(map_card(&raw)?);
-                }
+        let full = first
+            || check == Check::Full
+            || plan.full
+            || known.is_none()
+            || stats["mode"].s() == "poll";
+        let (known, mut reshow, listed) = match known {
+            Some(known) if !full => {
+                let mut reshow = plan.show;
+                let listed = if let Some(rows) = plan.rows {
+                    for (id, version) in &rows {
+                        let same = known.get(id).is_some_and(|raw| {
+                            version.as_deref().is_some_and(|v| raw["version"].s() == v)
+                        });
+                        if !same {
+                            reshow.insert(id.clone());
+                        }
+                    }
+                    Some(rows.into_iter().map(|(id, _)| id).collect())
+                } else if check == Check::List || reshow.iter().any(|id| !known.contains_key(id)) {
+                    Some(Self::card_ids(path)?)
+                } else {
+                    None
+                };
+                (known, reshow, listed)
             }
-            Some((cards, tasks(path)?))
+            _ => (Known::new(), BTreeSet::new(), Some(Self::card_ids(path)?)),
+        };
+        let mut known = known;
+        let mut changed = full;
+        if let Some(ids) = listed {
+            let ids: BTreeSet<String> = ids.into_iter().collect();
+            let before = known.len();
+            known.retain(|id, _| ids.contains(id));
+            changed |= known.len() != before;
+            reshow.extend(ids.iter().filter(|id| !known.contains_key(*id)).cloned());
+            // A thread push can name a card that has since closed.
+            reshow.retain(|id| ids.contains(id));
+        }
+        let start = Instant::now();
+        let mut shows = 0;
+        for id in reshow {
+            require(start.elapsed() < Duration::from_secs(25), "stale")?;
+            let raw = Self::show_card(path, &id)?;
+            shows += 1;
+            changed |= known.get(&id) != Some(&raw);
+            known.insert(id, raw);
+        }
+        let cards = if changed {
+            let open = known.values().filter(|raw| open(raw));
+            Some(open.map(map_card).collect::<Result<Vec<_>>>()?)
+        } else {
+            None
+        };
+        let tasks = if full || plan.tasks || check != Check::Watch {
+            Some(tasks(path)?)
         } else {
             None
         };
         Ok(Batch {
-            stats: stats.without("refresh"),
+            stats,
+            known,
+            cards,
+            tasks,
             full,
+            shows,
         })
     }
     fn apply(&mut self, c: &mut Core, b: Batch) -> Result<()> {
         let old = c.db.get("axi-watch")?;
         let mut count = old["tasks"].n();
-        if let Some((cards, rows)) = b.full {
-            count = rows.len() as i64;
+        if let Some(cards) = b.cards {
             publish(c, NAME, cards)?;
+        }
+        if let Some(rows) = b.tasks {
+            count = rows.len() as i64;
             c.db.put("axi-tasks", &rows.into())?;
+        }
+        if b.full {
             self.last_full = Instant::now();
         }
+        self.known = Some(b.known);
         let reloads = old["reloads"].n().max(0) + i64::from(b.stats["reloaded"].yes());
         if b.stats["mode"].s() == "poll" {
             self.retry = Instant::now() + Duration::from_secs(2);
@@ -257,6 +397,7 @@ impl Axi {
             .with("tasks", count)
             .with("reloads", reloads)
             .with("reads", old["reads"].n().max(0) + 1)
+            .with("shows", old["shows"].n().max(0) + b.shows)
             .with("totalChanges", total);
         if stats != old {
             c.db.put("axi-watch", &stats)?;
@@ -272,7 +413,9 @@ impl Feed for Axi {
         if c.db.get("reader/infinitary")? == V::Null {
             c.start_reader(NAME, 0)?;
         }
-        let b = Self::batch(&self.path, c.db.get("axi-watch")?["cursor"].s(), true, true)?;
+        self.known = None;
+        let cursor = c.db.get("axi-watch")?["cursor"].s().to_owned();
+        let b = Self::batch(&self.path, &cursor, true, Check::Full, None)?;
         self.apply(c, b)
     }
     fn prepare(&mut self, r: &V) -> Result<()> {
@@ -338,11 +481,24 @@ impl Feed for Axi {
         if Instant::now() >= self.retry {
             let path = self.path.clone();
             let last = c.db.get("axi-watch")?;
-            let force = self.last_full.elapsed() >= Duration::from_secs(30)
+            // Reload everything when unsure. Otherwise confirm the list twice a minute.
+            let check = if self.last_full.elapsed() >= Duration::from_secs(300)
                 || c.health(NAME).is_err()
-                || last["mode"].s() == "poll";
+                || last["mode"].s() == "poll"
+            {
+                Check::Full
+            } else if self.last_check.elapsed() >= Duration::from_secs(30) {
+                Check::List
+            } else {
+                Check::Watch
+            };
+            if check != Check::Watch {
+                self.last_check = Instant::now();
+            }
+            // A failed batch loses the cache, so the next one reads everything.
+            let known = self.known.take();
             self.worker = Some(thread::spawn(move || {
-                Self::batch(&path, last["cursor"].s(), false, force)
+                Self::batch(&path, last["cursor"].s(), false, check, known)
             }));
         }
         Ok(())

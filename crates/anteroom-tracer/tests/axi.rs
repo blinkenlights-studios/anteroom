@@ -385,31 +385,35 @@ fn live_script_only_reads_and_redacts() {
     }
 }
 
+// Provider reads so far: card list, card show, task list.
+fn counts(s: &Server) -> [usize; 3] {
+    let calls = fs::read_to_string(s.0.0.join("calls")).unwrap();
+    ["card\",\"list", "card\",\"show", "task\",\"list"].map(|pair| calls.matches(pair).count())
+}
+fn wake(s: &Server, cursor: &str, changes: Vec<V>, total: i64) {
+    let dir = &s.0.0;
+    let batch = obj!("cursor"=>cursor,"changes"=>changes);
+    fs::write(dir.join("next"), batch.to_string()).unwrap();
+    fs::rename(dir.join("next"), dir.join("wake")).unwrap();
+    for _ in 0..150 {
+        let w = s.rpc("read.sock", obj!("op"=>"watch"));
+        if w["ok"]["totalChanges"].n() == total {
+            return;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(40));
+    }
+    panic!("watch cursor did not advance")
+}
+
 #[test]
 fn watch_counts_noise_without_rereading_cards() {
     let s = server(card());
     let original = row(&s);
     let dir = &s.0.0;
-    let counts = || {
-        let calls = fs::read_to_string(dir.join("calls")).unwrap();
-        ["card\",\"list", "card\",\"show", "task\",\"list"].map(|pair| calls.matches(pair).count())
-    };
-    let wake = |cursor: &str, changes: Vec<V>, total: i64| {
-        let batch = obj!("cursor"=>cursor,"changes"=>changes);
-        fs::write(dir.join("next"), batch.to_string()).unwrap();
-        fs::rename(dir.join("next"), dir.join("wake")).unwrap();
-        for _ in 0..150 {
-            let w = s.rpc("read.sock", obj!("op"=>"watch"));
-            if w["ok"]["totalChanges"].n() == total {
-                return;
-            }
-            std::thread::sleep(std::time::Duration::from_millis(40));
-        }
-        panic!("watch cursor did not advance")
-    };
     let resources = obj!("channel"=>"inf:computers:resources");
     let crews = obj!("channel"=>"inf:event","summary"=>r#"{"type":"crew_counts","working":1}"#);
     wake(
+        &s,
         "noise",
         [resources.clone(), crews]
             .into_iter()
@@ -418,21 +422,106 @@ fn watch_counts_noise_without_rereading_cards() {
             .collect(),
         93,
     );
-    assert_eq!(counts(), [1, 1, 1]);
+    assert_eq!(counts(&s), [1, 1, 1]);
     fs::write(
         dir.join("ticket.json"),
         card().with("body", "Changed").to_string(),
     )
     .unwrap();
-    wake("mixed", vec![resources, obj!("channel"=>"inf:cards")], 95);
-    assert_ne!(row(&s), original);
-    assert_eq!(counts(), [2, 2, 2]);
     wake(
+        &s,
+        "mixed",
+        vec![resources, obj!("channel"=>"inf:cards")],
+        95,
+    );
+    assert_ne!(row(&s), original);
+    assert_eq!(counts(&s), [2, 2, 2]);
+    // Activity can move tasks but never cards. Cards have their own channels.
+    wake(
+        &s,
         "unclear",
         vec![obj!("channel"=>"inf:event","summary"=>"truncated")],
         96,
     );
-    assert_eq!(counts(), [3, 3, 3]);
+    assert_eq!(counts(&s), [2, 2, 3]);
+    wake(&s, "unknown", vec![obj!("channel"=>"inf:other")], 97);
+    assert_eq!(counts(&s), [3, 3, 4]);
+}
+
+fn list_cards(dir: &std::path::Path, ids: &[&str]) {
+    let n = ids.len();
+    let cards: Vec<V> = ids.iter().map(|id| obj!("id"=>*id)).collect();
+    let list = obj!("cards"=>cards,"count"=>format!("{n} of {n}"));
+    fs::write(dir.join("list"), list.to_string()).unwrap();
+}
+fn write_card(dir: &std::path::Path, id: &str, thread: &str) {
+    let raw = card().with("id", id).with("thread", thread);
+    fs::write(dir.join(format!("{id}.json")), raw.to_string()).unwrap();
+}
+
+#[test]
+fn shows_only_changed_cards() {
+    let (d, exe) = fixture();
+    for id in ["one", "two", "three", "four"] {
+        write_card(&d.0, id, "0 replies");
+    }
+    list_cards(&d.0, &["one", "two", "three"]);
+    let s = Server::start(d, &["--axi", exe.to_str().unwrap()]);
+    let dir = s.0.0.clone();
+    let asks = || {
+        let items = s.cli(&["list"], true)["items"].clone();
+        let ids = items.list().iter().map(|i| i["askId"].s().to_owned());
+        ids.collect::<Vec<_>>()
+    };
+    let before = asks();
+    assert_eq!(before.len(), 3);
+    let mut steps = vec![("startup", counts(&s))];
+    // A crew at work: task rows, deltas and feed lines, each summary cut short.
+    let burst: Vec<V> = (0..90)
+        .map(|i| match i % 3 {
+            0 => obj!("channel"=>"inf:tasks:delta","summary"=>r#"{"seq":4,"changed":[{"key":"T-1"… (900 more characters)"#),
+            1 => obj!("channel"=>"inf:tasks","summary"=>r#"{"seq":5,"rows":[{"key":"T-1"… (4000 more characters)"#),
+            _ => obj!("channel"=>"inf:event","summary"=>r#"{"type":"task_event","key":"T-1","text":"Ran the tests"… (90 more characters)"#),
+        })
+        .collect();
+    wake(&s, "burst", burst, 91);
+    steps.push(("90 task and activity events", counts(&s)));
+    // A reply on one card names that card first.
+    write_card(&dir, "two", "1 replies");
+    let reply = obj!("channel"=>"inf:cards:thread","summary"=>r#"{"cardId":"two","messages":[{"who":"captain","text":"Looks right"… (20 more characters)"#);
+    wake(&s, "reply", vec![reply], 92);
+    steps.push(("one card thread", counts(&s)));
+    let after_reply = asks();
+    // A whole card list cut short cannot say which card moved: reload everything.
+    list_cards(&dir, &["one", "two", "three", "four"]);
+    let push = obj!("channel"=>"inf:cards","summary"=>r#"[{"id":"one","taskId":"t1","author":"crew"… (900 more characters)"#);
+    wake(&s, "added", vec![push], 93);
+    steps.push(("card list push cut short", counts(&s)));
+    assert_eq!(asks().len(), 4);
+    // A short list fits its summary. Only the card whose version moved is shown.
+    list_cards(&dir, &["one", "three"]);
+    let moved = card().with("id", "three").with("version", "edition/two");
+    fs::write(dir.join("three.json"), moved.to_string()).unwrap();
+    let rows = r#"[{"id":"one","offerId":"edition","lifecycleId":"one"},{"id":"three","offerId":"edition","lifecycleId":"two"}]"#;
+    assert!(rows.len() <= 160);
+    wake(
+        &s,
+        "short",
+        vec![obj!("channel"=>"inf:cards","summary"=>rows)],
+        94,
+    );
+    steps.push(("complete card list push", counts(&s)));
+    eprintln!("provider reads [card list, card show, task list]: {steps:?}");
+    assert_eq!(
+        steps.iter().map(|(_, c)| *c).collect::<Vec<_>>(),
+        [[1, 3, 1], [1, 3, 2], [1, 4, 2], [2, 8, 3], [2, 9, 3]]
+    );
+    assert_eq!(
+        after_reply.iter().filter(|a| !before.contains(a)).count(),
+        1
+    );
+    assert_eq!(asks().len(), 2);
+    assert_eq!(s.cli(&["watch"], true)["shows"].n(), 9);
 }
 
 #[test]
