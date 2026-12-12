@@ -42,7 +42,7 @@ jq -n --arg task 'T-1' --arg session 'example-session' '{
 }' > "$dir/roster.json"
 ```
 
-Use this run's guard in A. The two extra rules beyond [read-only access](../CORE-API.md#live-mac-check) allow only `task show KEY --json` and `task steer KEY TEXT --json` for the roster key. Keep the roster private and unchanged. The guard passes the labeled text as one argument. It denies `say`, card actions and all other writes.
+Use this run's guard in A. Watch reads only the two card channels, printed whole. A guard from round 5 refuses that form, so the reader falls back to polling and rereads every card. Write a new guard. The two extra rules beyond [read-only access](../CORE-API.md#live-mac-check) allow only `task show KEY --json` and `task steer KEY TEXT --json` for the roster key. Keep the roster private and unchanged. The guard passes the labeled text as one argument. It denies `say`, card actions and all other writes.
 
 ```sh
 cat > "$dir/guard" <<'SH'
@@ -50,8 +50,8 @@ cat > "$dir/guard" <<'SH'
 set -eu
 axi=/Applications/Infinitary.app/Contents/Resources/axi-bin/infinitary-axi
 case "$#:$1:$2" in
-  4:watch:--for) [ "$4" = --json ] && { [ "$3" = 0 ] || [ "$3" = 10 ]; } ;;
-  6:watch:--after) [ "$4" = --for ] && { [ "$5" = 0 ] || [ "$5" = 10 ]; } && [ "$6" = --json ] ;;
+  6:watch:--for) { [ "$3" = 0 ] || [ "$3" = 10 ]; } && [ "$4" = --channel ] && [ "$5" = inf:cards,inf:cards:thread ] && [ "$6" = --json ] ;;
+  8:watch:--after) [ "$4" = --for ] && { [ "$5" = 0 ] || [ "$5" = 10 ]; } && [ "$6" = --channel ] && [ "$7" = inf:cards,inf:cards:thread ] && [ "$8" = --json ] ;;
   3:card:list) [ "$3" = --json ] ;;
   5:card:show) [ "$4" = --full ] && [ "$5" = --json ] ;;
   5:task:list) [ "$3" = --limit ] && [ "$4" = 1000 ] && [ "$5" = --json ] ;;
