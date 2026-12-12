@@ -257,6 +257,51 @@ impl Feed for Axi {
         let b = Self::batch(&self.path, c.db.get("axi-watch")?["cursor"].s(), true, true)?;
         self.apply(c, b)
     }
+    fn prepare(&mut self, r: &V) -> Result<()> {
+        match r["route"].s() {
+            "say" => Ok(()),
+            "steer" if valid_id(r["task"].s()) => {
+                let row = command_read(
+                    &self.path,
+                    &["task", "show", r["task"].s(), "--json"],
+                    LIMIT,
+                    DEADLINE,
+                )?;
+                require(
+                    row["key"] == r["task"]
+                        && row["status"].s() == "active"
+                        && row["lane"].s() == "working",
+                    "refused",
+                )
+            }
+            _ => Err(Error("refused")),
+        }
+    }
+    fn ring(&mut self, r: &V, _: &str, text: &str) -> Result<&'static str> {
+        match r["route"].s() {
+            "say" => {
+                let ack = command_read(&self.path, &["say", text, "--json"], LIMIT, DEADLINE)?;
+                require(
+                    ack["sent"].s() == "yes" && ack["to"].s() == "your first mate",
+                    "unknown",
+                )?;
+            }
+            "steer" => {
+                let ack = command_read(
+                    &self.path,
+                    &["task", "steer", r["task"].s(), text, "--json"],
+                    LIMIT,
+                    DEADLINE,
+                )?;
+                require(
+                    ack["task"] == r["task"] && ack["steered"].s() == "yes",
+                    "unknown",
+                )?;
+            }
+            _ => return Err(Error("refused")),
+        }
+        Ok("rung")
+    }
     fn tick(&mut self, c: &mut Core) -> Result<()> {
         if let Some(worker) = &self.worker {
             if !worker.is_finished() {

@@ -79,3 +79,7 @@ Reproduced the wrong row kind, an early I/O failure with orphan sockets and the 
 ## Round 3 · R3. Agent mailbox (0.04 h)
 
 `npm test` passed 21 schemas, 21 examples, 56 rejection fixtures and all flows. `cargo test --locked --test agents` passed 3, failed 0. Clippy passed. Tests cover restart before and after launch, independent pickup and reply, sender, membership, chief continuity, route changes, expiry, breaker and two budgets. Dispatch is simulated at the launch boundary in this milestone.
+
+## Round 3 · R4. Delivery routes (0.04 h)
+
+`cargo test --locked --test delivery --test agents --test hermes` passed 13, failed 0. Clippy passed. Tests exercise direct argument arrays, unavailable crew, restart after an uncertain steer, disabled sends, busy, idle, held and mismatched Hermes sessions, one local escalation and a reviewed human answer. The push is a stored stub. Commands and gateway use synthetic fixtures.

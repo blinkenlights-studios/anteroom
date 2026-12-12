@@ -265,6 +265,7 @@ impl Gateway {
 pub struct Hermes {
     port: u16,
     refresh: Instant,
+    prepared: Option<(String, bool)>,
     gateway: Option<Gateway>,
     offers: BTreeMap<String, V>,
 }
@@ -273,6 +274,7 @@ impl Hermes {
         Self {
             port,
             refresh: Instant::now(),
+            prepared: None,
             gateway: None,
             offers: BTreeMap::new(),
         }
@@ -333,6 +335,48 @@ impl Feed for Hermes {
             self.poll(c)?;
         }
         Ok(())
+    }
+    fn prepare(&mut self, r: &V) -> Result<()> {
+        self.prepared = None;
+        let sid = r["session"].s();
+        require(r["route"].s() == "hermes" && valid_id(sid), "refused")?;
+        let mut gateway = match self.gateway.take() {
+            Some(g) => g,
+            None => Gateway::connect(self.port)?,
+        };
+        self.refresh = Instant::now();
+        let snap = gateway.rpc(
+            "session.resume",
+            json!({"session_id":sid,"omit_messages":true}),
+            &mut vec![],
+        )?;
+        self.gateway = Some(gateway);
+        require(
+            snap["session_id"] == sid
+                && snap["subscription_id"].as_str().is_some_and(valid_id)
+                && snap["queue_held"] == false,
+            "refused",
+        )?;
+        self.prepared = Some((sid.to_string(), snap["running"].as_bool().ok_or(LOST)?));
+        Ok(())
+    }
+    fn ring(&mut self, r: &V, id: &str, text: &str) -> Result<&'static str> {
+        let (sid, busy) = self.prepared.take().ok_or(LOST)?;
+        require(sid == r["session"].s(), "refused")?;
+        let mut gateway = self.gateway.take().ok_or(LOST)?;
+        let params = json!({"session_id":sid,"submission_id":format!("anteroom-{id}"),"queued":busy,"text":text});
+        let receipt = gateway.rpc("prompt.submit", params, &mut vec![])?;
+        self.gateway = Some(gateway);
+        require(
+            receipt["ref"]["session_id"] == sid
+                && receipt["admission_id"].as_str().is_some_and(valid_id),
+            "unknown",
+        )?;
+        match receipt["status"].as_str() {
+            Some("queued") => Ok("queued"),
+            Some("started" | "terminal") => Ok("rung"),
+            _ => Err(Error("unknown")),
+        }
     }
     fn before_decision(&mut self, core: &mut Core) -> Result<()> {
         self.poll(core)

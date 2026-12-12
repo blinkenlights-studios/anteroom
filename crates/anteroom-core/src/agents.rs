@@ -232,3 +232,80 @@ impl Core {
         Ok(())
     }
 }
+
+// A local escalation and its wake stub cannot be separated by a crash.
+pub const INBOX: &str = "inbox";
+use crate::store::{AskStore, Journal, Store};
+impl Core {
+    pub fn escalate(&self, r: &Roster, id: &str, now: &str) -> Result<()> {
+        self.health(INBOX)?;
+        let tx = self.db.begin()?;
+        let entry = self.dispatchable(r, id, now)?;
+        let m = &entry["message"];
+        require(m["to"]["agent"].s() == "president", "refused")?;
+        let goal = m["goalId"].s();
+        let until = &r.grant(m["from"].s(), goal)?["until"];
+        let expires = if current(until, m["expiresAt"].s())? {
+            &m["expiresAt"]
+        } else {
+            until
+        };
+        let ask_id = format!("urgent-{id}");
+        let title = format!("{} asks about {}", m["from"].s(), goal);
+        let ask = obj!("version"=>1,"id"=>&*ask_id,"source"=>INBOX,"owner"=>&*self.owner,"sessionId"=>goal,"returnPath"=>id,
+            "kind"=>"question","title"=>&*title,"detail"=>&m["body"],"revision"=>1,"expiresAt"=>expires,"options"=>vec![]);
+        self.db.open_ask(&ask)?;
+        let seq = self.log()?.len() as i64 + 1;
+        let event_id = format!("escalation/{seq}");
+        let e = obj!("version"=>1,"owner"=>&*self.owner,"ownerSequence"=>seq,"id"=>&*event_id,"source"=>INBOX,
+            "account"=>&self.db.get("source/inbox")?["endpoint"]["accountId"],"object"=>goal,"occurrence"=>&*ask_id,
+            "revision"=>1,"kind"=>"question","payload"=>obj!("question"=>title,"options"=>vec![]));
+        check("event", &e)?;
+        self.db.insert(&e)?;
+        self.db.put(
+            &format!("binding/{event_id}"),
+            &obj!("ask"=>ask,"held"=>false),
+        )?;
+        self.transition(
+            &entry
+                .with("delivery", "inbox")
+                .with("push", "stub")
+                .with("askId", ask_id),
+            "inbox",
+        )?;
+        tx.commit()?;
+        Ok(())
+    }
+}
+impl Store {
+    pub fn answer_escalation(&self, op: &V) -> Result<V> {
+        let tx = self.begin()?;
+        let t = &op["target"];
+        let id = t["returnPath"].s();
+        let entry = self.get(&message_key(id))?;
+        let op_id = op["id"].s();
+        require(
+            entry["delivery"].s() == "inbox"
+                && entry["askId"] == t["occurrence"]
+                && t["source"].s() == INBOX
+                && self.winner(entry["askId"].s())?.s() == op_id
+                && self.get(&format!("claim/{op_id}"))?["op"] == *op,
+            "refused",
+        )?;
+        let owner = self.get("owner")?;
+        let seq = self.events(owner.s())?.len() as i64 + 1;
+        let e = obj!("version"=>1,"kind"=>"answered","owner"=>owner,"ownerSequence"=>seq,"source"=>INBOX,
+            "account"=>&t["account"],"object"=>&t["object"],"occurrence"=>&t["occurrence"],"revision"=>1,
+            "id"=>format!("inbox/{seq}"),"payload"=>obj!("operationId"=>op_id));
+        check("event", &e)?;
+        self.insert(&e)?;
+        self.put(
+            &message_key(id),
+            &entry.with("presidentAnswer", &op["payload"]["text"]),
+        )?;
+        let proof = crate::delivery::proof("picked up", "local goal thread");
+        self.put(&format!("inbox-receipt/{op_id}"), &proof)?;
+        tx.commit()?;
+        Ok(proof)
+    }
+}

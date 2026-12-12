@@ -18,6 +18,12 @@ pub trait Feed: Route + Send {
     fn tick(&mut self, _: &mut Core) -> Result<()> {
         Ok(())
     }
+    fn prepare(&mut self, _: &V) -> Result<()> {
+        Err(Error("refused"))
+    }
+    fn ring(&mut self, _: &V, _: &str, _: &str) -> Result<&'static str> {
+        Err(Error("refused"))
+    }
     fn before_decision(&mut self, _: &mut Core) -> Result<()> {
         Ok(())
     }

@@ -7,7 +7,14 @@ const captured = fs.existsSync(here('capture'));
 const args = process.argv.slice(2);
 const [card, op, id] = args;
 fs.appendFileSync(here('calls'), JSON.stringify(captured ? args.slice(0, 2) : args) + '\n');
-if (card === 'watch') {
+if (!captured && card === 'say' && args.length === 3 && id === '--json') {
+  process.stdout.write(JSON.stringify({sent:'yes',to:'your first mate'}));
+} else if (!captured && card === 'task' && op === 'show' && args[3] === '--json') {
+  process.stdout.write(fs.readFileSync(here('task')));
+} else if (!captured && card === 'task' && op === 'steer' && args.length === 5 && args[4] === '--json') {
+  if (fs.existsSync(here('fail'))) process.exit(2);
+  process.stdout.write(JSON.stringify({task:id,steered:'yes'}));
+} else if (card === 'watch') {
   if (fs.existsSync(here('watch-fail'))) process.exit(2);
   const after = op === '--after' ? id : '';
   if (fs.existsSync(here('watch-capture'))) {

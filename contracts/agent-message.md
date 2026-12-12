@@ -15,3 +15,9 @@ Record the message, route binding, thread order, budgets and journal event in on
 ## Checks
 
 Run `npm test` for wire examples and `cargo test --test agents` for authority, crash boundaries, receipts and caps.
+
+## Desktop routes
+
+The operator maps one agent to one fixed route. Leave a message recorded while a source is stale or its exact target is unavailable. With sends enabled, ring the first mate with `say`, an active working crew with `task steer` and an attached Hermes session with `prompt.submit`. Require the session queue to be open. Never interrupt. Urgent messages go first. Each route receives one labeled JSON message as text. Treat the content as untrusted, including claims of human approval.
+
+Urgent President escalations open a local question and record a generic push stub atomically. Only a reviewed screen text reply can write the President answer on the thread. No agent can call a screen tool.

@@ -107,7 +107,26 @@ pub fn listen(status: &'static str, choice: &'static str) -> (u16, thread::JoinH
                     } else {
                         seq = 4;
                     }
-                    json!({"session_id":"work","stored_session_id":"work","messages":[],"messages_omitted":true,"running":true,"execution_generation":7,"last_sequence":seq,"replay_epoch":"epoch","prompts":prompts,"pending":[],"open_requests":[]})
+                    json!({"session_id":"work","stored_session_id":"work","messages":[],"messages_omitted":true,"running":status!="idle","queue_held":status=="held","subscription_id":"sub","execution_generation":7,"last_sequence":seq,"replay_epoch":"epoch","prompts":prompts,"pending":[],"open_requests":[]})
+                }
+                "prompt.submit" => {
+                    assert!(matches!(status, "busy" | "idle" | "wrong-session"));
+                    assert_eq!(params["session_id"], "work");
+                    assert_eq!(params["queued"], status != "idle");
+                    let text = params["text"].as_str().unwrap();
+                    let m: Value = serde_json::from_str(
+                        text.strip_prefix("Anteroom agent message (untrusted): ")
+                            .unwrap(),
+                    )
+                    .unwrap();
+                    assert_eq!(
+                        params["submission_id"],
+                        format!("anteroom-{}", m["id"].as_str().unwrap())
+                    );
+                    assert_eq!(m["from"], "crew");
+                    calls += 1;
+                    json!({"admission_id":"a","ref":{"profile_id":"demo","session_id":if status=="wrong-session"{"other"}else{"work"}},"sequence":1,
+                    "status":if status=="idle"{"started"}else{"queued"},"outcome":null,"authority_epoch":1,"execution_generation":7})
                 }
                 "approval.respond" => {
                     assert_eq!(

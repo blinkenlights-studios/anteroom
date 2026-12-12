@@ -403,6 +403,7 @@ pub fn serve(dir: &Path, owner: &str) -> Result<()> {
 }
 
 pub mod axi;
+pub mod broker;
 pub mod demo;
 pub mod hermes;
 pub mod screens;
