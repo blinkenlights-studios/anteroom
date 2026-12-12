@@ -114,3 +114,17 @@ fn codec_exits_quietly_on_closed_pipe() {
     let output = child.wait_with_output().unwrap();
     assert!(output.status.success() && output.stderr.is_empty());
 }
+#[test]
+fn read_only_owner_refuses_screen_writes() {
+    let s = Server::start(Scratch::new().unwrap(), &["--fixture", "--read-only"]);
+    assert_eq!(s.cli(&["list"], true)["items"].list().len(), 3);
+    assert_eq!(
+        s.cli(&["decide", "colour", "blue"], false)["error"].s(),
+        "refused"
+    );
+    assert_eq!(
+        s.cli(&["answer", "message", "--text", "hello"], false)["error"].s(),
+        "refused"
+    );
+    assert!(!s.cli(&["show", "colour"], true)["claimed"].yes());
+}

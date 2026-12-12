@@ -239,7 +239,13 @@ impl Axi {
         if b.stats["mode"].s() == "poll" {
             self.retry = Instant::now() + Duration::from_secs(2);
         }
-        let stats = b.stats.with("tasks", count).with("reloads", reloads);
+        let total = old["totalChanges"].n().max(0) + b.stats["changes"].n();
+        let stats = b
+            .stats
+            .with("tasks", count)
+            .with("reloads", reloads)
+            .with("reads", old["reads"].n().max(0) + 1)
+            .with("totalChanges", total);
         if stats != old {
             c.db.put("axi-watch", &stats)?;
         }

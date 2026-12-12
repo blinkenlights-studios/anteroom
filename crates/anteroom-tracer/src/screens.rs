@@ -80,6 +80,7 @@ impl Route for Sample {
 }
 
 struct Screens {
+    read_only: bool,
     broker: Option<crate::broker::Broker>,
     core: Core,
     feeds: BTreeMap<&'static str, Box<dyn Feed>>,
@@ -140,6 +141,7 @@ impl Screens {
             c.db.put("desktop-feeds", &names)?;
         }
         Ok(Self {
+            read_only: false,
             broker: None,
             core: c,
             feeds: sources,
@@ -171,7 +173,10 @@ impl Screens {
                     c.snapshot(&crate::screens::now()?)
                 }
                 "watch" if self.feeds.contains_key("infinitary") => {
-                    let stats = c.db.get("axi-watch")?.without("cursor");
+                    let mut stats = c.db.get("axi-watch")?.without("cursor");
+                    if stats == V::Null {
+                        stats = obj!("mode"=>"unavailable");
+                    }
                     Ok(stats.with(
                         "freshness",
                         c.health("infinitary")
@@ -215,7 +220,7 @@ impl Screens {
                 _ => Err(Error("refused")),
             };
         }
-        require(channel == "decision", "refused")?;
+        require(!self.read_only && channel == "decision", "refused")?;
         let body = msg["body"].s();
         let request = parse(body)?;
         let source = match op {
@@ -303,6 +308,7 @@ pub fn run(dir: &Path, args: &[String]) -> Result<()> {
 
     let mut config = None;
     let mut enabled = false;
+    let mut read_only = false;
     let mut options = args.iter();
     while let Some(flag) = options.next() {
         match flag.as_str() {
@@ -324,11 +330,17 @@ pub fn run(dir: &Path, args: &[String]) -> Result<()> {
                 feeds.push(Box::new(crate::broker::Inbox(Store::open(dir)?)));
             }
             "--allow-sends" => enabled = true,
+            "--read-only" => read_only = true,
             "--fixture" => feeds.push(Box::new(Sample)),
             _ => return Err(Error("unknown source")),
         }
     }
+    require(
+        !read_only || (!enabled && config.is_none()),
+        "conflicting modes",
+    )?;
     let mut state = Screens::open(dir, feeds)?;
+    state.read_only = read_only;
     if let Some(cfg) = config {
         state.broker = Some(crate::broker::Broker::open(
             &state.core,
@@ -362,6 +374,7 @@ pub fn run(dir: &Path, args: &[String]) -> Result<()> {
                 core,
                 feeds,
                 broker,
+                ..
             } = &mut *state;
             for (&name, feed) in feeds.iter_mut() {
                 if feed.tick(core).is_err() {

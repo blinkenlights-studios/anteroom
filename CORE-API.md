@@ -93,3 +93,11 @@ For `form` copy `offerHash` from detail and supply one array per `render.questio
 - Read `{"op":"receipt","id":"op-colour"}` on the read socket. A receipt can report a terminal `state` or evidence, e.g. `{"ok":{"version":1,"level":"picked up","evidence":"op-colour"}}`. Infinitary command success proves only `rung`. A matching Hermes resolution proves `picked up`.
 - For `unknown` or a lost response, look up the original ID. Never create a replacement ID to retry. A byte-identical repeat returns the stored outcome. Changed bytes under the same ID are refused.
 - On `already answered`, `expired`, `superseded`, `contested` or `stale`, refresh and preserve typed text for review. On `refused`, check channel, authority and exact offer. For storage or I/O failures keep the last good view and disable sending until recovery.
+
+## Live Mac check
+
+In the pinned shell, build the binaries above and run `sh scripts/live-mac.sh --axi /absolute/path/to/guard`. Add `--hermes PORT` for an operator-managed signed-in loopback bridge. The guard must permit `watch [--after CURSOR] --for 0|10 --json`, `card list --json`, `card show ID --full --json` and `task list --limit 1000 --json`. Only give it the intended profile. Truncated lists stay stale. The script samples for 15 seconds after readiness by default. Use `--seconds 60` for longer runs. It prints watch statistics, freshness and row counts. It removes its private scratch folder on exit.
+
+The Hermes Webapp requires the President's own logged-in session cookie for the gateway ticket endpoint. The President handles login outside this prototype. A trusted local bridge must apply that session to the ticket request and forward the WebSocket upgrade and subprotocols. No cookie goes into this script, its arguments, environment, output or the core. A port without authorized access leaves Hermes stale. Omit it to run Infinitary alone.
+
+By default the live script sets `--read-only`, which blocks decisions and agent ingress at the core. Only `--allow-sends` permits a separate screen to submit decisions. With that flag, `--agents /absolute/path/to/roster.json` also accepts [agent launches](AGENT-API.md) and enables external wakes. The script itself never submits a message. Keep the command guard in place.

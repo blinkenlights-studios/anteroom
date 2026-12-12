@@ -303,3 +303,54 @@ fn captured_watch() {
     assert!(first["cursor"] != second["cursor"]);
     assert_eq!((first["changes"].n(), second["changes"].n()), (1, 1));
 }
+#[test]
+fn live_script_only_reads_and_redacts() {
+    let (d, exe) = fixture();
+    let (port, worker) = fake::listen("resolved", "once");
+    fs::write(
+        d.0.join("list"),
+        r#"{"cards":[{"id":"ticket"}],"count":"1 of 1"}"#,
+    )
+    .unwrap();
+    fs::write(
+        d.0.join("ticket.json"),
+        card().with("kind", "note").to_string(),
+    )
+    .unwrap();
+    let output = std::process::Command::new("sh")
+        .arg(concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/../../scripts/live-mac.sh"
+        ))
+        .arg("--axi")
+        .arg(&exe)
+        .args(["--hermes", &port.to_string(), "--seconds", "1"])
+        .env(
+            "CARGO_TARGET_DIR",
+            std::path::Path::new(env!("CARGO_BIN_EXE_anteroom-core"))
+                .parent()
+                .unwrap()
+                .parent()
+                .unwrap(),
+        )
+        .output()
+        .unwrap();
+    assert_eq!(worker.join().unwrap(), 0);
+    assert!(output.status.success(), "{output:?}");
+    let log = String::from_utf8(output.stdout).unwrap();
+    assert!(
+        log.contains(r#""notes":1"#)
+            && log.contains(r#""asks":1"#)
+            && log.contains(r#""mode":"watch""#)
+    );
+    assert!(!log.contains("shade") && !log.contains("printf") && !log.contains("initial"));
+    let calls = fs::read_to_string(d.0.join("calls")).unwrap();
+    assert!(calls.contains("--after"));
+    for line in calls.lines() {
+        let v = parse(line).unwrap();
+        assert!(
+            matches!(v.list()[0].s(), "watch" | "card" | "task")
+                && !matches!(v.list()[1].s(), "act" | "steer")
+        );
+    }
+}

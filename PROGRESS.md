@@ -91,3 +91,7 @@ Reproduced the wrong row kind, an early I/O failure with orphan sockets and the 
 ## Round 3 · R6. Agents demo (0.02 h)
 
 `sh scripts/agents-demo.sh` passed twice in fresh directories, six of six outcomes each run. A crew and a reviewer used separate MCP processes. The busy fake gateway admitted one prompt. One answer reached the fictional crew command. One urgent ask survived an owner restart with the gateway offline. Forgery and a fifth turn were refused. Clippy passed. All sends were to local fakes.
+
+## Round 3 · R7. Mac observation script (0.02 h)
+
+`sh -n scripts/live-mac.sh` and Clippy passed. `AXI_WATCH="$HOME/handoffs/axi-watch" AXI_FIXTURES="$HOME/handoffs/axi-fixtures" cargo test --locked --test axi --test screens -- --include-ignored` passed 14, failed 0. One test ran the script with a fake CLI and gateway, observed a resumed watch and count-only output, and made zero writes to providers. Another refused both screen write paths in read-only mode. macOS, real accounts and cookies remain untested.
