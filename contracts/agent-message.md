@@ -22,6 +22,8 @@ The operator maps one agent to one fixed route. Leave a message recorded while a
 
 If the exact task read fails or does not confirm an active working task, report `delivery: "blocked"` on the stored entry returned by `read_thread`. No steer has launched. Retry preparation for that ID after at least 3 seconds, doubling the delay up to 60 seconds. Preserve the delay across posts and owner restarts. Stop on pickup, linked answer, message expiry or goal deadline. Delivery describes the last route outcome, separate from pickup and answer. Once launch begins, replace `blocked` with `unknown` until acceptance is proven and never retry that wake.
 
+A host can admit a wake and then fail the turn, for example on a provider rate limit. When the Hermes receipt for the admitted turn is `terminal` with outcome `failed`, `rejected`, `cancelled` or `interrupted`, report `delivery: "failed"` and a short `routeError` such as `Hermes turn failed (provider/rate_limit)`. The evidence names only the outcome and the host's error layer and code, never transcript text. Never resend automatically. A human retry in the host and a later thread read still set `pickedUp`. An Infinitary `task show` row has no quota field, so a steer to a crew that is out of allowance stays `rung`.
+
 Urgent President escalations open a local question and record a generic push stub atomically. Only a reviewed screen text reply can write the President answer on the thread. No agent can call a screen tool.
 
 ## Local tools
