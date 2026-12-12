@@ -1,5 +1,9 @@
 //! Agent identities are supplied by the transport. The roster is owner input only.
-use crate::{policy::Peer, wire::current, *};
+use crate::{
+    policy::Peer,
+    wire::{current, timestamp_ms},
+    *,
+};
 use std::collections::{BTreeMap, BTreeSet};
 
 pub struct Roster {
@@ -58,7 +62,11 @@ impl Roster {
 }
 
 fn visible(entry: &V) -> V {
-    entry.clone().without("route")
+    entry
+        .clone()
+        .without("route")
+        .without("retryAt")
+        .without("retryDelay")
 }
 fn message_key(id: &str) -> String {
     format!("agent-message/{id}")
@@ -192,10 +200,11 @@ impl Core {
         self.agent_effects()?;
         let entry = self.db.get(&message_key(id))?;
         require(
-            entry["delivery"].s() == "recorded"
+            matches!(entry["delivery"].s(), "recorded" | "blocked")
                 && !entry["pickedUp"].yes()
                 && !entry.has("answer")
                 && entry["route"] != V::Null
+                && (!entry.has("retryAt") || timestamp_ms(&now.into())? >= entry["retryAt"].n())
                 && r.route(&entry["message"], now)? == entry["route"],
             "refused",
         )?;
@@ -215,10 +224,28 @@ impl Core {
         pending.sort_by_key(|e| e["message"]["urgency"].s() != "urgent");
         Ok(pending)
     }
+    pub fn block_steer(&self, r: &Roster, id: &str, now: &str) -> Result<()> {
+        let tx = self.db.begin()?;
+        let entry = self.dispatchable(r, id, now)?;
+        require(entry["route"]["route"].s() == "steer", "refused")?;
+        let delay = (entry["retryDelay"].n() * 2).clamp(3, 60);
+        let retry_at = timestamp_ms(&now.into())? + delay * 1000;
+        let blocked = entry
+            .with("delivery", "blocked")
+            .with("retryDelay", delay)
+            .with("retryAt", retry_at);
+        self.transition(&blocked, "blocked")?;
+        tx.commit()?;
+        Ok(())
+    }
     pub fn mark_launch(&self, r: &Roster, id: &str, now: &str) -> Result<()> {
         let tx = self.db.begin()?;
         let entry = self.dispatchable(r, id, now)?;
-        self.transition(&entry.with("delivery", "unknown"), "launch")?;
+        let launched = entry
+            .without("retryAt")
+            .without("retryDelay")
+            .with("delivery", "unknown");
+        self.transition(&launched, "launch")?;
         tx.commit()?;
         Ok(())
     }

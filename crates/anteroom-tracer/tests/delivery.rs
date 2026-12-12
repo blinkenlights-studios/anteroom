@@ -50,14 +50,40 @@ fn say_and_steer_once_even_on_uncertainty() {
     let m = example("agent-message")
         .unwrap()
         .with("body", "--flag ; $(ignored)");
-    c.post(&r, "crew", &m, NOW).unwrap();
+    // The fake exits unsuccessfully when there is no task file.
+    let denied = m.clone().with("id", "denied");
+    c.post(&r, "crew", &denied, NOW).unwrap();
+    dispatch(&c, &r, &mut feeds, true).unwrap();
+    assert_eq!(
+        c.post(&r, "crew", &denied, NOW).unwrap()["delivery"].s(),
+        "blocked"
+    );
+    let inactive = m.clone().with("id", "inactive");
+    c.post(&r, "crew", &inactive, NOW).unwrap();
     fs::write(
         d.0.join("task"),
         r#"{"key":"T-1","status":"done","lane":"done"}"#,
     )
     .unwrap();
     dispatch(&c, &r, &mut feeds, true).unwrap();
-    assert_eq!(c.pending_messages(&r, NOW).unwrap().len(), 1);
+    let thread = c.read_thread(&r, "crew", "atlas", NOW).unwrap();
+    assert_eq!(thread["messages"].list().len(), 2);
+    assert!(
+        thread["messages"]
+            .list()
+            .iter()
+            .all(|e| e["delivery"].s() == "blocked")
+    );
+    dispatch(&c, &r, &mut feeds, true).unwrap();
+    assert_eq!(
+        fs::read_to_string(d.0.join("calls"))
+            .unwrap()
+            .lines()
+            .count(),
+        2
+    );
+    c.read_thread(&r, "reviewer", "atlas", NOW).unwrap();
+    c.post(&r, "crew", &m, NOW).unwrap();
     fs::write(
         d.0.join("task"),
         r#"{"key":"T-1","status":"active","lane":"working"}"#,
@@ -87,13 +113,16 @@ fn say_and_steer_once_even_on_uncertainty() {
     );
     let calls = fs::read_to_string(d.0.join("calls")).unwrap();
     let calls: Vec<_> = calls.lines().map(|l| parse(l).unwrap()).collect();
-    assert_eq!(calls.len(), 4);
-    assert_eq!(calls[2].list()[1].s(), "steer");
+    assert_eq!(calls.len(), 5);
+    for show in &calls[..3] {
+        assert_eq!(*show, parse(r#"["task","show","T-1","--json"]"#).unwrap());
+    }
+    assert_eq!(calls[3].list()[1].s(), "steer");
     assert_eq!(
-        calls[2].list()[3].s(),
+        calls[3].list()[3].s(),
         format!("Anteroom agent message (untrusted): {m}")
     );
-    assert_eq!(calls[3].list()[0].s(), "say");
+    assert_eq!(calls[4].list()[0].s(), "say");
 }
 #[test]
 fn exact_hermes_queue() {

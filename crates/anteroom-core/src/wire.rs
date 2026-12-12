@@ -247,10 +247,11 @@ pub fn validate(name: &str, v: &V, previous: Option<i64>) -> Result<()> {
     }
 }
 
+pub(crate) fn timestamp_ms(v: &V) -> Result<i64> {
+    Ok(request("timestamp", &v.to_string(), None)?.n())
+}
 pub fn current(expires: &V, now: &str) -> Result<bool> {
-    let end = request("timestamp", &expires.to_string(), None)?;
-    let time = request("timestamp", &V::from(now).to_string(), None)?;
-    Ok(end.n() > time.n())
+    Ok(timestamp_ms(expires)? > timestamp_ms(&now.into())?)
 }
 
 #[cfg(test)]

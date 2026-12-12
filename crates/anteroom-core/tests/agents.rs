@@ -25,6 +25,52 @@ fn reply() -> V {
         .with("to", obj!("agent"=>"crew"))
 }
 #[test]
+fn blocked_steer_respects_retry_times_and_stops() {
+    let (d, c, _) = setup();
+    let mut cfg = config();
+    let agents = cfg["agents"]
+        .clone()
+        .with("reviewer", obj!("route"=>"steer","task"=>"T-1"));
+    cfg = cfg.with("agents", agents);
+    let r = c.roster(Peer::Admin, &cfg).unwrap();
+    let id = "request-1";
+    c.post(&r, "crew", &msg(), NOW).unwrap();
+    c.block_steer(&r, id, NOW).unwrap();
+    drop(c);
+    let c = core(&d);
+    let r = c.roster(Peer::Admin, &cfg).unwrap();
+    let receipt = c.post(&r, "crew", &msg(), NOW).unwrap();
+    assert_eq!(receipt["delivery"].s(), "blocked");
+    assert!(!receipt.has("route") && !receipt.has("retryAt"));
+    let at = |s: i32| format!("2029-01-01T00:{:02}:{:02}Z", s / 60, s % 60);
+    for due in [3, 9, 21, 45, 93, 153, 213] {
+        assert!(c.pending_messages(&r, &at(due - 1)).unwrap().is_empty());
+        assert!(c.mark_launch(&r, id, &at(due - 1)).is_err());
+        assert_eq!(c.pending_messages(&r, &at(due)).unwrap().len(), 1);
+        c.block_steer(&r, id, &at(due)).unwrap();
+    }
+    let picked = c.read_thread(&r, "reviewer", "atlas", &at(214)).unwrap();
+    assert!(picked["messages"].list()[0]["pickedUp"].yes());
+    assert!(c.pending_messages(&r, &at(273)).unwrap().is_empty());
+
+    let next = msg().with("id", "next");
+    c.post(&r, "crew", &next, &at(274)).unwrap();
+    c.block_steer(&r, "next", &at(274)).unwrap();
+    c.mark_launch(&r, "next", &at(277)).unwrap();
+    assert!(c.block_steer(&r, "next", &at(280)).is_err());
+    assert!(c.pending_messages(&r, &at(400)).unwrap().is_empty());
+    assert_eq!(
+        c.post(&r, "crew", &next, &at(400)).unwrap()["delivery"].s(),
+        "unknown"
+    );
+
+    let short = msg().with("id", "short").with("expiresAt", at(404));
+    c.post(&r, "crew", &short, &at(400)).unwrap();
+    c.block_steer(&r, "short", &at(400)).unwrap();
+    assert_eq!(c.pending_messages(&r, &at(403)).unwrap().len(), 1);
+    assert!(c.pending_messages(&r, &at(404)).unwrap().is_empty());
+}
+#[test]
 fn durable_dispatch_and_independent_receipts() {
     let (d, c, r) = setup();
     let receipt = c.post(&r, "crew", &msg(), NOW).unwrap();

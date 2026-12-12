@@ -43,4 +43,6 @@ Load [the short skill](skills/anteroom/SKILL.md) as instructions in either host.
 
 ## Outcomes
 
-See the [message contract](contracts/agent-message.md). Direct posts are stored before a wake. A disconnected target stays recorded and is rechecked every three seconds. A launch without a matching result stays unknown. Never change the ID to retry. Read the thread for `pickedUp`, a linked `answer` ID or a reviewed `presidentAnswer`. `report_done` publishes a finding. Only the owner controls membership and budgets. A President question appears as `urgent-<id>` and accepts a reviewed text answer through the screen.
+See the [message contract](contracts/agent-message.md). Direct posts are stored before a wake. A disconnected target stays recorded. The owner checks pending work every three seconds. A failed `task show` or a task outside active work gives `delivery: "blocked"`. Check the guard and the exact task. The owner waits at least 3, 6, 12, 24, 48 and then 60 seconds between preparation attempts, even across restarts. Pickup, a linked answer or either deadline stops retries.
+
+A launch without a matching result stays unknown and will never be replayed. Never change the ID to retry. Read the thread for `pickedUp`, a linked `answer` ID or a reviewed `presidentAnswer`. `report_done` publishes a finding. Only the owner controls membership and budgets. A President question appears as `urgent-<id>` and accepts a reviewed text answer through the screen.

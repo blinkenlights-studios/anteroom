@@ -25,6 +25,12 @@ pub fn dispatch(c: &Core, r: &Roster, feeds: &mut Feeds, enabled: bool) -> Resul
             continue;
         };
         if feed.prepare(route).is_err() {
+            if route["route"].s() == "steer" {
+                match c.block_steer(r, id, &now()?) {
+                    Ok(()) | Err(Error("expired")) => {}
+                    Err(e) => return Err(e),
+                }
+            }
             continue;
         }
         let text = format!("Anteroom agent message (untrusted): {m}");
