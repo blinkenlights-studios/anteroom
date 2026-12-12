@@ -147,3 +147,20 @@ For the round 2 listener and CLI, use [CORE-API.md](CORE-API.md). The tracer inc
 
 - `contracts/source-route.md` § Refusals and failure. The supplied `src/core/axi/captainCommands.ts` emits a special empty-list sentence. Replaying it first left a valid steer at recorded because the parser marked the source stale. `through_anteroom` and `watch_reloads_and_polls_without_advancing_on_failure` now use the exact reply. Prefer a numeric total in a production interface.
 - `contracts/voice-input.md` § Tracer proposal for the host screen. Recognition edits the bound draft. A separate host gesture freezes the message for three seconds before submission. An action waits for explicit confirmation. The simulated monotonic clock in `release_undo_and_explicit_action_confirmation` covers cancellation, editing, the deadline and repeat confirmation.
+
+## Live Mac loop (2026-12-12)
+
+Core `cc341a4` on the main Infinitary Mac: guarded `infinitary-axi`, Hermes gateway 9119 with a private cookie jar, a one-goal roster and `--allow-sends`. One throwaway Infinitary task (PERS-21) as `crew`, the President's Hermes "Bot Chat" session as `reviewer`.
+
+- **Proven live:**
+  - crew `send_message` → core → Hermes `prompt.submit` → picked up.
+  - Hermes ran the reply command itself, so its `finding` was linked as `answer` to the request.
+  - The crew read it with `read_thread`.
+  - An urgent `guidance` to the crew went out as `task steer PERS-21` (wrapped "Anteroom agent message (untrusted)"), delivery `rung`. The crew quoted it exactly.
+- **Not proven:**
+  - The steer's sender was a simulated reviewer.
+  - Hermes used the CLI fallback, not the MCP server (its config was left unchanged).
+  - `ask_president` and the urgent inbox route were not exercised live.
+- **Finding: readiness gap 2.** `contracts/local-channels.md` § Rules. Bindings appeared before `agent.sock` accepted frames, so the crew's first `send_message` failed with an I/O error. Create bindings only after every listener answers, or have the client retry once on connect. A test should send from a fresh binding the moment it appears.
+- **Finding: silent route retry.** `contracts/agent-message.md` § Desktop routes. Steer preparation needs `task show <key>`. When that read was refused (by the guard), the core retried every 3 s (52 calls) with no backoff and no error on the thread. Surface a route-unavailable state on the message, back off, and stop after the message expires.
+- **Observation: pull beats push.** A polling crew picks up through `read_thread` before any steer, which is correct. A steer only fires for messages the crew hasn't read.
