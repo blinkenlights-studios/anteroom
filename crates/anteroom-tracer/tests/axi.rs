@@ -20,6 +20,9 @@ fn card() -> V {
  "questions"=>vec![obj!("kind"=>"checkbox","name"=>"tags","options"=>"lime|mint"),obj!("kind"=>"text","name"=>"note")])
 }
 fn server(v: V) -> Server {
+    configured(v, &[])
+}
+fn configured(v: V, extra: &[&str]) -> Server {
     let (d, exe) = fixture();
     fs::write(
         d.0.join("list"),
@@ -27,7 +30,9 @@ fn server(v: V) -> Server {
     )
     .unwrap();
     fs::write(d.0.join("ticket.json"), v.to_string()).unwrap();
-    Server::start(d, &["--axi", exe.to_str().unwrap()])
+    let mut flags = vec!["--axi", exe.to_str().unwrap()];
+    flags.extend_from_slice(extra);
+    Server::start(d, &flags)
 }
 fn row(s: &Server) -> String {
     s.cli(&["list"], true)["items"].list()[0]["askId"]
@@ -164,4 +169,61 @@ fn reread_before_launch() {
     fs::write(s.0.0.join("list"), r#"{"cards":[],"count":"0 of 1"}"#).unwrap();
     let snap = s.cli(&["list"], true);
     assert_eq!(snap["items"].list()[0]["freshness"].s(), "stale");
+}
+
+#[path = "common/gateway.rs"]
+mod fake;
+
+/// The demo uses one directory, two adapters and a new CLI process at each step.
+#[test]
+fn two_adapters() {
+    let (port, worker) = fake::listen("resolved", "once");
+    let s = configured(card(), &["--hermes", &port.to_string()]);
+    let snap = s.cli(&["list"], true);
+    let items = snap["items"].list();
+    assert_eq!(items.len(), 2);
+    let by_source = |name: &str| {
+        items
+            .iter()
+            .find(|item| item["key"]["source"].s() == name)
+            .unwrap()["askId"]
+            .s()
+    };
+    let card = by_source("infinitary");
+    let approval = by_source("hermes");
+    let detail = s.cli(&["show", card], true);
+    assert_eq!(detail["render"]["recommended"].s(), "save");
+    let sent = s.cli(
+        &[
+            "answer",
+            card,
+            "--action",
+            "save",
+            "--pick",
+            "tags=lime",
+            "--text",
+            "note=Reviewed",
+        ],
+        true,
+    );
+    assert_eq!(sent["level"].s(), "rung");
+    assert_eq!(acts(&s).len(), 1);
+    let detail = s.cli(&["show", approval], true);
+    assert_eq!(detail["ask"]["detail"].s(), "printf example");
+    let answer = s.cli(&["decide", approval, "once"], true);
+    assert_eq!(answer["level"].s(), "picked up");
+    let after = s.cli(&["list"], true);
+    assert_eq!(after["items"].list().len(), 1);
+    assert_eq!(after["items"].list()[0]["askId"].s(), card);
+    assert!(s.cli(&["show", card], true)["claimed"].yes());
+    drop(s);
+    assert_eq!(worker.join().unwrap(), 1);
+    println!(
+        "infinitary {}",
+        obj!("calls"=>1,"level"=>&sent["level"],"command"=>"answer")
+    );
+    println!(
+        "hermes {}",
+        obj!("calls"=>1,"level"=>&answer["level"],"command"=>"decide")
+    );
 }

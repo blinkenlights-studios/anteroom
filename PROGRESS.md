@@ -38,9 +38,9 @@ Times are elapsed hours rounded to hundredths. Rust commands run inside the repo
 
 ## Reproduce locally
 
-Use Node, npm, the SQLite CLI and the pinned Nix development shell on Linux. Keep the checkout and installed Node packages beside the build. On this workspace use a writable cache with `XDG_CACHE_HOME="$PWD/target/cache" CARGO_HOME="$PWD/target/cargo-home" nix develop --offline`. Run `npm ci --ignore-scripts` if dependencies are missing. Inside the shell run `npm test`, `cargo test --workspace` and `sh scripts/core-demo.sh`.
+Use Node, npm and the pinned Nix development shell on Linux. Only round 1 required the SQLite CLI. Keep the checkout and installed Node packages beside the build. On this workspace use a writable cache with `XDG_CACHE_HOME="$PWD/target/cache" CARGO_HOME="$PWD/target/cargo-home" nix develop --offline`. Run `npm ci --ignore-scripts` if dependencies are missing. Inside the shell run `npm test`, `cargo test --workspace` and `sh scripts/core-demo.sh`.
 
-The original checkout cannot create `.git/index.lock`. Use `git --git-dir=target/checkpoints.git --work-tree=. log -8 --oneline` for the local checkpoints. The incremental `tracer-core.bundle` contains the branch changes since `fd3af7c`. It requires that base commit. Keep the bundle if clearing build outputs.
+The original checkout cannot create `.git/index.lock`. Use `git --git-dir=target/checkpoints.git --work-tree=. log -14 --oneline` for the local checkpoints. The earlier `tracer-core.bundle` covers round 1 only. Preserve `target/checkpoints.git` before clearing build outputs.
 
 ## R1. bundled SQLite (0.02 h)
 
@@ -61,3 +61,9 @@ Verified the annotated v1.0.2 tag resolves to `750c82d8` and read the ticket, We
 ## R5. desktop API handoff (0.02 h)
 
 `cargo test --locked --test screens --test hermes --test axi -- --skip captured_outputs` passed 10 with 0 failures, one external test filtered out. `CORE-API.md` is 90 lines. An independent Unix socket client sent the documented frames from the file to a fresh fixture owner. Four reads and twelve submission, lookup and retry checks passed with zero failures. macOS and Flutter remain untested.
+
+## R6. combined demo and contract priorities (0.04 h)
+
+`AXI_FIXTURES="$HOME/handoffs/axi-fixtures" cargo test --workspace --locked -- --include-ignored` passed 67 tests, failed 0, ignored 0. `cargo clippy --workspace --locked --all-targets -- -D warnings` and `cargo fmt --all -- --check` passed. `npm test` passed 20 schemas, 20 examples, 55 rejection fixtures, seven flow families and the property checks. Rust executed all nine storage scenarios.
+
+`sh scripts/core-demo.sh` passed the original four journeys and both CLI answers in one additional process test. The Infinitary fixture recorded one checked action at `rung`. The fake Hermes gateway received one `once` decision at `picked up`. FINDINGS.md now opens with ten proposed contract changes. Only Linux ran. There was no live vendor, device pairing, macOS or Flutter run.

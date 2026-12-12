@@ -27,10 +27,11 @@ Use `items[].askId` for the CLI row. A reviewed single selection also accepts `a
 For both adapters start one foreground child with a separate private directory and operator-supplied configuration.
 
 ```sh
+dir=$(mktemp -d)
 anteroom-core screens --dir "$dir" --axi "$absolute_axi_path" --hermes "$gateway_port"
 ```
 
-- Either adapter can run alone. Reuse the same directory for restart with the same account and sources. Change directories when changing profiles. No source discovery runs.
+- Either adapter can run alone. Reuse the same directory for restart with the same account and sources. Change directories when changing profiles. No source discovery runs. The prototype grants and sample expiry end at the start of 2030. Hermes uses a local deadline of at most 24 hours from first observation and rechecks the live offer.
 - Infinitary invokes the configured executable directly. Only complete, open offers with a checked JSON version can act. The adapter records command exit by operation ID. No version means open in source.
 - Hermes uses an IPv4 loopback HTTP port. A trusted bridge must already provide access to the Webapp ticket endpoint and WebSocket upgrade. The core requests a one-use ticket and subscribes to active sessions without transcripts. It has no sign-in, secrets configuration or TLS. Use a local fake for development.
 - The directory must be short enough for Unix socket paths, owned by this account and mode `0700`. The prototype trusts every process under that account. Keep it isolated. The database and mailbox contain unencrypted local content. Avoid sensitive input and logging.

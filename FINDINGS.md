@@ -2,6 +2,21 @@
 
 These choices define the experiment only. Paths start at the repository root. The named checks distinguish observable behavior from assumptions about real integrations.
 
+## Top 10 for the real contract PRs
+
+The [desktop API](CORE-API.md) documents the current prototype. These proposed changes prioritize failures that can authorize the wrong effect.
+
+1. **Identify the screen.** `contracts/local-channels.md` § Rules leaves the trusted peer check open. A private socket still admits other programs under the same account. Specify how an authenticated launcher binds a peer to a role, grant and lifetime. Test a same-account source connecting as a screen.
+2. **Bind the live approval.** `contracts/ask-hold.md` § What crosses lacks an identity for a resumed gateway prompt. Carry the service and profile, session, prompt ID and execution generation. Require a current subscription and correlate settlement on the same tuple. An old generation must never dismiss or approve its successor.
+3. **Require an exact source version.** `contracts/source-route.md` § Rules leaves the relationship between source version and row revision unclear. Carry an opaque checked version separately. Require full detail before review and again at launch. A missing version offers only “open in source”. Never substitute a local sequence or a hash for the provider's version.
+4. **Make the effect reviewable.** `contracts/snapshot-and-cursor.md` § What crosses omits owner, command, options and claim state. Add an owner locator and a read-scoped detail response bound to the four-part key and revision. Include expiry and unsupported content flags. Hide controls when the effect cannot be displayed.
+5. **Separate replies, decisions and forms.** `contracts/decision-channel.md` § Versions defines a single choice. Add versioned reviewed text and form messages. Bind an explicit action and every named answer to the displayed offer. Specify empty checkbox arrays, repeated values, text encoding and advisory recommendations. Reject incomplete or extra fields before claiming.
+6. **Fix the bytes under review.** `contracts/reply-delivery.md` § Rules requires a hash without defining its input. Specify a canonical encoding, excluded fields and separate offer and draft digests. Publish Rust and Dart vectors covering Unicode, empty selections and a decision without a draft. Keep the original operation body for exact retry checks.
+7. **Distinguish losing from losing contact.** `contracts/reply-delivery.md` § Refusals and failure has no correlated response schema. Return an operation ID, terminal refusal or evidence level, proof source and lookup capability. Map a competing winner to `already answered`, adapter activation to `rung`, a matching acknowledgement to `picked up` and an absent result to `unknown`. Settlement alone cannot identify the winner.
+8. **Specify crash recovery across stores.** `contracts/storage-ports.md` § Durability and recovery leaves a gap between SQLite and the mailbox. Commit winner and intent atomically, materialize by ID, persist a launch marker and reconcile read-only after launch. Define when a provably unlaunched refusal can release a claim. Test each interruption across reopen.
+9. **Expose freshness independently of position.** `contracts/snapshot-and-cursor.md` § Refusals and failure cannot distinguish an empty first read from an unreachable source. Include per-source health even for zero rows. Preserve the last complete list on partial reads. Require refresh to report changed health even when the journal cursor is unchanged.
+10. **Define a continuous authorized stream.** `contracts/core-to-core-sync.md` § Versions allows increasing sequences with gaps. Specify the initial cursor, replay epoch, overlap equality, empty batches and a continuity proof for filtered views. On any unproved gap require a full reload before allowing action.
+
 ## Wire checks
 
 - `contracts/README.md` § Conformance and `primitives/check-flows.cjs` § flows. Discovery included the new schemas but skipped decision, relay-transport and voice flows. Require the same ask ID, correlated relay receipt and bound draft revision across their steps. Each corresponding `primitives/flows/*-broken.json` must fail its particular binding in `npm test`.
@@ -68,7 +83,7 @@ These choices define the experiment only. Paths start at the repository root. Th
 - `contracts/source-route.md` § Rules. Use the complete current detail including key, owner, visible ask and render fields for the canonical offer hash. The draftless decision digest covers scope and choice. Test `decision_hash_vector` fixes the digest for a fictional allow choice. This convention needs cross-language vectors before interoperability.
 - `contracts/transport.md` § Rules. `offline_reconnect` reports zero adapter calls for terminal-first, expired and revoked work. A fresh queued choice reaches its owner once. The simulated clock is explicit. Live timers, connectivity detection, revocation propagation between independent owners and real network authentication remain untested.
 
-## Local client handoff
+## Round 1 harness handoff
 
 The harness starts `anteroom-core serve --dir <scratch> --owner <id>` and connects six Unix streams in a private directory. There is no public listener. The harness owns the sockets and relays the copy between the two processes. Look at `crates/anteroom-tracer/src/demo.rs` for the client calls.
 
@@ -79,7 +94,7 @@ The harness starts `anteroom-core serve --dir <scratch> --owner <id>` and connec
 | Desktop bridge | Use `intake` for a card with its cursor or a held approval with event and ask. A hold returns its answer on this connection. Confirm pickup by ID and settlement by source event. |
 | Paired core | Use `replica` for read-only pull and apply. The other device's decision still goes directly to the owner. |
 
-A Flutter integration would first need a local launcher that hands the app only its authorized streams. The tracer includes no Flutter client, production pairing or executable identity checks. The server uses one fictional source per stream and fixed fixture time. Its account boundary is the private scratch directory. The display model covers the tested asks and card choices. It does not implement a full native form renderer or autonomous agent actions.
+For the round 2 listener and CLI, use [CORE-API.md](CORE-API.md). The tracer includes no Flutter client, production pairing or executable identity checks. The round 1 harness uses one fictional source per stream and fixed fixture time. Its account boundary is the private scratch directory. The display model covers the tested asks and card choices. It does not implement a full native form renderer or autonomous agent actions.
 
 ## Round 2 screen boundary
 
@@ -89,7 +104,7 @@ A Flutter integration would first need a local launcher that hands the app only 
 
 ## Infinitary cards
 
-- `contracts/source-route.md` § Rules lacks a version fallback. Some full JSON records omit `version`. The captured text-version file is empty. Never guess from a title, a list position or prose. A missing opaque version makes the card read-only with “open in source”. Keep the version separate from the numeric local revision. Derive the occurrence from the displayed fields and version. Re-read full JSON before launch. Tests `axi::captured_outputs` and `axi::versions_and_failures`.
+- `contracts/source-route.md` § Rules lacks a version fallback. Some full JSON records omit `version`. The text view may print a version, but the captured text-version file is empty. Never guess from a title, a list position or prose. A missing opaque version makes the card read-only with “open in source”. Keep the version separate from the numeric local revision. Derive the occurrence from the complete JSON record, including version when present. Re-read full JSON before launch. Tests `axi::captured_outputs` and `axi::versions_and_failures`.
 - `contracts/source-route.md` § Refusals and failure requires full reads. Only one of the fifteen list entries has a matching captured detail. Replay the list and each full record independently. Reject truncated counts and missing shows without closing previous rows. The other captured decisions are already closed. Use fictional open variants for writes. Test `axi::versions_and_failures`.
 - `contracts/reply-delivery.md` § Rules and `primitives/delivery-level.md` § What it is. The CLI offers version checking but the capture gives no source receipt by operation ID. The desktop adapter keeps its own durable ID lookup for a successful command exit, capped at `rung`. Do not infer pickup from exit or disappearance. A crash before that proof leaves an unknown result with no relaunch. Test `axi::checked_card`.
 
@@ -97,4 +112,4 @@ A Flutter integration would first need a local launcher that hands the app only 
 
 - `contracts/adapter-capabilities.md` § Rules has no session subscription mapping. Follow the tagged [ticket endpoint](https://github.com/NousResearch/hermes-agent/blob/v1.0.2/hermes_cli/web_routers/webapp.py), [socket client](https://github.com/NousResearch/hermes-agent/blob/v1.0.2/hermes_cli/gateway_client.py) and [session handlers](https://github.com/NousResearch/hermes-agent/blob/v1.0.2/gateway/session_controls.py) at `750c82d8`. Mint one ephemeral gateway ticket per socket on the configured loopback port. A local bridge must handle Webapp sign-in separately. Tests use only invented ticket data.
 - `contracts/ask-hold.md` § Rules assumes a local waiting connection. Hermes owns the wait. Treat it as a remotely checked permission offer bound to the session, prompt ID and execution generation on the current subscription. Refresh through active sessions and resume without transcripts. Apply matching [event notifications](https://github.com/NousResearch/hermes-agent/blob/v1.0.2/gateway/session_events.py) newer than each resume watermark. Recheck before responding. Never offer permanent choices or approve an unrendered edit. Test `hermes::gateway_approval`.
-- `contracts/reply-delivery.md` § Refusals and failure does not distinguish a lost reply from [another responder winning](https://github.com/NousResearch/hermes-agent/blob/v1.0.2/gateway/session_pending_controls.py). Only a correlated `resolved` proves pickup. Persist `already_resolved` as `already answered`. A missing response stays unknown, even after settlement. Tests `hermes::other_viewer` and `hermes::lost_response`.
+- `contracts/reply-delivery.md` § Refusals and failure does not distinguish a lost reply from [another responder winning](https://github.com/NousResearch/hermes-agent/blob/v1.0.2/gateway/session_pending_controls.py). Only a correlated `resolved` proves pickup. Persist `already_resolved` as `already answered`. A missing response stays unknown, even after settlement. Tests `hermes::other_viewer`, `hermes::mismatch_response` and `hermes::lost_response`.
