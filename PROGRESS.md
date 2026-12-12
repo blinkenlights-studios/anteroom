@@ -67,3 +67,7 @@ Verified the annotated v1.0.2 tag resolves to `750c82d8` and read the ticket, We
 `AXI_FIXTURES="$HOME/handoffs/axi-fixtures" cargo test --workspace --locked -- --include-ignored` passed 67 tests, failed 0, ignored 0. `cargo clippy --workspace --locked --all-targets -- -D warnings` and `cargo fmt --all -- --check` passed. `npm test` passed 20 schemas, 20 examples, 55 rejection fixtures, seven flow families and the property checks. Rust executed all nine storage scenarios.
 
 `sh scripts/core-demo.sh` passed the original four journeys and both CLI answers in one additional process test. The Infinitary fixture recorded one checked action at `rung`. The fake Hermes gateway received one `once` decision at `picked up`. FINDINGS.md now opens with ten proposed contract changes. Only Linux ran. There was no live vendor, device pairing, macOS or Flutter run.
+
+## Round 3 · R1. Mac regressions (0.04 h)
+
+Reproduced the wrong row kind, an early I/O failure with orphan sockets and the codec pipe error. After the fixes, `AXI_FIXTURES="$HOME/handoffs/axi-fixtures" cargo test --locked --test screens --test axi --test views_and_wakes -- --include-ignored` passed 15, failed 0. `npm test` passed including the note schema checks. The tests simulate the Mac cases on Linux.

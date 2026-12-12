@@ -16,6 +16,7 @@ Its key, revision, freshness, kind, identity evidence, and—when appropriate—
 
 ## Rules
 
+- In the desktop tracer, a note carries a title in lastMessage and no ask ID. Only ask rows count toward Needs you. Read notes by occurrence and revision.
 - Only the source resolves an ask. Snoozing changes display state only.
 - A revised question retires its old occurrence and opens a new one.
 - Session identity is based on recorded evidence, not a display name or one rotating identifier.

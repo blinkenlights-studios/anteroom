@@ -90,6 +90,13 @@ pub fn render(card: &V) -> V {
     result
 }
 
+fn content(card: &V) -> &V {
+    if card.has("note") {
+        &card["note"]
+    } else {
+        &card["ask"]
+    }
+}
 impl Core {
     pub fn start_reader(&self, source: &str, cursor: i64) -> Result<()> {
         self.adapter(source, "signals")?;
@@ -129,7 +136,21 @@ impl Core {
         let tx = self.db.begin()?;
         let mut seq = self.log()?.len() as i64;
         for card in s["cards"].list() {
-            let a = &card["ask"];
+            let a = content(card);
+            if card.has("note") {
+                require(
+                    card["kind"].s() == "note"
+                        && !card.has("ask")
+                        && valid_id(card["occurrence"].s())
+                        && valid_id(a["sessionId"].s())
+                        && a["revision"].n() >= 0
+                        && !a["title"].s().is_empty()
+                        && matches!(a["detail"], V::Text(_))
+                        && seen.insert((a["sessionId"].s(), card["occurrence"].s())),
+                    "refused",
+                )?;
+                continue;
+            }
             check("ask", a)?;
             require(
                 a["source"].s() == source
@@ -147,17 +168,21 @@ impl Core {
         // Validate the entire list before mutating the source's projection.
         for (opening, cards) in [(false, &old["cards"]), (true, &s["cards"])] {
             for card in cards.list() {
-                let a = &card["ask"];
+                let a = content(card);
                 let opposite = if opening { &old["cards"] } else { &s["cards"] };
                 if let Some(other) = opposite.list().iter().find(|c| {
-                    c["occurrence"] == card["occurrence"] && c["ask"]["sessionId"] == a["sessionId"]
+                    c["occurrence"] == card["occurrence"]
+                        && content(c)["sessionId"] == a["sessionId"]
                 }) {
                     require(other == card, "superseded")?;
                     continue;
                 }
                 seq += 1;
                 let id = format!("reader/{seq}");
-                let (kind, payload) = if opening {
+                let (kind, payload) = if opening && card.has("note") {
+                    self.db.put(&format!("note/{id}"), a)?;
+                    ("status", obj!("state"=>"note","lastMessage"=>&a["title"]))
+                } else if opening {
                     self.db.open_ask(a)?;
                     self.db
                         .put(&format!("binding/{id}"), &obj!("ask"=>a,"held"=>false))?;

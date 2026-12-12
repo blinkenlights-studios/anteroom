@@ -23,7 +23,7 @@ impl Core {
         for row in snapshot["items"]
             .list()
             .iter()
-            .filter(|i| i["key"]["source"].s() == source)
+            .filter(|i| i["kind"].s() == "ask" && i["key"]["source"].s() == source)
         {
             let evidence = obj!("key"=>&row["key"],"revision"=>&row["revision"],"askId"=>&row["askId"],"evidence"=>&row["identityEvidence"].list()[0]);
             if row["freshness"].s() == "fresh" && self.db.winner(row["askId"].s())? == V::Null {

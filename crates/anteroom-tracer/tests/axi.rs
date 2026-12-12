@@ -227,3 +227,17 @@ fn two_adapters() {
         obj!("calls"=>1,"level"=>&answer["level"],"command"=>"decide")
     );
 }
+#[test]
+fn notes_are_informational() {
+    let s = server(card().with("kind", "note"));
+    let snap = s.cli(&["list"], true);
+    let row = &snap["items"].list()[0];
+    assert_eq!(row["kind"].s(), "note");
+    assert!(!row.has("askId"));
+    let id = row["key"]["occurrence"].s();
+    let d = s.cli(&["show", id], true);
+    assert_eq!(d["note"]["detail"].s(), "Review the sample");
+    assert!(!d.has("ask"));
+    s.cli(&["decide", id, "save"], false);
+    assert!(acts(&s).is_empty());
+}

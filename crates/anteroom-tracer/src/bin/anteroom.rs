@@ -76,6 +76,17 @@ fn run(args: &[String]) -> Result<V> {
     require(flag == "--dir", "expected --dir")?;
     let dir = Path::new(path);
     private(dir)?;
+    if command == "ready" {
+        let probe = obj!("op"=>"ready");
+        let r = call(dir, "read", &probe)?;
+        require(
+            r["pid"].n() > 0
+                && (rest.is_empty() || rest == [r["pid"].n().to_string()])
+                && r == call(dir, "decision", &probe)?,
+            "owner offline",
+        )?;
+        return Ok(r);
+    }
     let snap = call(dir, "read", &obj!("op"=>"snapshot"))?;
     if snap.has("error") || (command == "list" && rest.is_empty()) {
         return Ok(snap);
@@ -86,7 +97,13 @@ fn run(args: &[String]) -> Result<V> {
     let item = snap["items"]
         .list()
         .iter()
-        .find(|i| i["askId"].s() == row)
+        .find(|i| {
+            if i["kind"].s() == "note" {
+                i["key"]["occurrence"].s() == row
+            } else {
+                i["askId"].s() == row
+            }
+        })
         .ok_or(Error("superseded"))?;
     let detail = call(
         dir,
@@ -96,6 +113,7 @@ fn run(args: &[String]) -> Result<V> {
     if detail.has("error") || (command == "show" && values.is_empty()) {
         return Ok(detail);
     }
+    require(!detail.has("note"), "refused")?;
     let ask = &detail["ask"];
     require(ask["id"] == item["askId"], "superseded")?;
     let target = obj!("key"=>&item["key"],"revision"=>&item["revision"],"askId"=>&ask["id"],"expiresAt"=>&ask["expiresAt"]);

@@ -51,6 +51,7 @@
       "type": "string",
       "enum": [
         "session",
+        "note",
         "ask"
       ]
     },
@@ -88,6 +89,10 @@
   ],
   "additionalProperties": false,
   "allOf": [
+    {
+      "if": { "properties": { "kind": { "const": "note" } } },
+      "then": { "required": ["lastMessage"], "not": { "required": ["askId"] } }
+    },
     {
       "if": {
         "properties": {

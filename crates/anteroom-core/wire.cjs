@@ -31,6 +31,11 @@ function emit(v, depth = 0) {
     Object.entries(v).map(([k, x]) => emit(k) + emit(x, depth + 1)).join('');
 }
 
+process.stdout.on('error', err => {
+  if (err.code === 'EPIPE') process.exit(0);
+  throw err;
+});
+
 const validDate = ajv.compile({ type: 'string', format: 'date-time' });
 require('node:readline').createInterface({ input: process.stdin }).on('line', line => {
   try {

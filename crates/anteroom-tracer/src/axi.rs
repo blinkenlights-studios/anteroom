@@ -122,6 +122,10 @@ pub fn map_card(raw: &V) -> Result<V> {
     let digest = raw.hash()?;
     let occurrence = format!("axi-{digest}");
     let revision = i64::from_str_radix(&digest[..12], 16).map_err(|_| Error("stale"))?;
+    if raw["kind"].s() == "note" {
+        let note = obj!("sessionId"=>id,"revision"=>revision,"title"=>&raw["title"],"detail"=>&raw["body"]);
+        return Ok(obj!("note"=>note,"kind"=>"note","occurrence"=>format!("note-{digest}")));
+    }
     let ask = obj!("version"=>1,"id"=>&*occurrence,"sessionId"=>id,"returnPath"=>id,"kind"=>"question","owner"=>"desktop",
  "source"=>NAME,"title"=>&raw["title"],"detail"=>&raw["body"],"revision"=>revision,"expiresAt"=>"2030-01-01T00:00:00Z","options"=>options);
     check("ask", &ask)?;

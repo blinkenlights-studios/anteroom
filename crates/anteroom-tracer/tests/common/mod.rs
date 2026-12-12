@@ -24,7 +24,17 @@ impl Server {
             .unwrap();
         let mut s = Self(d, child);
         for _ in 0..500 {
-            if s.0.0.join("decision.sock").exists() {
+            if s.0.0.join("decision.sock").exists()
+                && Command::new(env!("CARGO_BIN_EXE_anteroom"))
+                    .arg("--dir")
+                    .arg(&s.0.0)
+                    .arg("ready")
+                    .arg(s.1.id().to_string())
+                    .output()
+                    .unwrap()
+                    .status
+                    .success()
+            {
                 return s;
             }
             assert!(s.1.try_wait().unwrap().is_none());

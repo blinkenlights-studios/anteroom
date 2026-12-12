@@ -96,6 +96,11 @@ function runSemanticProperties() {
     'typed choice answers refer to an option offered by that operation',
   );
 
+  const validateItem = ajv.getSchema(schemas.find(s => s.stem === 'item').uri);
+  const note = { ...readJson(path.join(examplesDir, 'item.json')), kind: 'note', lastMessage: 'Update' };
+  assert.equal(validateItem(note), false, 'a note cannot have an ask ID');
+  delete note.askId;
+  assert.equal(validateItem(note), true, 'a note is display-only');
   const askExample = readJson(path.join(examplesDir, 'ask.json'));
   const eventExample = readJson(path.join(examplesDir, 'event.json'));
   const operationExample = readJson(path.join(examplesDir, 'operation.json'));

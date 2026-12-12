@@ -236,6 +236,13 @@ impl Core {
                         "freshness"=>if fresh{"fresh"}else{"stale"},"identityEvidence"=>vec![e["id"].clone()]);
                     items.insert(k.to_string(), item);
                 }
+                "status"
+                    if e["payload"]["state"].s() == "note"
+                        && self.db.get(&format!("note/{}", e["id"].s()))? != V::Null =>
+                {
+                    let fresh = self.health(e["source"].s()).is_ok();
+                    items.insert(k.to_string(),obj!("version"=>1,"key"=>&k,"kind"=>"note","lastMessage"=>&e["payload"]["lastMessage"],"revision"=>&e["revision"],"freshness"=>if fresh{"fresh"}else{"stale"},"identityEvidence"=>vec![e["id"].clone()]));
+                }
                 "answered" | "status"
                     if (e["kind"].s() == "answered" || e["payload"]["state"].s() == "closed")
                         && items
@@ -259,6 +266,12 @@ impl Core {
             .iter()
             .find(|i| &i["key"] == k && i["revision"].n() == revision)
             .ok_or(Error("superseded"))?;
+        if item["kind"].s() == "note" {
+            let note = self
+                .db
+                .get(&format!("note/{}", item["identityEvidence"].list()[0].s()))?;
+            return Ok(obj!("key"=>k,"owner"=>&*self.owner,"note"=>note));
+        }
         let a = self.db.stored_ask(item["askId"].s())?;
         require(crate::wire::current(&a["expiresAt"], now)?, "expired")?;
         require(item["freshness"].s() == "fresh", "stale")?;

@@ -77,3 +77,38 @@ fn reviewed_answers() {
         true,
     );
 }
+#[test]
+fn readiness_requires_live_owner() {
+    let scratch = Scratch::new().unwrap();
+    let path = scratch.0.clone();
+    for role in ["read", "decision"] {
+        drop(std::os::unix::net::UnixListener::bind(path.join(format!("{role}.sock"))).unwrap());
+    }
+    let s = Server::start(scratch, &["--fixture"]);
+    let pid = s.cli(&["ready"], true)["pid"].n();
+    assert!(pid > 0);
+    s.cli(&["ready", "0"], false);
+    s.cli(&["ready", &pid.to_string()], true);
+}
+
+#[test]
+fn codec_exits_quietly_on_closed_pipe() {
+    use std::{
+        io::Write,
+        process::{Command, Stdio},
+    };
+    let mut child = Command::new("node")
+        .arg(concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/../anteroom-core/wire.cjs"
+        ))
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .unwrap();
+    drop(child.stdout.take());
+    writeln!(child.stdin.take().unwrap(), r#"["parse",0,"1"]"#).unwrap();
+    let output = child.wait_with_output().unwrap();
+    assert!(output.status.success() && output.stderr.is_empty());
+}

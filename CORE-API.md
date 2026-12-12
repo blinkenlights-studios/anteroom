@@ -12,8 +12,7 @@ export PATH="$PWD/target/debug:$PATH"
 dir=$(mktemp -d)
 anteroom-core screens --dir "$dir" --fixture &
 pid=$!
-# Wait for both sockets before connecting
-while [ ! -S "$dir/decision.sock" ]; do kill -0 "$pid" || exit 1; sleep 0.1; done
+until anteroom --dir "$dir" ready "$pid" >/dev/null; do kill -0 "$pid" || exit 1; sleep 0.1; done
 anteroom --dir "$dir" list
 anteroom --dir "$dir" show colour
 anteroom --dir "$dir" decide colour blue
@@ -21,6 +20,10 @@ anteroom --dir "$dir" answer message --text Hello
 anteroom --dir "$dir" answer survey --action blue --pick tags=green
 kill "$pid"
 ```
+
+Send `{"op":"ready"}` on both sockets and require the same launching PID in each result. Socket paths survive crashes. Readiness covers the listeners. Check source freshness separately.
+
+Count only `kind: ask` in Needs you. A `note` has no ask ID. Show its `lastMessage` title and use its key and revision to read `note.detail` or its occurrence with CLI show. Notes have no controls.
 
 Use `items[].askId` for the CLI row. A reviewed single selection also accepts `answer colour --pick blue` on an unanswered sample. CLI results are unwrapped JSON. An error exits nonzero. Use a fresh directory to repeat the sample.
 

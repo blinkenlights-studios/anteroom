@@ -138,6 +138,9 @@ impl Screens {
         let c = &mut self.core;
         let now = now()?;
         let op = msg["op"].s();
+        if op == "ready" && matches!(channel, "read" | "decision") {
+            return Ok(obj!("pid"=>i64::from(std::process::id())));
+        }
         if channel == "read" {
             for &name in self.feeds.keys() {
                 c.authorize(Peer::Reader(SCREEN), "read", name, &now)?;
@@ -168,6 +171,9 @@ impl Screens {
                 }
                 "detail" => {
                     let detail = c.detail(&msg["key"], msg["revision"].n(), &now)?;
+                    if detail.has("note") {
+                        return Ok(detail);
+                    }
                     let hash = detail.hash()?;
                     let claimed = c.db.winner(detail["ask"]["id"].s())? != V::Null;
                     Ok(detail.with("offerHash", hash).with("claimed", claimed))
