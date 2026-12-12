@@ -23,3 +23,17 @@ target/debug/anteroom --dir "$dir" ready && target/debug/anteroom --dir "$dir" s
 - Agents, goal threads, delivery, linked replies, Inbox Stack/List and separate Notes poll every three seconds. Review the exact text or choice, then press Confirm to send. The round 5 guard denies Infinitary card writes. Forms stay in source.
 - Chief chat, attachments, voice, pause, new tasks and other tabs carry **mock** tags. Both device frames share one local screen.
 - Gaps found here include missing ask titles in snapshots, no message times or project labels, and no way to see which writes a guard permits. Agent reads acknowledge pickup, so the new screen reads observe without acknowledging.
+
+## Live Mac app test (admiral, 2026-12-12 10:26-10:31)
+
+Core plus bridge from `869aaa8` on the r5 dir, sends on. Real MCP: Infinitary integration "Anteroom crew R6" set to allow, and Hermes `anteroom_r6` loaded with `reload.mcp`. Crew PERS-23, goal `summit`.
+
+- **Passed:**
+  - the crew asked Hermes, and Hermes answered in about 10 s with its own tool;
+  - the answer was linked and arrived once as a steer;
+  - the crew's `ask_president` showed in the app Inbox;
+  - the President answered in the app, and the crew quoted the answer exactly.
+- **Finding: the crew's poll script missed the linked answer.** It tested `replyTo` on the thread wrapper instead of the nested message, and only moved after an admiral steer. Add a flat `answered`/`answerBody` on each request in `read_thread` and say so in SKILL.md.
+- **Finding: the answer box keeps a trailing newline.** The answer arrived as "bridge?\n". Trim it, or show the exact bytes in the review step.
+- The President first didn't see the question because it hadn't been asked yet. The Inbox could show "waiting for agents" activity in the meantime.
+- **Teardown:** PERS-23 stopped, integration removed, Hermes restored and reloaded (removed: anteroom_r6), core restarted without sends so the app stays usable.
