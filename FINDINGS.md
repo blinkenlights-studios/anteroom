@@ -186,3 +186,19 @@ The worker's gap-by-gap split is in [ROUND5-OPINION.md](ROUND5-OPINION.md). The 
   - chief handover and revocation;
   - versioning the note kind;
   - voice release, undo and confirmation.
+
+## Round 5 live Mac run (2026-12-12 09:12-09:16)
+
+Core `ef1c6b6` in a persistent dir. Real MCP on both sides: Infinitary integration "Anteroom crew R5" with all four actions on allow (it defaults to ask), and Hermes `mcp_servers.anteroom_r5` reloaded through the gateway's `reload.mcp` RPC. The desktop app has no `/reload`. Crew PERS-22 used only the integration.
+
+- **Passed:**
+  1. The crew's `read_thread` showed an empty thread, then `send_message trail` came back queued.
+  2. Hermes called `mcp__anteroom_r5__send_message` itself; `finding` was linked to `trail`.
+  3. The crew quoted the answer. It also arrived once as a steer (`task steer` 1, guard blocks 0).
+  4. The owner was restarted (Ctrl-C, new PID, all sources fresh). It sent no duplicate steer, and neither host was reloaded.
+  5. After the restart, the crew's `ask_president choose` reached the inbox as `urgent-choose`. The President answered on the screen CLI ("Take the north trail."), receipt "picked up", and the crew quoted `presidentAnswer` exactly.
+- **Finding: provider stall is silent.** Hermes's model (ChatGPT/Codex subscription) hit its rate limit. The message stayed `queued` in Anteroom with no error. It only moved after the President switched Hermes to another model and pressed Retry. Surface provider failures on the message (compare the blocked-steer fix).
+- **Finding: Infinitary crews don't get MCP tools natively.** The integration was reachable only through `infinitary-integrations-axi call`, never in the crew's own tool list. Tool descriptions and SKILL guidance must work through that CLI, and integration rules default to ask (one approval card per call).
+- **Finding: reads are still heavy.** In about 7 minutes the guard saw 495 `card show`, 251 `watch --after`, 36 `card list` and 35 `task list`. The telemetry-only skip doesn't cover active periods. Fetch details only for cards whose version changed.
+- **Not checked:** whether Hermes got a second wake after the restart (the President was asked to look at the chat).
+- **Teardown:** PERS-22 stopped, core stopped, integration removed, Hermes config restored from `config.yaml.bak-20261212-r5` and reloaded (removed: anteroom_r5).
