@@ -17,16 +17,20 @@ if (!captured && card === 'say' && args.length === 3 && id === '--json') {
 } else if (card === 'watch') {
   if (fs.existsSync(here('watch-fail'))) process.exit(2);
   const after = op === '--after' ? id : '';
+  // Like the door: --channel keeps only those pushes, whole, while the cursor moves past the rest.
+  const at = args.indexOf('--channel');
+  const wanted = at >= 0 ? args[at + 1].split(',') : null;
+  const keep = change => !wanted || wanted.includes(change.channel);
   if (fs.existsSync(here('watch-capture'))) {
     const file = after ? 'watch-after.json' : 'watch-first.json';
     process.stdout.write(fs.readFileSync(here('watch-capture/' + file)));
   } else if (fs.existsSync(here('wake'))) {
     const batch = JSON.parse(fs.readFileSync(here('wake'), 'utf8'));
-    if (batch.cursor === after) batch.changes = [];
+    batch.changes = batch.cursor === after ? [] : batch.changes.filter(keep);
     process.stdout.write(JSON.stringify(batch));
   } else {
     const cursor = fs.existsSync(here('cursor')) ? fs.readFileSync(here('cursor'), 'utf8') : 'initial';
-    const changes = cursor === after ? [] : [{cursor,channel:'inf:event',at:'2026-01-01T00:00:00Z',summary:'ignored'}];
+    const changes = (cursor === after ? [] : [{cursor,channel:'inf:event',at:'2026-01-01T00:00:00Z',summary:'ignored'}]).filter(keep);
     process.stdout.write(JSON.stringify({cursor,changes,...(after && after !== cursor ? {reloaded:true} : {})}));
   }
 } else if (card === 'task' && op === 'list') {

@@ -266,7 +266,7 @@ fn watch_reloads_and_polls_without_advancing_on_failure() {
     assert!(
         fs::read_to_string(s.0.0.join("calls"))
             .unwrap()
-            .contains(r#"["watch","--after","initial","--for","0","--json"]"#)
+            .contains(r#"["watch","--after","initial","--for","0","--channel","inf:cards,inf:cards:thread","--json"]"#)
     );
     assert_eq!(s.cli(&["watch"], true)["mode"].s(), "watch");
     fs::write(
@@ -390,19 +390,33 @@ fn counts(s: &Server) -> [usize; 3] {
     let calls = fs::read_to_string(s.0.0.join("calls")).unwrap();
     ["card\",\"list", "card\",\"show", "task\",\"list"].map(|pair| calls.matches(pair).count())
 }
-fn wake(s: &Server, cursor: &str, changes: Vec<V>, total: i64) {
+// Returns once the owner has applied the batch and watches from its cursor.
+fn wake(s: &Server, batch: V) {
     let dir = &s.0.0;
-    let batch = obj!("cursor"=>cursor,"changes"=>changes);
+    let next = format!("\"--after\",\"{}\"", batch["cursor"].s());
     fs::write(dir.join("next"), batch.to_string()).unwrap();
     fs::rename(dir.join("next"), dir.join("wake")).unwrap();
     for _ in 0..150 {
-        let w = s.rpc("read.sock", obj!("op"=>"watch"));
-        if w["ok"]["totalChanges"].n() == total {
+        if fs::read_to_string(dir.join("calls"))
+            .unwrap()
+            .contains(&next)
+        {
             return;
         }
         std::thread::sleep(std::time::Duration::from_millis(40));
     }
     panic!("watch cursor did not advance")
+}
+fn batch(cursor: &str, changes: Vec<V>) -> V {
+    obj!("cursor"=>cursor,"changes"=>changes)
+}
+// A whole `inf:cards` push: id, offer and lifecycle per open card.
+fn cards_push(rows: &[(&str, &str)]) -> V {
+    let rows: Vec<V> = rows
+        .iter()
+        .map(|(id, life)| obj!("id"=>*id,"offerId"=>"edition","lifecycleId"=>*life,"title"=>"Pick a shade"))
+        .collect();
+    obj!("channel"=>"inf:cards","payload"=>rows)
 }
 
 #[test]
@@ -412,40 +426,33 @@ fn watch_counts_noise_without_rereading_cards() {
     let dir = &s.0.0;
     let resources = obj!("channel"=>"inf:computers:resources");
     let crews = obj!("channel"=>"inf:event","summary"=>r#"{"type":"crew_counts","working":1}"#);
-    wake(
-        &s,
-        "noise",
-        [resources.clone(), crews]
-            .into_iter()
-            .cycle()
-            .take(92)
-            .collect(),
-        93,
-    );
+    let noise = [resources.clone(), crews].into_iter().cycle().take(92);
+    wake(&s, batch("noise", noise.collect()));
     assert_eq!(counts(&s), [1, 1, 1]);
-    fs::write(
-        dir.join("ticket.json"),
-        card().with("body", "Changed").to_string(),
-    )
-    .unwrap();
+    assert!(
+        fs::read_to_string(dir.join("calls"))
+            .unwrap()
+            .contains(r#""--channel","inf:cards,inf:cards:thread","--json"]"#)
+    );
+    let moved = card()
+        .with("body", "Changed")
+        .with("version", "edition/two");
+    fs::write(dir.join("ticket.json"), moved.to_string()).unwrap();
     wake(
         &s,
-        "mixed",
-        vec![resources, obj!("channel"=>"inf:cards")],
-        95,
+        batch("mixed", vec![resources, cards_push(&[("ticket", "two")])]),
     );
     assert_ne!(row(&s), original);
-    assert_eq!(counts(&s), [2, 2, 2]);
-    // Activity can move tasks but never cards. Cards have their own channels.
+    assert_eq!(counts(&s), [1, 2, 1]);
+    // A push without its whole payload cannot say which card moved.
     wake(
         &s,
-        "unclear",
-        vec![obj!("channel"=>"inf:event","summary"=>"truncated")],
-        96,
+        batch(
+            "unclear",
+            vec![obj!("channel"=>"inf:cards","summary"=>"[{\"id\"")],
+        ),
     );
-    assert_eq!(counts(&s), [2, 2, 3]);
-    wake(&s, "unknown", vec![obj!("channel"=>"inf:other")], 97);
-    assert_eq!(counts(&s), [3, 3, 4]);
+    assert_eq!(counts(&s), [2, 3, 2]);
 }
 
 fn list_cards(dir: &std::path::Path, ids: &[&str]) {
@@ -454,8 +461,11 @@ fn list_cards(dir: &std::path::Path, ids: &[&str]) {
     let list = obj!("cards"=>cards,"count"=>format!("{n} of {n}"));
     fs::write(dir.join("list"), list.to_string()).unwrap();
 }
-fn write_card(dir: &std::path::Path, id: &str, thread: &str) {
-    let raw = card().with("id", id).with("thread", thread);
+fn write_card(dir: &std::path::Path, id: &str, version: &str, thread: &str) {
+    let raw = card()
+        .with("id", id)
+        .with("version", version)
+        .with("thread", thread);
     fs::write(dir.join(format!("{id}.json")), raw.to_string()).unwrap();
 }
 
@@ -463,7 +473,7 @@ fn write_card(dir: &std::path::Path, id: &str, thread: &str) {
 fn shows_only_changed_cards() {
     let (d, exe) = fixture();
     for id in ["one", "two", "three", "four"] {
-        write_card(&d.0, id, "0 replies");
+        write_card(&d.0, id, "edition/one", "0 replies");
     }
     list_cards(&d.0, &["one", "two", "three"]);
     let s = Server::start(d, &["--axi", exe.to_str().unwrap()]);
@@ -476,52 +486,62 @@ fn shows_only_changed_cards() {
     let before = asks();
     assert_eq!(before.len(), 3);
     let mut steps = vec![("startup", counts(&s))];
-    // A crew at work: task rows, deltas and feed lines, each summary cut short.
+    // A crew at work. The door passes these pushes by without printing them.
     let burst: Vec<V> = (0..90)
         .map(|i| match i % 3 {
             0 => obj!("channel"=>"inf:tasks:delta","summary"=>r#"{"seq":4,"changed":[{"key":"T-1"… (900 more characters)"#),
             1 => obj!("channel"=>"inf:tasks","summary"=>r#"{"seq":5,"rows":[{"key":"T-1"… (4000 more characters)"#),
-            _ => obj!("channel"=>"inf:event","summary"=>r#"{"type":"task_event","key":"T-1","text":"Ran the tests"… (90 more characters)"#),
+            _ => obj!("channel"=>"inf:event","summary"=>r#"{"type":"task_event","key":"T-1"… (90 more characters)"#),
         })
         .collect();
-    wake(&s, "burst", burst, 91);
+    wake(&s, batch("burst", burst));
     steps.push(("90 task and activity events", counts(&s)));
-    // A reply on one card names that card first.
-    write_card(&dir, "two", "1 replies");
-    let reply = obj!("channel"=>"inf:cards:thread","summary"=>r#"{"cardId":"two","messages":[{"who":"captain","text":"Looks right"… (20 more characters)"#);
-    wake(&s, "reply", vec![reply], 92);
+    // A reply on one card.
+    write_card(&dir, "two", "edition/one", "1 replies");
+    let messages = vec![obj!("who"=>"captain","text"=>"Looks right","at"=>1767225600000_i64)];
+    let reply =
+        obj!("channel"=>"inf:cards:thread","payload"=>obj!("cardId"=>"two","messages"=>messages));
+    wake(&s, batch("reply", vec![reply]));
     steps.push(("one card thread", counts(&s)));
     let after_reply = asks();
-    // A whole card list cut short cannot say which card moved: reload everything.
+    // A whole list adds a fourth card. Only that card is new.
     list_cards(&dir, &["one", "two", "three", "four"]);
-    let push = obj!("channel"=>"inf:cards","summary"=>r#"[{"id":"one","taskId":"t1","author":"crew"… (900 more characters)"#);
-    wake(&s, "added", vec![push], 93);
-    steps.push(("card list push cut short", counts(&s)));
+    let four = [
+        ("one", "one"),
+        ("two", "one"),
+        ("three", "one"),
+        ("four", "one"),
+    ];
+    wake(&s, batch("added", vec![cards_push(&four)]));
+    steps.push(("card list push adding a card", counts(&s)));
     assert_eq!(asks().len(), 4);
-    // A short list fits its summary. Only the card whose version moved is shown.
+    // Two cards close and one card's offer moves.
     list_cards(&dir, &["one", "three"]);
-    let moved = card().with("id", "three").with("version", "edition/two");
-    fs::write(dir.join("three.json"), moved.to_string()).unwrap();
-    let rows = r#"[{"id":"one","offerId":"edition","lifecycleId":"one"},{"id":"three","offerId":"edition","lifecycleId":"two"}]"#;
-    assert!(rows.len() <= 160);
-    wake(
-        &s,
-        "short",
-        vec![obj!("channel"=>"inf:cards","summary"=>rows)],
-        94,
-    );
-    steps.push(("complete card list push", counts(&s)));
+    write_card(&dir, "three", "edition/two", "0 replies");
+    let moved = cards_push(&[("one", "one"), ("three", "two")]);
+    wake(&s, batch("moved", vec![moved]));
+    steps.push(("card list push moving a version", counts(&s)));
+    assert_eq!(asks().len(), 2);
+    // A gap in the stream reloads everything.
+    wake(&s, batch("gap", vec![]).with("reloaded", true));
+    steps.push(("gap", counts(&s)));
     eprintln!("provider reads [card list, card show, task list]: {steps:?}");
     assert_eq!(
         steps.iter().map(|(_, c)| *c).collect::<Vec<_>>(),
-        [[1, 3, 1], [1, 3, 2], [1, 4, 2], [2, 8, 3], [2, 9, 3]]
+        [
+            [1, 3, 1],
+            [1, 3, 1],
+            [1, 4, 1],
+            [1, 5, 1],
+            [1, 6, 1],
+            [2, 8, 2]
+        ]
     );
     assert_eq!(
         after_reply.iter().filter(|a| !before.contains(a)).count(),
         1
     );
-    assert_eq!(asks().len(), 2);
-    assert_eq!(s.cli(&["watch"], true)["shows"].n(), 9);
+    assert_eq!(s.cli(&["watch"], true)["shows"].n(), 8);
 }
 
 #[test]

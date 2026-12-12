@@ -154,24 +154,22 @@ pub fn map_card(raw: &V) -> Result<V> {
  "lookup"=>true,"actionOnly"=>true,"complete"=>true,"questions"=>questions,"recommended"=>recommended),
     )
 }
-// Only skip positively identified telemetry. A truncated summary is ambiguous.
-fn telemetry(change: &V) -> bool {
-    match change["channel"].s() {
-        "inf:computers:resources" => true,
-        "inf:event" => serde_json::from_str::<serde_json::Value>(change["summary"].s())
-            .is_ok_and(|event| event["type"] == "crew_counts"),
-        _ => false,
-    }
-}
-// The card version `card show` prints: offer and lifecycle, or none.
-fn row_version(row: &serde_json::Value) -> Option<String> {
+// The card version `card show` prints: offer and lifecycle, or none. A new
+// offer is issued whenever the card's content changes (docs/card-evidence.md:49).
+fn row_version(row: &Json) -> Option<String> {
     let part = |k: &str| row[k].as_str().unwrap_or_default().to_owned();
     (row.get("offerId").is_some() || row.get("lifecycleId").is_some())
         .then(|| format!("{}/{}", part("offerId"), part("lifecycleId")))
 }
-/// What one watch batch requires. Infinitary pushes card changes only on
-/// `inf:cards` (the whole open list) and `inf:cards:thread` (one card's
-/// thread, `cardId` first). Task and activity pushes never change a card.
+type Json = serde_json::Value;
+/// The only pushes the reader watches. `--channel` prints them whole and the
+/// cursor moves past every other push (src/core/axi/captainCommands.ts:1105-1114,
+/// src/core/axi/commandDoor.ts:327-393). Infinitary pushes card changes only
+/// here: the whole open list, and one card's thread with its `cardId`.
+pub const CARD_CHANNELS: &str = "inf:cards,inf:cards:thread";
+// The door keeps at most 4 MiB of pushes (commandDoor.ts:88); allow for printing.
+const WATCH_LIMIT: usize = 16 * LIMIT;
+/// What one watch batch requires.
 #[derive(Default)]
 struct Plan {
     full: bool,
@@ -180,29 +178,18 @@ struct Plan {
     rows: Option<Vec<(String, Option<String>)>>,
 }
 impl Plan {
-    fn add(&mut self, change: &V) {
-        let summary = change["summary"].s();
-        match change["channel"].s() {
-            _ if telemetry(change) => {}
-            "inf:tasks" | "inf:tasks:delta" | "inf:event" => self.tasks = true,
-            "inf:quota" => {}
-            "inf:cards:thread" => {
-                let id = summary
-                    .strip_prefix(r#"{"cardId":""#)
-                    .and_then(|rest| rest.split_once('"'))
-                    .map(|(id, _)| id)
-                    .filter(|id| valid_id(id));
-                match id {
-                    Some(id) => {
-                        self.show.insert(id.to_owned());
-                    }
-                    None => self.full = true,
+    fn add(&mut self, change: &Json) {
+        let payload = &change["payload"];
+        match change["channel"].as_str().unwrap_or_default() {
+            "inf:cards:thread" => match payload["cardId"].as_str().filter(|id| valid_id(id)) {
+                Some(id) => {
+                    self.show.insert(id.to_owned());
                 }
-            }
-            // A complete summary is the whole list. A cut one cannot say which card moved.
+                None => self.full = true,
+            },
+            // The last whole list in a batch replaces every earlier one.
             "inf:cards" => {
-                let rows = serde_json::from_str::<Vec<serde_json::Value>>(summary).ok();
-                let rows = rows.and_then(|rows| {
+                let rows = payload.as_array().and_then(|rows| {
                     rows.iter()
                         .map(|r| {
                             let id = r["id"].as_str().filter(|id| valid_id(id))?;
@@ -215,6 +202,9 @@ impl Plan {
                     None => self.full = true,
                 }
             }
+            // Not requested, but harmless if a door sends them.
+            "inf:computers:resources" | "inf:quota" => {}
+            "inf:tasks" | "inf:tasks:delta" | "inf:event" => self.tasks = true,
             _ => self.full = true,
         }
     }
@@ -222,25 +212,28 @@ impl Plan {
 pub fn watch(path: &Path, after: &str, first: bool) -> Result<V> {
     watch_plan(path, after, first).map(|(stats, _)| stats)
 }
+// Parsed here, not by the wire codec: whole pushes are large and carry any JSON number.
 fn watch_plan(path: &Path, after: &str, first: bool) -> Result<(V, Plan)> {
     let mut args = vec!["watch"];
     if !after.is_empty() {
         args.extend(["--after", after]);
     }
-    args.extend(["--for", if first { "0" } else { "10" }, "--json"]);
-    let w = command_read(path, &args, LIMIT, Duration::from_secs(15))?;
-    let cursor = w["cursor"].s();
+    let wait = if first { "0" } else { "10" };
+    args.extend(["--for", wait, "--channel", CARD_CHANNELS, "--json"]);
+    let raw = command_bytes(path, &args, WATCH_LIMIT, Duration::from_secs(15))?;
+    let w: Json = serde_json::from_slice(&raw).map_err(|_| Error("stale"))?;
+    let cursor = w["cursor"].as_str().unwrap_or_default();
+    let changes = w["changes"].as_array().ok_or(Error("stale"))?;
     require(
         valid_id(cursor)
             && cursor.len() <= 512
-            && matches!(w["changes"], V::Array(_))
-            && (!w.has("reloaded") || matches!(w["reloaded"], V::Bool(_))),
+            && (w.get("reloaded").is_none() || w["reloaded"].is_boolean()),
         "stale",
     )?;
-    let changes = w["changes"].list();
-    let reload = w["reloaded"].yes();
+    let reload = w["reloaded"] == true;
+    // A moved cursor with no changes only passed pushes on other channels.
     let mut plan = Plan {
-        full: reload || (changes.is_empty() && cursor != after),
+        full: reload,
         ..Plan::default()
     };
     for change in changes {
