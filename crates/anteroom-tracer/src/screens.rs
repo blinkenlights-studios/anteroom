@@ -157,7 +157,18 @@ impl Screens {
                     let claimed = c.db.winner(detail["ask"]["id"].s())? != V::Null;
                     Ok(detail.with("offerHash", hash).with("claimed", claimed))
                 }
-                "receipt" => c.receipt(msg["id"].s()),
+                "receipt" => {
+                    let id = msg["id"].s();
+                    match c.receipt(id) {
+                        Err(Error("unknown")) => {
+                            let claim = c.db.get(&format!("claim/{id}"))?;
+                            let source = claim["op"]["target"]["source"].s();
+                            let route = self.feeds.get(source).ok_or(Error("unknown"))?;
+                            c.reconcile(id, route.as_ref())
+                        }
+                        result => result,
+                    }
+                }
                 _ => Err(Error("refused")),
             };
         }
@@ -239,8 +250,13 @@ pub fn run(dir: &Path, args: &[String]) -> Result<()> {
     private(dir)?;
     let mut feeds: Vec<Box<dyn Feed>> = vec![];
 
-    for flag in args {
+    let mut options = args.iter();
+    while let Some(flag) = options.next() {
         match flag.as_str() {
+            "--axi" => feeds.push(Box::new(crate::axi::Axi::new(
+                dir,
+                PathBuf::from(options.next().ok_or(Error("expected executable"))?),
+            )?)),
             "--fixture" => feeds.push(Box::new(Sample)),
             _ => return Err(Error("unknown source")),
         }

@@ -402,5 +402,6 @@ pub fn serve(dir: &Path, owner: &str) -> Result<()> {
     Ok(())
 }
 
+pub mod axi;
 pub mod demo;
 pub mod screens;

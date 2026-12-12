@@ -49,3 +49,7 @@ The original checkout cannot create `.git/index.lock`. Use `git --git-dir=target
 ## R2. local screen channels (0.06 h)
 
 `cargo test --test screens --locked` passed 2 of 2 process tests. `cargo test --workspace --locked` passed 57 with 0 failures and 0 ignored. Clippy passed with warnings denied. Start `target/debug/anteroom-core screens --dir DIR --fixture` and run `target/debug/anteroom --dir DIR list`. The sample cards and single account-level screen are fictional. Socket separation, wall time, claims, framing, cursor reload, reviewed text and multi-select submission run through the owner.
+
+## R3. Infinitary card reader and checked action (0.04 h)
+
+`AXI_FIXTURES="$HOME/handoffs/axi-fixtures" cargo test --test axi --test screens --test routes -- --include-ignored` passed 15 with 0 failures and 0 ignored. The external capture test is opt-in on other machines. It replayed one list and four full records through the fixture executable. The write fixture proved argument boundaries, the fresh version check, one launch on uncertainty and adapter receipt lookup. Clippy passed. No private capture is tracked. No installed vendor CLI or live service was used.

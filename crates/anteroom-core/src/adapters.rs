@@ -29,6 +29,15 @@ pub fn capability(manifest: &V, name: &str) -> Result<()> {
 
 /// Both arguments are fixed by the owning adapter. No request supplies argv.
 pub fn command_read(exe: &Path, args: &[&str], limit: usize, deadline: Duration) -> Result<V> {
+    let data = command_bytes(exe, args, limit, deadline)?;
+    parse(std::str::from_utf8(&data).map_err(|_| Error("stale"))?)
+}
+pub fn command_bytes(
+    exe: &Path,
+    args: &[&str],
+    limit: usize,
+    deadline: Duration,
+) -> Result<Vec<u8>> {
     require(exe.is_absolute(), "refused")?;
     let mut child = Command::new(exe)
         .args(args)
@@ -61,7 +70,7 @@ pub fn command_read(exe: &Path, args: &[&str], limit: usize, deadline: Duration)
     }
     let data = reader.join().map_err(|_| Error("stale"))??;
     require(data.len() <= limit, "stale")?;
-    parse(std::str::from_utf8(&data).map_err(|_| Error("stale"))?)
+    Ok(data)
 }
 
 pub fn render(card: &V) -> V {

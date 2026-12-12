@@ -1,0 +1,167 @@
+mod common;
+use anteroom_core::{V, delivery::Route, obj, parse};
+use anteroom_tracer::{Scratch, axi::Axi};
+use common::Server;
+use std::{
+    fs,
+    os::unix::fs::{PermissionsExt, symlink},
+    path::PathBuf,
+};
+fn fixture() -> (Scratch, PathBuf) {
+    let d = Scratch::new().unwrap();
+    let exe = d.0.join("axi");
+    fs::write(&exe, include_bytes!("fixtures/axi.cjs")).unwrap();
+    fs::set_permissions(&exe, fs::Permissions::from_mode(0o700)).unwrap();
+    (d, exe)
+}
+fn card() -> V {
+    obj!("id"=>"ticket","kind"=>"decision","version"=>"edition/one","title"=>"Pick a shade","body"=>"Review the sample",
+ "actions"=>vec![obj!("id"=>"save","label"=>"Save","recommended"=>true)],
+ "questions"=>vec![obj!("kind"=>"checkbox","name"=>"tags","options"=>"lime|mint"),obj!("kind"=>"text","name"=>"note")])
+}
+fn server(v: V) -> Server {
+    let (d, exe) = fixture();
+    fs::write(
+        d.0.join("list"),
+        r#"{"cards":[{"id":"ticket"}],"count":"1 of 1"}"#,
+    )
+    .unwrap();
+    fs::write(d.0.join("ticket.json"), v.to_string()).unwrap();
+    Server::start(d, &["--axi", exe.to_str().unwrap()])
+}
+fn row(s: &Server) -> String {
+    s.cli(&["list"], true)["items"].list()[0]["askId"]
+        .s()
+        .into()
+}
+fn acts(s: &Server) -> Vec<V> {
+    fs::read_to_string(s.0.0.join("calls"))
+        .unwrap()
+        .lines()
+        .map(|l| parse(l).unwrap())
+        .filter(|v| v.list()[1].s() == "act")
+        .collect()
+}
+#[test]
+fn checked_card() {
+    let s = server(card());
+    let id = row(&s);
+    let detail = s.cli(&["show", &id], true);
+    assert_eq!(detail["render"]["recommended"].s(), "save");
+    assert_eq!(detail["render"]["questions"].list().len(), 2);
+    let args = [
+        "answer",
+        &id,
+        "--action",
+        "save",
+        "--pick",
+        "tags=mint",
+        "--pick",
+        "tags=lime",
+        "--text",
+        "note=a b; $(ignored)",
+    ];
+    let result = s.cli(&args, true);
+    assert_eq!(result["level"].s(), "rung");
+    let op = result["operationId"].s();
+    let a = Axi::new(&s.0.0, s.0.0.join("axi")).unwrap();
+    assert_eq!(a.lookup(op).unwrap()["level"].s(), "rung");
+    s.cli(&args, false);
+    let effects = acts(&s);
+    assert_eq!(effects.len(), 1);
+    assert_eq!(effects[0],parse(r#"["card","act","ticket","save","--version","edition/one","--answer","note=a b; $(ignored)","--answer","tags=mint","--answer","tags=lime"]"#).unwrap());
+}
+#[test]
+fn versions_and_failures() {
+    let s = server(card().without("version"));
+    let id = row(&s);
+    assert!(s.cli(&["show", &id], true)["render"]["openInSource"].yes());
+    s.cli(&["decide", &id, "save"], false);
+    let path = s.0.0.join("ticket.json");
+    fs::write(&path, card().with("questions", vec![]).to_string()).unwrap();
+    let next = row(&s);
+    assert_ne!(next, id);
+    s.cli(&["decide", &id, "save"], false);
+    fs::write(&path, "{}").unwrap();
+    let stale = s.cli(&["list"], true);
+    let item = &stale["items"].list()[0];
+    assert_eq!(item["freshness"].s(), "stale");
+    assert_eq!(item["askId"].s(), next);
+    fs::write(&path, card().with("questions", vec![]).to_string()).unwrap();
+    fs::write(s.0.0.join("fail"), "").unwrap();
+    let lost = s.cli(&["decide", &next, "save"], false);
+    assert_eq!(lost["error"].s(), "unknown");
+    assert_eq!(
+        s.rpc(
+            "read.sock",
+            obj!("op"=>"receipt","id"=>&lost["operationId"])
+        )["error"]
+            .s(),
+        "unknown"
+    );
+    s.cli(&["decide", &next, "save"], false);
+    assert_eq!(acts(&s).len(), 1);
+}
+#[test]
+#[ignore = "requires an external directory of local captures"]
+fn captured_outputs() {
+    let dir = PathBuf::from(std::env::var_os("AXI_FIXTURES").expect("AXI_FIXTURES"));
+    let (d, exe) = fixture();
+    symlink(&dir, d.0.join("capture")).unwrap();
+    let a = Axi::new(&d.0, exe).unwrap();
+    assert_eq!(a.list().unwrap().len(), 15);
+    let mut counts = [0; 3];
+    for entry in fs::read_dir(&dir).unwrap() {
+        let entry = entry.unwrap();
+        let name = entry.file_name();
+        let name = name.to_str().unwrap();
+        if !name.starts_with("card-show-") || !name.ends_with(".json") {
+            continue;
+        }
+        let raw = parse(&fs::read_to_string(entry.path()).unwrap()).unwrap();
+        let v = a.show(raw["id"].s()).unwrap();
+        assert!(v == raw);
+        let mapped = anteroom_tracer::axi::map_card(&v).unwrap();
+        assert!(anteroom_core::adapters::render(&mapped)["openInSource"].yes());
+        counts[0] += 1;
+        counts[1] += usize::from(!raw.has("version"));
+        counts[2] += usize::from(!mapped["questions"].list().is_empty());
+    }
+    assert_eq!(counts, [4, 3, 1]);
+    assert_eq!(
+        fs::read_to_string(d.0.join("calls"))
+            .unwrap()
+            .lines()
+            .count(),
+        5
+    );
+}
+
+#[test]
+fn reread_before_launch() {
+    let s = server(card().with("questions", vec![]));
+    let id = row(&s);
+    let d = s.cli(&["show", &id], true);
+    let a = &d["ask"];
+    let request = obj!("version"=>1,"operationId"=>"checked-once","channel"=>"decision",
+ "caller"=>obj!("kind"=>"screen","deviceId"=>"local-screen"),
+ "target"=>obj!("key"=>&d["key"],"askId"=>&id[..],"revision"=>&a["revision"],"expiresAt"=>&a["expiresAt"]),
+ "decision"=>obj!("scope"=>"one-shot","choice"=>"save"));
+    fs::write(
+        s.0.0.join("ticket.json"),
+        card()
+            .with("questions", vec![])
+            .with("version", "edition/two")
+            .to_string(),
+    )
+    .unwrap();
+    let response = s.rpc(
+        "decision.sock",
+        obj!("op"=>"decide","body"=>request.to_string()),
+    );
+    assert_eq!(response["error"].s(), "superseded");
+    assert!(acts(&s).is_empty());
+    fs::write(s.0.0.join("list"), r#"{"cards":[],"count":"0 of 1"}"#).unwrap();
+    let snap = s.cli(&["list"], true);
+    assert_eq!(snap["items"].list()[0]["freshness"].s(), "stale");
+}
