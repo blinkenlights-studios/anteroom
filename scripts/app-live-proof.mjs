@@ -1,0 +1,153 @@
+// Run from app-live-demo.sh --proof only. Chrome talks over private pipes.
+import assert from 'node:assert/strict';
+import { execFileSync, spawn } from 'node:child_process';
+import { once } from 'node:events';
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { createInterface } from 'node:readline';
+import { setTimeout as delay } from 'node:timers/promises';
+
+const dir = process.argv[2];
+const cli = (...args) => JSON.parse(execFileSync((process.env.CARGO_TARGET_DIR || 'target')+'/debug/anteroom',
+  ['--dir',dir,...args], {encoding:'utf8'}));
+const bridge = spawn(process.execPath,['scripts/app-live.mjs',dir],{stdio:['ignore','pipe','inherit']});
+let chrome;
+try {
+  const [launch] = await once(createInterface({input:bridge.stdout}),'line');
+  const {origin,hash} = new URL(launch);
+  const post = (body, authorization, from = origin) => fetch(origin+'/api', {
+    method:'POST', headers:{origin:from, authorization, 'content-type':'application/json'}, body:JSON.stringify(body)
+  });
+  const auth = 'Bearer '+hash.slice(1);
+  assert.equal((await post({op:'view'},'')).status,403);
+  assert.equal((await post({op:'view'},auth,'null')).status,403);
+  assert.equal((await fetch(origin+'/bindings/crew')).status,403);
+  const {ok:view} = await (await post({op:'view'},auth)).json();
+  assert.doesNotMatch(JSON.stringify(view),/"(binding|route|returnPath|turn|retryAt|task|session)"/);
+  const card = view.items.find(row => row.key.object === 'map');
+  assert.equal((await (await post({op:'decide',key:card.key,revision:card.revision,
+    offerHash:'changed',choice:'share',operationId:'outdated'},auth)).json()).error, 'superseded');
+
+  chrome = spawn('/usr/bin/google-chrome', ['--headless','--remote-debugging-pipe','--disable-background-networking',
+    '--no-first-run','--disable-component-update','--user-data-dir='+dir+'/chrome',
+    ...(process.env.CHROME_NO_SANDBOX === '1' ? ['--no-sandbox'] : [])],
+    {stdio:['ignore','ignore','ignore','pipe','pipe'],env:{...process.env, HOME:dir}});
+  let seq = 0, sessionId, buffer = '';
+  const requests = new Map();
+  chrome.stdio[4].setEncoding('utf8').on('data', chunk => {
+    const parts = (buffer+chunk).split('\0');
+    buffer = parts.pop();
+    for (const part of parts) {
+      const message = JSON.parse(part);
+      if (message.method === 'Fetch.requestPaused') forward(message.params);
+      requests.get(message.id)?.(message);
+      requests.delete(message.id);
+      if (message.method === 'Runtime.exceptionThrown')
+        console.error(message.params.exceptionDetails.exception.description);
+    }
+  });
+  async function cdp(method,params) {
+    const id = ++seq;
+    const result = new Promise(resolve => requests.set(id,resolve));
+    chrome.stdio[3].write(JSON.stringify({id,sessionId,method,params})+'\0');
+    const timeout = setTimeout(() => requests.get(id)?.({error:'Chrome did not respond'}),10000);
+    const reply = await result;
+    clearTimeout(timeout);
+    assert(!reply.error,JSON.stringify(reply.error));
+    return reply.result;
+  }
+  // Some build sandboxes deny sockets to Chrome. Relay only this launch's
+  // loopback requests, including the page's actual Origin and token headers.
+  async function forward({requestId,request}) {
+    assert.equal(new URL(request.url).origin,origin);
+    const response = await fetch(request.url,{method:request.method,headers:request.headers,
+      body:request.postData,redirect:'error'});
+    await cdp('Fetch.fulfillRequest',{requestId,responseCode:response.status,
+      responseHeaders:[...response.headers].map(([name,value]) => ({name,value})),
+      body:Buffer.from(await response.arrayBuffer()).toString('base64')});
+  }
+  const {targetId} = await cdp('Target.createTarget',{url:'about:blank'});
+  ({sessionId} = await cdp('Target.attachToTarget',{targetId,flatten:true}));
+  await cdp('Runtime.enable');
+  await cdp('Emulation.setDeviceMetricsOverride',{width:1440,height:950,deviceScaleFactor:1,mobile:false});
+  const evaluate = async expression => {
+    const r = await cdp('Runtime.evaluate',{expression,returnByValue:true});
+    assert(!r.exceptionDetails,r.exceptionDetails?.exception?.description);
+    return r.result.value;
+  };
+  const query = css => `document.querySelector(${JSON.stringify('.mac '+css)})`;
+  const click = (action,key) => evaluate(query(`[data-action="${action}"]`+(key ? `[data-key="${key}"]` : ''))+'.click()');
+  async function wait(expression) {
+    for (let i = 0; i < 100; i++) {
+      if (await evaluate(expression)) return;
+      await delay(80);
+    }
+    assert.fail('Timed out waiting for '+expression+'\n'+await evaluate('document.querySelector(".stage")?.innerText'));
+  }
+  const shots = '.proto/live-shots';
+  mkdirSync(shots,{recursive:true});
+  async function capture(name) {
+    const {data} = await cdp('Page.captureScreenshot',{format:'png'});
+    writeFileSync(`${shots}/${name}.png`,Buffer.from(data,'base64'));
+  }
+
+  if (process.env.CHROME_LOOPBACK_RELAY === '1')
+    await cdp('Fetch.enable',{patterns:[{urlPattern:origin+'/*'}]});
+  await cdp('Page.navigate',{url:launch});
+  await wait('!!'+query('.chiefname'));
+  assert.equal(await evaluate(query('.navcount')+'.textContent'),'2');
+  await capture('home');
+  await click('note');
+  await wait(query('.detail p')+'?.textContent.includes("Light rain")');
+  assert.equal(await evaluate(query('.detail .actions')+' === null'),true);
+  await click('go','inbox');
+  await click('page','1');
+  await click('layout','List');
+  assert.equal(await evaluate(query('.row.active .row-title')+'.textContent'),'Share the route map?');
+  await click('layout','Stack');
+  assert.equal(await evaluate(query('.detail h2')+'.textContent'),'Share the route map?');
+  await click('page','-1');
+  await capture('inbox');
+  await evaluate('document.querySelector("[data-mode=phone]").click()');
+  assert(await evaluate('document.querySelector(".phone .detail textarea").clientWidth > 0'));
+  await capture('phone');
+  await evaluate('document.querySelector("[data-mode=mac]").click()');
+  await click('goal','atlas');
+  await wait('!!'+query('[data-message="bridge"] .urgent'));
+  await click('jump','finding');
+  assert.equal(await evaluate('document.activeElement.dataset.message'),'finding');
+  await evaluate('document.activeElement.blur()');
+  await capture('thread');
+  await click('ask');
+  const text = '  Take the north trail.\nMeet at the café at 9.  ';
+  await evaluate(query('textarea')+'.focus()');
+  await cdp('Input.insertText',{text});
+  await click('layout','List');
+  assert.equal(await evaluate(query('textarea')+'.value'),text);
+  await capture('list');
+  await click('review');
+  assert.equal(await evaluate(query('.answer strong')+'.textContent'),text);
+  await click('confirm');
+  await wait('!!'+query('.report p'));
+  assert.equal(await evaluate(query('.report p')+'.textContent'),text);
+  await capture('answered');
+  const thread = cli('agent','--binding',dir+'/bindings/crew','read_thread','{"goalId":"atlas"}');
+  assert.equal(thread.messages.find(e => e.message.id === 'choose').presidentAnswer,text);
+  assert.equal(thread.messages.find(e => e.message.id === 'trail').answer,'finding');
+  assert.equal(thread.messages.find(e => e.message.id === 'bridge').delivery,'blocked');
+  await wait(query('[data-message="bridge"]')+'.innerText.includes("picked up")');
+  await click('go','inbox');
+  await click('choose','hold');
+  await click('confirm');
+  await wait(query('.notice')+'?.innerText.includes("rung")');
+  const actions = readFileSync(dir+'/calls','utf8').trim().split('\n').map(JSON.parse).filter(a => a[1] === 'act');
+  assert.deepEqual(actions,[['card','act','map','hold','--version','edition/1']]);
+  await cdp('Page.navigate',{url:origin+'/mock#cockpit'});
+  await wait('!!document.querySelector(".mock-page .mac [aria-current=page][data-key=cockpit]")');
+  console.log('Chrome passed. Exact presidentAnswer, pickup on poll and one versioned fake card action verified.');
+} finally {
+  if (chrome && chrome.exitCode === null && chrome.signalCode === null) {
+    chrome.kill();
+    await once(chrome,'exit');
+  }
+  bridge.kill();
+}
