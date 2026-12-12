@@ -33,6 +33,10 @@ if (!captured && card === 'say' && args.length === 3 && id === '--json') {
     const changes = (cursor === after ? [] : [{cursor,channel:'inf:event',at:'2026-01-01T00:00:00Z',summary:'ignored'}]).filter(keep);
     process.stdout.write(JSON.stringify({cursor,changes,...(after && after !== cursor ? {reloaded:true} : {})}));
   }
+} else if (args.join(' ') === 'project list --json') {
+  process.stdout.write('{"count":"1 of 1","projects":[{"key":"T","name":"Trails"}]}');
+} else if (args.join(' ') === 'task crewmate T-1 --json') {
+  process.stdout.write('{"key":"T-1","lines":[]}');
 } else if (card === 'task' && op === 'list') {
   process.stdout.write(fs.existsSync(here('tasks')) ? fs.readFileSync(here('tasks')) : '{"tasks":[],"count":"0 tasks"}');
 } else if (card !== 'card') process.exit(1);

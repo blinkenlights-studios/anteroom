@@ -37,3 +37,7 @@ Check channel separation, caller identity and refusal of requests that cross cha
 ## Related contracts
 
 [Decision channel](decision-channel.md), [adapter capabilities](adapter-capabilities.md).
+
+## Read-only desktop owner
+
+With a roster in read-only mode the screen can still read the roster, questions and historical threads. The roster response includes `readOnly`. Do not publish bindings, accept agent calls, dispatch pending work or accept decisions in this mode. A restart into read-only mode must preserve the previous thread and leave the agent listener unreachable. The [work view](snapshot-and-cursor.md#desktop-work-view) is read-only in every mode.

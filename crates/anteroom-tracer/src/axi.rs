@@ -1,16 +1,22 @@
 //! Infinitary command reader. No shell or user-supplied executable from a frame.
 use super::*;
+pub(crate) mod work;
 use crate::screens::{Feed, publish};
 use anteroom_core::{
     adapters::{command_bytes, command_read, render},
     intake::valid_id,
 };
 use std::collections::{BTreeSet, HashSet};
+use std::sync::Arc;
 
 const NAME: &str = "infinitary";
 const DEADLINE: Duration = Duration::from_secs(5);
 // Each card's last full record, valid only after a complete read.
-type Known = BTreeMap<String, V>;
+#[derive(Default)]
+struct Known {
+    cards: BTreeMap<String, V>,
+    order: Vec<String>,
+}
 pub struct Axi {
     path: PathBuf,
     receipts: Store,
@@ -19,6 +25,7 @@ pub struct Axi {
     last_full: Instant,
     last_check: Instant,
     known: Option<Known>,
+    projects: Arc<V>,
 }
 impl Axi {
     pub fn new(dir: &Path, path: PathBuf) -> Result<Self> {
@@ -33,6 +40,7 @@ impl Axi {
             last_full: Instant::now(),
             last_check: Instant::now(),
             known: None,
+            projects: Arc::default(),
             receipts: Store::open(&dir.join("axi-receipts"))?,
         })
     }
@@ -173,7 +181,6 @@ const WATCH_LIMIT: usize = 16 * LIMIT;
 #[derive(Default)]
 struct Plan {
     full: bool,
-    tasks: bool,
     show: BTreeSet<String>,
     rows: Option<Vec<(String, Option<String>)>>,
 }
@@ -204,7 +211,7 @@ impl Plan {
             }
             // Not requested, but harmless if a door sends them.
             "inf:computers:resources" | "inf:quota" => {}
-            "inf:tasks" | "inf:tasks:delta" | "inf:event" => self.tasks = true,
+            "inf:tasks" | "inf:tasks:delta" | "inf:event" => {}
             _ => self.full = true,
         }
     }
@@ -263,16 +270,13 @@ pub(crate) fn tasks(path: &Path) -> Result<Vec<V>> {
             }),
         "stale",
     )?;
-    Ok(rows
-        .iter()
-        .map(|t| obj!("key"=>&t["key"],"lane"=>&t["lane"]))
-        .collect())
+    Ok(rows.clone())
 }
 struct Batch {
     stats: V,
     known: Known,
     cards: Option<Vec<V>>,
-    tasks: Option<Vec<V>>,
+    projects: Option<Result<(i64, Vec<V>)>>,
     full: bool,
     shows: i64,
 }
@@ -291,6 +295,8 @@ impl Axi {
         first: bool,
         check: Check,
         known: Option<Known>,
+        previous: &V,
+        last_check: Instant,
     ) -> Result<Batch> {
         let (stats, plan) = match watch_plan(path, after, first) {
             Ok((w, plan)) => (w.with("mode", "watch"), plan),
@@ -309,7 +315,7 @@ impl Axi {
                 let mut reshow = plan.show;
                 let listed = if let Some(rows) = plan.rows {
                     for (id, version) in &rows {
-                        let same = known.get(id).is_some_and(|raw| {
+                        let same = known.cards.get(id).is_some_and(|raw| {
                             version.as_deref().is_some_and(|v| raw["version"].s() == v)
                         });
                         if !same {
@@ -317,23 +323,36 @@ impl Axi {
                         }
                     }
                     Some(rows.into_iter().map(|(id, _)| id).collect())
-                } else if check == Check::List || reshow.iter().any(|id| !known.contains_key(id)) {
+                } else if check == Check::List
+                    || reshow.iter().any(|id| !known.cards.contains_key(id))
+                {
                     Some(Self::card_ids(path)?)
                 } else {
                     None
                 };
                 (known, reshow, listed)
             }
-            _ => (Known::new(), BTreeSet::new(), Some(Self::card_ids(path)?)),
+            _ => (
+                Known::default(),
+                BTreeSet::new(),
+                Some(Self::card_ids(path)?),
+            ),
         };
         let mut known = known;
         let mut changed = full;
         if let Some(ids) = listed {
-            let ids: BTreeSet<String> = ids.into_iter().collect();
-            let before = known.len();
-            known.retain(|id, _| ids.contains(id));
-            changed |= known.len() != before;
-            reshow.extend(ids.iter().filter(|id| !known.contains_key(*id)).cloned());
+            changed |= known.order != ids;
+            known.order = ids;
+            let ids: BTreeSet<_> = known.order.iter().collect();
+            require(ids.len() == known.order.len(), "stale")?;
+            known.cards.retain(|id, _| ids.contains(id));
+            reshow.extend(
+                known
+                    .order
+                    .iter()
+                    .filter(|id| !known.cards.contains_key(*id))
+                    .cloned(),
+            );
             // A thread push can name a card that has since closed.
             reshow.retain(|id| ids.contains(id));
         }
@@ -343,25 +362,28 @@ impl Axi {
             require(start.elapsed() < Duration::from_secs(25), "stale")?;
             let raw = Self::show_card(path, &id)?;
             shows += 1;
-            changed |= known.get(&id) != Some(&raw);
-            known.insert(id, raw);
+            changed |= known.cards.get(&id) != Some(&raw);
+            known.cards.insert(id, raw);
         }
         let cards = if changed {
-            let open = known.values().filter(|raw| open(raw));
+            let open = known.cards.values().filter(|raw| open(raw));
             Some(open.map(map_card).collect::<Result<Vec<_>>>()?)
         } else {
             None
         };
-        let tasks = if full || plan.tasks || check != Check::Watch {
-            Some(tasks(path)?)
-        } else {
-            None
-        };
+        let refresh = first
+            || last_check.elapsed() >= Duration::from_secs(60)
+            || stats["changes"].n() > 0
+            || stats["reloaded"].yes();
+        let projects = refresh.then(|| {
+            let rows = tasks(path)?;
+            Ok((rows.len() as i64, work::projects(path, &rows, previous)?))
+        });
         Ok(Batch {
             stats,
             known,
             cards,
-            tasks,
+            projects,
             full,
             shows,
         })
@@ -369,12 +391,39 @@ impl Axi {
     fn apply(&mut self, c: &mut Core, b: Batch) -> Result<()> {
         let old = c.db.get("axi-watch")?;
         let mut count = old["tasks"].n();
-        if let Some(cards) = b.cards {
-            publish(c, NAME, cards)?;
-        }
-        if let Some(rows) = b.tasks {
-            count = rows.len() as i64;
-            c.db.put("axi-tasks", &rows.into())?;
+        if b.cards.is_some() || b.projects.is_some() {
+            let mut view = work::stored(c)?;
+            if let Some(cards) = b.cards {
+                let display: Vec<_> = b
+                    .known
+                    .order
+                    .iter()
+                    .map(|id| &b.known.cards[id])
+                    .filter(|raw| open(raw))
+                    .map(work::card)
+                    .collect();
+                let chief = display
+                    .iter()
+                    .find(|card| card["from"].s() == "your first mate")
+                    .map(|card| card["id"].clone())
+                    .unwrap_or_default();
+                view = view.with("cards", display).with("chiefCardId", chief);
+                publish(c, NAME, cards)?;
+            }
+            if let Some(projects) = b.projects {
+                self.last_check = Instant::now();
+                view = match projects {
+                    Ok((n, rows)) => {
+                        count = n;
+                        self.projects = Arc::new(rows.into());
+                        view.with("projects", self.projects.as_ref())
+                            .with("freshness", "fresh")
+                    }
+                    Err(_) => view.with("freshness", "stale"),
+                };
+            }
+            check("work", &view)?;
+            c.db.put("axi-work", &view)?;
         }
         if b.full {
             self.last_full = Instant::now();
@@ -382,7 +431,7 @@ impl Axi {
         self.known = Some(b.known);
         let reloads = old["reloads"].n().max(0) + i64::from(b.stats["reloaded"].yes());
         if b.stats["mode"].s() == "poll" {
-            self.retry = Instant::now() + Duration::from_secs(2);
+            self.retry = Instant::now() + Duration::from_secs(60);
         }
         let total = old["totalChanges"].n().max(0) + b.stats["changes"].n();
         let stats = b
@@ -408,7 +457,16 @@ impl Feed for Axi {
         }
         self.known = None;
         let cursor = c.db.get("axi-watch")?["cursor"].s().to_owned();
-        let b = Self::batch(&self.path, &cursor, true, Check::Full, None)?;
+        self.projects = Arc::new(work::screen(c)?["projects"].clone());
+        let b = Self::batch(
+            &self.path,
+            &cursor,
+            true,
+            Check::Full,
+            None,
+            &self.projects,
+            self.last_check,
+        )?;
         self.apply(c, b)
     }
     fn prepare(&mut self, r: &V) -> Result<()> {
@@ -474,24 +532,31 @@ impl Feed for Axi {
         if Instant::now() >= self.retry {
             let path = self.path.clone();
             let last = c.db.get("axi-watch")?;
-            // Reload everything when unsure. Otherwise confirm the list twice a minute.
+            // Reload everything when unsure. Otherwise confirm quiet lists once a minute.
             let check = if self.last_full.elapsed() >= Duration::from_secs(300)
                 || c.health(NAME).is_err()
                 || last["mode"].s() == "poll"
             {
                 Check::Full
-            } else if self.last_check.elapsed() >= Duration::from_secs(30) {
+            } else if self.last_check.elapsed() >= Duration::from_secs(60) {
                 Check::List
             } else {
                 Check::Watch
             };
-            if check != Check::Watch {
-                self.last_check = Instant::now();
-            }
             // A failed batch loses the cache, so the next one reads everything.
             let known = self.known.take();
+            let previous = self.projects.clone();
+            let last_check = self.last_check;
             self.worker = Some(thread::spawn(move || {
-                Self::batch(&path, last["cursor"].s(), false, check, known)
+                Self::batch(
+                    &path,
+                    last["cursor"].s(),
+                    false,
+                    check,
+                    known,
+                    &previous,
+                    last_check,
+                )
             }));
         }
         Ok(())

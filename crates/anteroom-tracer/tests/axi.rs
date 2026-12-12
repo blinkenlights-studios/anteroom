@@ -379,7 +379,7 @@ fn live_script_only_reads_and_redacts() {
     for line in calls.lines() {
         let v = parse(line).unwrap();
         assert!(
-            matches!(v.list()[0].s(), "watch" | "card" | "task")
+            matches!(v.list()[0].s(), "watch" | "card" | "task" | "project")
                 && !matches!(v.list()[1].s(), "act" | "steer")
         );
     }
@@ -443,7 +443,7 @@ fn watch_counts_noise_without_rereading_cards() {
         batch("mixed", vec![resources, cards_push(&[("ticket", "two")])]),
     );
     assert_ne!(row(&s), original);
-    assert_eq!(counts(&s), [1, 2, 1]);
+    assert_eq!(counts(&s), [1, 2, 2]);
     // A push without its whole payload cannot say which card moved.
     wake(
         &s,
@@ -452,7 +452,7 @@ fn watch_counts_noise_without_rereading_cards() {
             vec![obj!("channel"=>"inf:cards","summary"=>"[{\"id\"")],
         ),
     );
-    assert_eq!(counts(&s), [2, 3, 2]);
+    assert_eq!(counts(&s), [2, 3, 3]);
 }
 
 fn list_cards(dir: &std::path::Path, ids: &[&str]) {
@@ -531,10 +531,10 @@ fn shows_only_changed_cards() {
         [
             [1, 3, 1],
             [1, 3, 1],
-            [1, 4, 1],
-            [1, 5, 1],
-            [1, 6, 1],
-            [2, 8, 2]
+            [1, 4, 2],
+            [1, 5, 3],
+            [1, 6, 4],
+            [2, 8, 5]
         ]
     );
     assert_eq!(
@@ -616,4 +616,117 @@ fn live_hermes_lists_then_sends_once_with_pickup() {
         }
     }
     assert!(!dir.0.join("calls").exists());
+}
+
+#[test]
+fn work_is_read_only_and_shows_only_changed_tasks() {
+    let d = Scratch::new().unwrap();
+    let exe = d.0.join("axi");
+    fs::write(&exe, include_bytes!("fixtures/work-axi.cjs")).unwrap();
+    fs::set_permissions(&exe, fs::Permissions::from_mode(0o700)).unwrap();
+    let file = d.0.join("work.json");
+    let mut data: serde_json::Value =
+        serde_json::from_str(include_str!("fixtures/work.json")).unwrap();
+    for n in 10..19 {
+        let mut done = data["tasks"][3].clone();
+        done["key"] = format!("CAMP-{n}").into();
+        data["tasks"].as_array_mut().unwrap().push(done);
+    }
+    fs::write(&file, data.to_string()).unwrap();
+    let s = Server::start(d, &["--axi", exe.to_str().unwrap(), "--read-only"]);
+    let read = || {
+        let response = s.rpc("read.sock", obj!("op"=>"work"));
+        assert!(response.has("ok"), "{response}");
+        anteroom_core::check("work", &response["ok"]).unwrap();
+        response["ok"].clone()
+    };
+    let work = read();
+    assert_eq!(
+        s.rpc("decision.sock", obj!("op"=>"work"))["error"].s(),
+        "refused"
+    );
+    assert_eq!(work["freshness"].s(), "fresh");
+    assert_eq!(work["chiefCardId"].s(), "weather");
+    assert_eq!(work["cards"].list()[1]["from"].s(), "RIDGE-14");
+    assert!(
+        work["cards"].list()[1]["thread"]
+            .s()
+            .contains("meeting point")
+    );
+    assert!(!work.to_string().contains("not-for-display"));
+    let project = |w: &V, key: &str| {
+        w["projects"]
+            .list()
+            .iter()
+            .find(|p| p["key"].s() == key)
+            .unwrap()
+            .clone()
+    };
+    let ridge = project(&work, "RIDGE");
+    assert_eq!(ridge["name"].s(), "Ridge walk");
+    assert_eq!(ridge["counts"]["waiting"].n(), 1);
+    let task = &ridge["tasks"].list()[0];
+    assert_eq!(task["lines"].list()[0]["kind"].s(), "report");
+    assert_eq!(ridge["latestAt"], task["lines"].list()[0]["at"]);
+    assert!(task["outcome"].s().contains("two miles"));
+    let camp = project(&work, "CAMP");
+    assert_eq!(camp["counts"]["queued"].n(), 1);
+    assert_eq!(camp["counts"]["done"].n(), 10);
+    assert_eq!(camp["tasks"].list().len(), 9);
+    let log = || fs::read_to_string(s.0.0.join("calls")).unwrap();
+    let reads = || {
+        let calls = log();
+        [
+            "project\",\"list",
+            "task\",\"list",
+            "task\",\"show",
+            "task\",\"crewmate",
+        ]
+        .map(|pair| calls.matches(pair).count())
+    };
+    let push = |data: &mut serde_json::Value, cursor: &str| {
+        data["cursor"] = cursor.into();
+        data["changes"] =
+            serde_json::json!([{"channel":"inf:cards:thread","payload":{"cardId":"map"}}]);
+        let tmp = file.with_extension("tmp");
+        fs::write(&tmp, data.to_string()).unwrap();
+        fs::rename(tmp, &file).unwrap();
+        for _ in 0..150 {
+            if log().contains(&format!("\"--after\",\"{cursor}\"")) {
+                return;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(40));
+        }
+        panic!("no refresh")
+    };
+    assert_eq!(read(), work);
+    assert_eq!(reads(), [1, 1, 11, 11]);
+    push(&mut data, "same");
+    assert_eq!(reads(), [2, 2, 11, 11]);
+    data["tasks"][0]["activity"] = "idle".into();
+    data["tasks"][0]["goal"] = "Changed goal".into();
+    data["cards"][1]["thread"] = "New reply".into();
+    push(&mut data, "changed");
+    assert_eq!(reads(), [3, 3, 12, 12]);
+    let changed = read();
+    assert_eq!(
+        project(&changed, "RIDGE")["tasks"].list()[0]["goal"].s(),
+        "Changed goal"
+    );
+    assert_eq!(changed["cards"].list()[1]["thread"].s(), "New reply");
+    data["projects"][1]["key"] = "RIDGE".into();
+    push(&mut data, "broken");
+    let stale = read();
+    assert_eq!(stale["freshness"].s(), "stale");
+    assert_eq!(stale["projects"], changed["projects"]);
+    for line in log().lines() {
+        let args = parse(line).unwrap();
+        assert!(matches!(
+            (args.list()[0].s(), args.list()[1].s()),
+            ("watch", _)
+                | ("task", "list" | "show" | "crewmate")
+                | ("card", "show" | "list")
+                | ("project", "list")
+        ));
+    }
 }

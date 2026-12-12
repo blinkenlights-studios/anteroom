@@ -118,6 +118,11 @@ fn through_anteroom() {
     assert_eq!(delivered, reply["message"]);
     let t = crew.call("read_thread", goal.clone());
     assert_eq!(t["messages"][0]["answer"], "finding");
+    // A queue receipt remains true even when the screen can show a later reply.
+    let screen = s.rpc("read.sock", thread.clone());
+    let request = &screen["ok"]["messages"].list()[0];
+    assert_eq!(request["delivery"].s(), "queued");
+    assert!(request["answered"].yes());
     assert_eq!(t["messages"][0]["answered"], true);
     assert_eq!(t["messages"][0]["answerId"], "finding");
     assert_eq!(t["messages"][0]["answerBody"], reply["message"]["body"]);
@@ -203,5 +208,30 @@ fn through_anteroom() {
     assert_eq!(gateway.join().unwrap(), 1);
     println!(
         "6. The asker read the reviewed answer. Both caps held. One Hermes prompt and one steer total."
+    );
+}
+
+#[test]
+fn read_only_restart_preserves_threads_without_agent_access() {
+    let mut s = Server::start(Scratch::new().unwrap(), &["--agents", ROSTER]);
+    let mut crew = Mcp::open(&s, "crew");
+    assert_eq!(
+        crew.call("ask_president", words("check"))["delivery"],
+        "inbox"
+    );
+    let thread = obj!("op"=>"thread","goalId"=>"atlas");
+    let before = s.rpc("read.sock", thread.clone());
+    s.restart(&["--agents", ROSTER, "--read-only"]);
+    assert!(s.rpc("read.sock", obj!("op"=>"roster"))["ok"]["readOnly"].yes());
+    assert!(std::os::unix::net::UnixStream::connect(s.0.0.join("agent.sock")).is_err());
+    assert!(!s.0.0.join("bindings/crew").exists());
+    assert_eq!(
+        s.cli(&["answer", "urgent-check", "--text", "test"], false)["error"].s(),
+        "refused"
+    );
+    assert_eq!(s.rpc("read.sock", thread), before);
+    assert_eq!(
+        s.rpc("read.sock", obj!("op"=>"work"))["error"].s(),
+        "refused"
     );
 }

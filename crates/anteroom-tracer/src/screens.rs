@@ -189,7 +189,7 @@ impl Screens {
                 "roster" | "thread" => {
                     let roster = &self.broker.as_ref().ok_or(Error("refused"))?.roster;
                     if op == "roster" {
-                        Ok(roster.screen_roster())
+                        Ok(roster.screen_roster().with("readOnly", self.read_only))
                     } else {
                         c.screen_thread(roster, msg["goalId"].s())
                     }
@@ -200,6 +200,7 @@ impl Screens {
                     }
                     c.snapshot(&crate::screens::now()?)
                 }
+                "work" if self.feeds.contains_key("infinitary") => crate::axi::work::screen(c),
                 "watch" if self.feeds.contains_key("infinitary") => {
                     let mut stats = c.db.get("axi-watch")?.without("cursor");
                     if stats == V::Null {
@@ -434,10 +435,7 @@ pub fn run(dir: &Path, args: &[String]) -> Result<()> {
             _ => return Err(Error("unknown source")),
         }
     }
-    require(
-        !read_only || (!enabled && config.is_none()),
-        "conflicting modes",
-    )?;
+    require(!read_only || !enabled, "conflicting modes")?;
     if let Some(path) = jar {
         hermes = Some(hermes.ok_or(Error("expected --hermes"))?.with_jar(path)?);
     }
@@ -468,7 +466,7 @@ pub fn run(dir: &Path, args: &[String]) -> Result<()> {
         }
     }
     let mut roles = vec!["read", "decision"];
-    if state.broker.is_some() {
+    if !read_only && state.broker.is_some() {
         roles.push("agent");
     }
     let server = Arc::new(Mutex::new(state));
@@ -487,7 +485,7 @@ pub fn run(dir: &Path, args: &[String]) -> Result<()> {
     }
     {
         let mut state = server.lock().map_err(|_| Error("owner offline"))?;
-        if let Some(broker) = &mut state.broker {
+        if !read_only && let Some(broker) = &mut state.broker {
             broker.publish(dir)?;
         }
         state.ready = true;
@@ -506,7 +504,7 @@ pub fn run(dir: &Path, args: &[String]) -> Result<()> {
                 let _ = core.reader_lost(name);
             }
         }
-        if let Some(b) = broker {
+        if !read_only && let Some(b) = broker {
             let _ = b.tick(core, feeds);
         }
     }

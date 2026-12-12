@@ -84,7 +84,7 @@ fn run(args: &[String]) -> Result<V> {
         return anteroom_tracer::broker::Client::open(dir, Path::new(path))?
             .call(tool, &parse(args)?);
     }
-    if matches!(command.as_str(), "watch" | "sources") && rest.is_empty() {
+    if matches!(command.as_str(), "watch" | "sources" | "work") && rest.is_empty() {
         return call(dir, "read", &obj!("op"=>command.as_str()));
     }
     if command == "ready" {
