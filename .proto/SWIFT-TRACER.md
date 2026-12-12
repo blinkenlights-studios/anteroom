@@ -61,3 +61,8 @@ Only fictional adapters ran. The Swift client talked to the Rust handlers throug
 The Swift build, five Swift tests, local signature verification, 57 shared-core tests, four native Rust tests, Clippy, ShellCheck and schema and flow checks passed. The environment denied the Nix daemon and nested SwiftPM sandbox. Checks used the cached Nix shell toolchain and `--disable-sandbox` for SwiftPM.
 
 The sandbox denied named socket listeners. The remaining tracer integration tests compiled but were not run to completion. The session had zero displays and a minimal signed SwiftUI bundle also aborted before launch. The [captures](swift-shots/) are offscreen SwiftUI views. Verify normal bundle launch, frame restoration, menu bar, banner delivery, microphone recognition and audible playback on the operator’s Mac. No live provider run was attempted.
+
+## Live Mac run (admiral, 2026-12-12 15:24)
+
+- `apps/mac-tracer/run.sh` on the real Infinitary profile, actions on, private dir `anteroom-tracer/mac`. Seen by the President: Agents opens on the first mate with its newest card as the summary, ANT project with real tasks and crew lines, Live call, New task, Inbox, Cockpit, Panels, More, Directory, search and bell present.
+- Gaps seen: the window opened tiny (about 108x108) and a resize did not show it to the admiral; Hold to talk showed "Speech recognition stopped. Try again or type."; no action was sent yet.
