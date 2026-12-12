@@ -1,0 +1,10 @@
+{
+  "version": 1,
+  "freshness": "fresh",
+  "projects": [],
+  "chiefCardId": null,
+  "cards": [{
+    "id": "map", "kind": "decision", "from": "WALK-1", "title": "Share map?",
+    "body": "Check the route.", "thread": "0 replies", "actions": ["Share"], "route": "send"
+  }]
+}

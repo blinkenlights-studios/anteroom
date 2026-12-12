@@ -1,0 +1,84 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "WorkV1",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "version": { "type": "integer", "const": 1 },
+    "freshness": { "$ref": "#/definitions/freshness" },
+    "projects": { "type": "array", "items": { "$ref": "#/definitions/project" } },
+    "chiefCardId": { "type": ["string", "null"] },
+    "cards": { "type": "array", "items": { "$ref": "#/definitions/card" } }
+  },
+  "required": ["version", "freshness", "projects", "chiefCardId", "cards"],
+  "definitions": {
+    "freshness": { "enum": ["fresh", "stale"] },
+    "id": { "type": "string", "minLength": 1 },
+    "count": { "type": "integer", "minimum": 0 },
+    "project": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "key": { "$ref": "#/definitions/id" },
+        "name": { "type": "string" },
+        "counts": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "working": { "$ref": "#/definitions/count" },
+            "waiting": { "$ref": "#/definitions/count" },
+            "queued": { "$ref": "#/definitions/count" },
+            "done": { "$ref": "#/definitions/count" }
+          },
+          "required": ["working", "waiting", "queued", "done"]
+        },
+        "latestAt": { "type": ["string", "null"] },
+        "tasks": { "type": "array", "items": { "$ref": "#/definitions/task" } }
+      },
+      "required": ["key", "name", "counts", "latestAt", "tasks"]
+    },
+    "task": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "key": { "$ref": "#/definitions/id" },
+        "title": { "type": "string" },
+        "lane": { "enum": ["working", "waiting", "queued", "done"] },
+        "activity": { "type": "string" },
+        "freshness": { "$ref": "#/definitions/freshness" },
+        "status": { "type": "string" },
+        "goal": { "type": "string" },
+        "outcome": { "type": "string" },
+        "lines": {
+          "type": "array",
+          "maxItems": 6,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "at": { "type": "string" },
+              "kind": { "type": "string" },
+              "text": { "type": "string" }
+            },
+            "required": ["at", "kind", "text"]
+          }
+        }
+      },
+      "required": ["key", "title", "lane", "activity", "freshness", "status", "goal", "outcome", "lines"]
+    },
+    "card": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "id": { "$ref": "#/definitions/id" },
+        "kind": { "type": "string" },
+        "from": { "type": "string" },
+        "title": { "type": "string" },
+        "body": { "type": "string" },
+        "thread": { "type": "string" },
+        "actions": { "type": "array", "items": { "type": "string" } }
+      },
+      "required": ["id", "kind", "from", "title", "body", "thread", "actions"]
+    }
+  }
+}

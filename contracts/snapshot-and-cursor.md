@@ -34,3 +34,12 @@ The version 1 snapshot is defined by [snapshot.v1.schema.json](snapshot.v1.schem
 ## Checks
 
 A future behavioral suite must verify identical row identities across screens, cursor continuity, full reload after gaps, stale handling, and preservation of the last good snapshot after a failed transaction.
+
+## Desktop work view
+
+The tracer's authorized read channel accepts `{"op":"work"}` only with Infinitary configured. [WorkV1](work.v1.schema.json) is a display projection alongside the snapshot. Reading it never calls a provider, acknowledges pickup or grants a decision. Omit repository, host, path, routing and credential fields.
+
+- Group task keys by the project prefix before the final dash. Keep unknown prefixes visible. Count all lanes, displaying backlog as queued. Include working, waiting and queued tasks and the first eight done tasks in provider order across projects. Return up to six crew lines per task, newest first. Project activity is the newest visible line time or null.
+- Keep open cards in source order. The first card from `your first mate` supplies `chiefCardId`, otherwise null. An exact `from` task key relates a card to a task. Body, thread and option labels are inert display text. An ID or text mention confers no authority.
+- Refresh the lists on startup, on a card push or watch gap, and after a quiet minute. Reuse successful details while key, title, lane and activity agree. Mark missing detail stale. A failed list read preserves the last good projects as stale. Card health remains separately visible in `sources`.
+- Check counts, ordering, cached reads, stale retention, channel separation and absence of writes with a fictional command source.
