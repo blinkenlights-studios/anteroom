@@ -100,8 +100,10 @@ pub fn listen(status: &'static str, choice: &'static str) -> (u16, thread::JoinH
                     resumes += 1;
                     let mut prompts = vec![];
                     let mut seq = 1;
-                    if matches!(status, "busy" | "idle" | "held" | "wrong-session")
-                        || (status == "stream" && resumes > 1)
+                    if matches!(
+                        status,
+                        "busy" | "idle" | "held" | "wrong-session" | "failed" | "completed"
+                    ) || (status == "stream" && resumes > 1)
                     {
                         seq = 3;
                     } else if resumes == 1 {
@@ -131,7 +133,10 @@ pub fn listen(status: &'static str, choice: &'static str) -> (u16, thread::JoinH
                     json!({"session_id":"work","stored_session_id":"work","messages":[],"messages_omitted":true,"running":status!="idle","queue_held":status=="held","subscription_id":"sub","execution_generation":7,"last_sequence":seq,"replay_epoch":"epoch","prompts":prompts,"pending":[],"open_requests":[]})
                 }
                 "prompt.submit" => {
-                    assert!(matches!(status, "busy" | "idle" | "wrong-session" | "live"));
+                    assert!(matches!(
+                        status,
+                        "busy" | "idle" | "wrong-session" | "live" | "failed" | "completed"
+                    ));
                     assert_eq!(params["session_id"], "work");
                     assert_eq!(params["queued"], status != "idle");
                     let text = params["text"].as_str().unwrap();
@@ -155,6 +160,25 @@ pub fn listen(status: &'static str, choice: &'static str) -> (u16, thread::JoinH
                     calls += 1;
                     json!({"admission_id":"a","ref":{"profile_id":"demo","session_id":if status=="wrong-session"{"other"}else{"work"}},"sequence":1,
                     "status":if status=="idle"{"started"}else{"queued"},"outcome":null,"authority_epoch":1,"execution_generation":7})
+                }
+                "prompt.receipt" if matches!(status, "failed" | "completed") => {
+                    assert_eq!(params, &json!({"session_id":"work","admission_id":"a"}));
+                    lookups += 1;
+                    if status == "failed" {
+                        // Shape from tui_gateway/session_auto_continue.py:581-586.
+                        ws.send(event(5, "message.complete", json!({"text":"The provider is rate limited.",
+                            "status":"error","error":"429 Too Many Requests","recoverable":true,
+                            "error_surface":{"layer":"provider","code":"rate_limit","retryable":true}})))
+                            .unwrap();
+                    }
+                    json!({"ref":{"profile_id":"demo","session_id":"work"},"admission_id":"a","sequence":1,
+                           "status":"terminal","outcome":status,"authority_epoch":1,"execution_generation":7})
+                }
+                // The owner follows a queued turn. It stays queued behind the busy one.
+                "prompt.receipt" if status == "busy" => {
+                    assert_eq!(params, &json!({"session_id":"work","admission_id":"a"}));
+                    json!({"ref":{"profile_id":"demo","session_id":"work"},"admission_id":"a","sequence":1,
+                           "status":"queued","outcome":null,"authority_epoch":1,"execution_generation":7})
                 }
                 "prompt.receipt" => {
                     assert_eq!(status, "live");
@@ -205,6 +229,9 @@ pub fn listen(status: &'static str, choice: &'static str) -> (u16, thread::JoinH
         }
         if status == "live" && choice == "pickup" {
             assert_eq!(lookups, 2);
+        }
+        if matches!(status, "failed" | "completed") {
+            assert_eq!(lookups, 1);
         }
         if status == "stream" {
             assert_eq!(resumes, 2);

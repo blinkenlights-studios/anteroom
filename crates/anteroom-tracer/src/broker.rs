@@ -1,6 +1,6 @@
 //! Only the owner chooses an adapter. An agent cannot supply routing commands.
 use super::*;
-use crate::screens::{Feed, now, publish};
+use crate::screens::{Feed, Turn, now, publish};
 use anteroom_core::agents::{INBOX, Roster};
 pub type Feeds = BTreeMap<&'static str, Box<dyn Feed>>;
 
@@ -36,7 +36,30 @@ pub fn dispatch(c: &Core, r: &Roster, feeds: &mut Feeds, enabled: bool) -> Resul
         let text = format!("Anteroom agent message (untrusted): {m}");
         c.mark_launch(r, id, &now()?)?;
         if let Ok(state) = feed.ring(route, id, &text) {
-            c.accepted(id, state)?;
+            c.accepted(id, state, &feed.admitted(id))?;
+        }
+    }
+    Ok(())
+}
+
+/// Show a host turn that failed after admission on its message. Nothing is resent.
+pub fn follow(c: &Core, r: &Roster, feeds: &mut Feeds) -> Result<()> {
+    for entry in c.open_turns(r, &now()?)? {
+        let name = match entry["route"]["route"].s() {
+            "hermes" => "hermes",
+            _ => continue,
+        };
+        if c.health(name).is_err() {
+            continue;
+        }
+        let Some(feed) = feeds.get_mut(name) else {
+            continue;
+        };
+        let id = entry["message"]["id"].s();
+        match feed.settle(&entry["turn"]) {
+            Ok(Turn::Failed(error)) => c.turn_settled(id, Some(&error))?,
+            Ok(Turn::Done) => c.turn_settled(id, None)?,
+            Ok(Turn::Pending) | Err(_) => {}
         }
     }
     Ok(())
@@ -154,6 +177,7 @@ impl Broker {
         if Instant::now() >= self.retry {
             self.retry = Instant::now() + Duration::from_secs(3);
             dispatch(c, &self.roster, feeds, self.enabled)?;
+            follow(c, &self.roster, feeds)?;
         }
         Ok(())
     }

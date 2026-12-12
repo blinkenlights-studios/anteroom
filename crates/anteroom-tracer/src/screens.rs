@@ -12,6 +12,11 @@ pub(crate) fn now() -> Result<String> {
         .format(&Rfc3339)
         .map_err(|_| Error("clock failure"))
 }
+pub enum Turn {
+    Pending,
+    Done,
+    Failed(String),
+}
 pub trait Feed: Route + Send {
     fn name(&self) -> &'static str;
     fn poll(&mut self, core: &mut Core) -> Result<()>;
@@ -26,6 +31,14 @@ pub trait Feed: Route + Send {
     }
     fn agent_receipt(&mut self, _: &str) -> Result<V> {
         Err(Error("unknown"))
+    }
+    /// The host turn admitted by the last ring for this message, or null.
+    fn admitted(&self, _: &str) -> V {
+        V::Null
+    }
+    /// Read an admitted turn's state. Never resends.
+    fn settle(&mut self, _: &V) -> Result<Turn> {
+        Ok(Turn::Pending)
     }
     fn before_decision(&mut self, _: &mut Core) -> Result<()> {
         Ok(())

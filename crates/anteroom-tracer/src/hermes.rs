@@ -1,6 +1,6 @@
 //! Hermes Webapp v1.0.0 and v1.0.2. The operator owns sign-in. Never log gateway data.
 use super::*;
-use crate::screens::{Feed, publish};
+use crate::screens::{Feed, Turn, publish};
 use anteroom_core::intake::valid_id;
 use serde_json::{Value as Json, json};
 use std::net::{Ipv4Addr, SocketAddr, TcpStream};
@@ -95,6 +95,29 @@ fn ticket_cookies(path: &Path) -> Result<(String, ureq::http::HeaderValue)> {
 struct Gateway {
     socket: WebSocket<TcpStream>,
     next: i64,
+    // The last failed turn's error layer and code per session, never its text.
+    errors: BTreeMap<String, String>,
+}
+// A failed turn closes with `message.complete`, `status: "error"` and an
+// advisory `error_surface` (tui_gateway/session_auto_continue.py:581-586).
+fn turn_error(e: &Json) -> Option<(String, String)> {
+    let p = &e["payload"];
+    if e["type"] != "message.complete" || p["status"] != "error" {
+        return None;
+    }
+    let sid = e["session_id"].as_str().filter(|s| valid_id(s))?;
+    let word = |k: &str| {
+        p["error_surface"][k].as_str().filter(|v| {
+            (1..=40).contains(&v.len())
+                && v.bytes()
+                    .all(|b| b.is_ascii_alphanumeric() || b"_-.".contains(&b))
+        })
+    };
+    let text = match (word("layer"), word("code")) {
+        (Some(layer), Some(code)) => format!("{layer}/{code}"),
+        _ => "error".into(),
+    };
+    Some((sid.to_owned(), text))
 }
 impl Gateway {
     fn connect(port: u16, jar: Option<&Path>) -> Result<Self> {
@@ -153,7 +176,22 @@ impl Gateway {
                 .is_some_and(|v| v == PROTOCOL),
             "stale",
         )?;
-        Ok(Self { socket, next: 0 })
+        Ok(Self {
+            socket,
+            next: 0,
+            errors: BTreeMap::new(),
+        })
+    }
+    fn note(&mut self, event: &Json) {
+        if let Some((sid, text)) = turn_error(event) {
+            if self.errors.len() < 64 || self.errors.contains_key(&sid) {
+                self.errors.insert(sid, text);
+            }
+        } else if event["type"] == "message.complete"
+            && let Some(sid) = event["session_id"].as_str()
+        {
+            self.errors.remove(sid);
+        }
     }
     fn rpc(&mut self, method: &str, params: Json, events: &mut Vec<Json>) -> Result<Json> {
         self.next += 1;
@@ -174,6 +212,7 @@ impl Gateway {
             require(frame["jsonrpc"] == "2.0", "stale")?;
             if frame["method"] == "event" {
                 let event = &frame["params"];
+                self.note(event);
                 if matches!(
                     event["type"].as_str(),
                     Some("approval.request" | "approval.settled")
@@ -190,10 +229,12 @@ impl Gateway {
             if frame.get("method").is_some() {
                 continue;
             }
+            // The gateway answered and refused. The connection stays usable.
+            if frame["id"] == self.next && frame.get("error").is_some() {
+                return Err(Error("refused"));
+            }
             require(
-                frame["id"] == self.next
-                    && frame["result"].is_object()
-                    && frame.get("error").is_none(),
+                frame["id"] == self.next && frame["result"].is_object(),
                 "stale",
             )?;
             return Ok(frame["result"].clone());
@@ -213,6 +254,9 @@ impl Gateway {
             match self.socket.read() {
                 Ok(Message::Text(t)) => {
                     let v: Json = serde_json::from_str(&t).map_err(|_| LOST)?;
+                    if v["method"] == "event" {
+                        self.note(&v["params"]);
+                    }
                     if v["method"] == "event"
                         && matches!(
                             v["params"]["type"].as_str(),
@@ -470,6 +514,8 @@ impl Feed for Hermes {
         let mut gateway = self.gateway.take().ok_or(LOST)?;
         let params = json!({"session_id":sid,"submission_id":format!("anteroom-{id}"),"queued":busy,"text":text});
         let receipt = gateway.rpc("prompt.submit", params, &mut vec![])?;
+        // An earlier turn's error on this session is not this message's evidence.
+        gateway.errors.remove(&sid);
         self.gateway = Some(gateway);
         require(
             receipt["ref"]["session_id"] == sid
@@ -516,6 +562,52 @@ impl Feed for Hermes {
             };
             return Ok(obj!("admissionId"=>admission,"hermesStatus"=>status,"receipt"=>receipt));
         }
+    }
+    fn admitted(&self, id: &str) -> V {
+        match &self.admission {
+            Some((sent, r)) if sent == id => {
+                obj!("session"=>r["ref"]["session_id"].as_str().unwrap_or_default(),
+                     "admission"=>r["admission_id"].as_str().unwrap_or_default())
+            }
+            _ => V::Null,
+        }
+    }
+    // The admission ledger settles a turn whose result carries an error as
+    // `failed` (gateway/session_results.py:62-74). prompt.receipt reports
+    // status and outcome without the transcript (tui_gateway/contracts/canonical.py:33-60).
+    fn settle(&mut self, turn: &V) -> Result<Turn> {
+        let (sid, admission) = (turn["session"].s(), turn["admission"].s());
+        require(valid_id(sid) && valid_id(admission), "refused")?;
+        let mut gateway = match self.gateway.take() {
+            Some(g) => g,
+            None => Gateway::connect(self.port, self.jar.as_deref())?,
+        };
+        let params = json!({"session_id":sid,"admission_id":admission});
+        let r = match gateway.rpc("prompt.receipt", params, &mut vec![]) {
+            Ok(r) => r,
+            // An unreadable admission gives no evidence either way. Stop following it.
+            Err(Error("refused")) => {
+                self.gateway = Some(gateway);
+                return Ok(Turn::Done);
+            }
+            Err(e) => return Err(e),
+        };
+        let error = gateway.errors.get(sid).cloned();
+        self.gateway = Some(gateway);
+        require(
+            r["admission_id"] == admission && r["ref"]["session_id"] == sid,
+            "unknown",
+        )?;
+        Ok(match (r["status"].as_str(), r["outcome"].as_str()) {
+            (Some("terminal"), Some(o @ ("failed" | "rejected" | "cancelled" | "interrupted"))) => {
+                Turn::Failed(match error {
+                    Some(e) => format!("Hermes turn {o} ({e})"),
+                    None => format!("Hermes turn {o}"),
+                })
+            }
+            (Some("terminal"), _) => Turn::Done,
+            _ => Turn::Pending,
+        })
     }
     fn before_decision(&mut self, core: &mut Core) -> Result<()> {
         self.poll(core)

@@ -153,6 +153,43 @@ fn exact_hermes_queue() {
     }
 }
 #[test]
+fn failed_hermes_turn_shows_without_resend() {
+    for (outcome, delivery, error) in [
+        (
+            "failed",
+            "failed",
+            "Hermes turn failed (provider/rate_limit)",
+        ),
+        ("completed", "queued", ""),
+    ] {
+        let (port, worker) = fake::listen(outcome, "");
+        let d = Scratch::new().unwrap();
+        let (c, mut feeds) = setup(&d, Box::new(hermes::Hermes::new(port)));
+        let cfg = roster(obj!("route"=>"hermes","session"=>"work"));
+        let r = c.roster(Peer::Admin, &cfg).unwrap();
+        let m = example("agent-message").unwrap();
+        c.post(&r, "crew", &m, NOW).unwrap();
+        dispatch(&c, &r, &mut feeds, true).unwrap();
+        let queued = c.post(&r, "crew", &m, NOW).unwrap();
+        assert_eq!(queued["delivery"].s(), "queued");
+        assert!(!queued.has("turn"));
+        for _ in 0..3 {
+            broker::follow(&c, &r, &mut feeds).unwrap();
+            dispatch(&c, &r, &mut feeds, true).unwrap();
+        }
+        let entry = c.post(&r, "crew", &m, NOW).unwrap();
+        assert_eq!(entry["delivery"].s(), delivery);
+        assert_eq!(entry["routeError"].s(), error);
+        // A human retry in Hermes, then a real read, still records pickup.
+        let thread = c.read_thread(&r, "reviewer", "atlas", NOW).unwrap();
+        let seen = &thread["messages"].list()[0];
+        assert!(seen["pickedUp"].yes());
+        assert_eq!(seen["delivery"].s(), delivery);
+        drop(feeds);
+        assert_eq!(worker.join().unwrap(), 1);
+    }
+}
+#[test]
 fn urgent_local_inbox_is_atomic() {
     let d = Scratch::new().unwrap();
     let (mut c, mut feeds) = setup(

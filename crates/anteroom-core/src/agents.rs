@@ -67,6 +67,7 @@ fn visible(entry: &V) -> V {
         .without("route")
         .without("retryAt")
         .without("retryDelay")
+        .without("turn")
 }
 fn message_key(id: &str) -> String {
     format!("agent-message/{id}")
@@ -249,12 +250,55 @@ impl Core {
         tx.commit()?;
         Ok(())
     }
-    pub fn accepted(&self, id: &str, state: &str) -> Result<()> {
+    /// `turn` is the host's admission to follow until it settles, or null.
+    pub fn accepted(&self, id: &str, state: &str, turn: &V) -> Result<()> {
         require(matches!(state, "rung" | "queued" | "inbox"), "refused")?;
         let tx = self.db.begin()?;
-        let entry = self.db.get(&message_key(id))?;
+        let mut entry = self.db.get(&message_key(id))?;
         require(entry["delivery"].s() == "unknown", "refused")?;
+        if *turn != V::Null {
+            entry = entry.with("turn", turn);
+        }
         self.transition(&entry.with("delivery", state), state)?;
+        tx.commit()?;
+        Ok(())
+    }
+    /// Admitted host turns still worth following: not picked up, answered or expired.
+    pub fn open_turns(&self, r: &Roster, now: &str) -> Result<Vec<V>> {
+        let mut open = vec![];
+        for (goal, g) in &r.goals {
+            for id in self.db.get(&format!("thread/{goal}"))?["ids"].list() {
+                let e = self.db.get(&message_key(id.s()))?;
+                if e.has("turn")
+                    && matches!(e["delivery"].s(), "rung" | "queued")
+                    && !e["pickedUp"].yes()
+                    && !e.has("answer")
+                    && current(&e["message"]["expiresAt"], now)?
+                    && current(&g["until"], now)?
+                {
+                    open.push(e);
+                }
+            }
+        }
+        Ok(open)
+    }
+    /// A settled host turn. `error` marks the wake failed. Nothing is resent.
+    pub fn turn_settled(&self, id: &str, error: Option<&str>) -> Result<()> {
+        let tx = self.db.begin()?;
+        let entry = self.db.get(&message_key(id))?;
+        require(
+            entry.has("turn") && matches!(entry["delivery"].s(), "rung" | "queued"),
+            "refused",
+        )?;
+        let entry = entry.without("turn");
+        match error {
+            Some(e) => {
+                require((1..=120).contains(&e.chars().count()), "refused")?;
+                let failed = entry.with("delivery", "failed").with("routeError", e);
+                self.transition(&failed, "failed")?;
+            }
+            None => self.db.put(&message_key(id), &entry)?,
+        }
         tx.commit()?;
         Ok(())
     }
