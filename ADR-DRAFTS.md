@@ -81,3 +81,7 @@ All proposals are open for review. Tests establish the Linux tracer behavior wit
 - **Consequences.** The host owns a monotonic timer and cancels on edit or loss of the host. The owner still checks the exact offer. Audio capture and native UI remain separate work.
 - **Rejected.** Acting on final recognition alone mistakes text for consent. Sending immediately to the provider makes undo unreliable.
 - **Evidence.** `release_undo_and_explicit_action_confirmation` and `voice_binds_editable_text_and_never_sends` use a simulated host and clock.
+
+## Later
+
+Keep one Infinitary identity for the shared connection. All crews share its tools, goals and pickup receipts. We cannot attribute a read, restrict one crew's tools or revoke one crew independently. For separate grants, require authenticated crew sessions with isolated credentials, per-crew tool checks and no access to sibling bindings or screen sockets. Test two crews on one host. Revoke one and verify it cannot read, send or borrow the other's binding while the other keeps working.

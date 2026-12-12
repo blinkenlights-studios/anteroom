@@ -1,5 +1,11 @@
 # Local tracer checkpoints
 
+## Round 4 · Opinion
+
+**Shared connection.** For Personal, keep one Infinitary identity if every crew can share the same goals and tools. A pickup then proves only that some crew read the thread. For Team, shared authority is a blocker wherever crews need different permissions, separate audit trails or individual revocation.
+
+**Reads.** Skip a watch batch only when every change is known noise, starting with resource telemetry and crew counts. Still save the cursor and count the changes. Refresh fully on relevant or ambiguous changes, reload, recovery and the periodic check. The list omits body, actions and version, so equal summaries can hide changed decisions. Debouncing would delay real work while still rereading every card during steady telemetry.
+
 Times are elapsed hours rounded to hundredths. Rust commands run inside the repository's pinned `nix develop` shell. The checkout's Git metadata is read-only. Checkpoints use the same worktree and a local copy of `tracer/core` in `target/checkpoints.git`. No remote operations.
 
 ## 1. restore all seven conformance flows (0.03 h)

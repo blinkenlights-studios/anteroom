@@ -16,7 +16,7 @@ Add `--axi /absolute/path/to/infinitary-axi` and/or `--hermes PORT` at launch to
 
 The core creates mode-0600 launch bindings inside the private directory. Each stdio instance reads one at startup. Restart the clients after a core restart. Each request uses a single authenticated frame on `agent.sock`. Agent IPC cannot reach screen methods. Keep bindings, database, logs and screen sockets out of agent workspaces.
 
-**Trust boundary.** Bindings protect the protocol. A process with the owner's filesystem access can read the other bindings and reach the decision listener. Use the prototype only with trusted local processes. Supply a server to one principal only. A shared integration or profile gives its callers the same authority. If caller isolation is unavailable use a separately supervised instance or withhold the integration.
+**Trust boundary.** Bindings protect the protocol. A process with the owner's filesystem access can read the other bindings and reach the decision listener. Use the prototype only with trusted local processes. A shared Infinitary integration represents one principal. Give it only goals and tools that all its crews may share. Any crew can acknowledge pickup for that identity.
 
 ## Infinitary
 

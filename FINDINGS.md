@@ -2,6 +2,8 @@
 
 These choices define the experiment only. Paths start at the repository root. The named checks distinguish observable behavior from assumptions about real integrations.
 
+Round 4 keeps one shared Infinitary identity. Per-crew authentication, tool grants and attribution are [deferred](ADR-DRAFTS.md#later).
+
 ## Top 10 for the real contract PRs
 
 Round 3 priorities. See the [ADR proposals](ADR-DRAFTS.md), [agent handoff](AGENT-API.md) and [desktop API](CORE-API.md). The tests below exercise local behavior.
