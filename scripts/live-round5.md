@@ -105,10 +105,11 @@ mcp_servers:
 YAML
 ```
 
-In the selected Hermes chat run
+The Hermes desktop app has no `/reload`. Reload through the gateway's `reload.mcp` with [hermes-reload.mjs](hermes-reload.mjs). In B request a one-use socket ticket with the President's jar and pipe it straight in. Use the jar's host, `127.0.0.1` or `localhost`. The ticket never appears on a command line or the screen. The script prints the result and exits 0 only on `"status":"reloaded"`.
 
-```text
-/reload mcp
+```sh
+session=$(jq -er .agents.reviewer.session "$dir/roster.json")
+curl -fsS -X POST -b "$jar" 'http://127.0.0.1:9119/api/webapp/socket-ticket?socket=gateway' | jq -er .ticket | node scripts/hermes-reload.mjs 9119 "$session"
 ```
 
 Infinitary's `inf:integrations:add` takes one server object. Here is an example with fictional absolute paths.
@@ -130,7 +131,17 @@ In **Settings → Integrations → MCP server**, enter **Anteroom crew R5** for 
 printf '%s\n' "$server" | jq -r .runs
 ```
 
-Verify both hosts list `read_thread`, `send_message`, `ask_president` and `report_done`. Give each the [agent instructions](../skills/anteroom/SKILL.md). Have both call `read_thread` with `{"goalId":"atlas"}` and confirm an empty thread. Pause if either host needs setup. Keep the CLI fallback out of this proof.
+The crew never gets these tools natively. It calls them through `infinitary-integrations-axi call 'Anteroom crew R5' ACTION 'JSON' --reason 'WHY'`, where each action has the tool's name and the JSON is the tool's arguments. New actions default to ask, one approval card per call. For this run the President allows the four actions once. In B read the row's `id` and `runsRevision`, then set each rule.
+
+```sh
+row=$(/Applications/Infinitary.app/Contents/Resources/axi-bin/infinitary-axi api inf:integrations:list --json | jq -ec '[.. | objects | select(.name? == "Anteroom crew R5")] | first | {id, runsRevision}')
+id=$(printf '%s' "$row" | jq -er .id) && rev=$(printf '%s' "$row" | jq -er .runsRevision)
+for action in read_thread send_message ask_president report_done; do
+  /Applications/Infinitary.app/Contents/Resources/axi-bin/infinitary-axi api inf:integrations:rule "$id" "$action" true "$rev" >/dev/null
+done
+```
+
+Verify Hermes lists `read_thread`, `send_message`, `ask_president` and `report_done`, and that `infinitary-integrations-axi show 'Anteroom crew R5'` lists the same four actions for the crew. Give each host the [agent instructions](../skills/anteroom/SKILL.md). Have both call `read_thread` with `{"goalId":"atlas"}` and confirm an empty thread. Pause if either host needs setup. Keep the Anteroom CLI fallback out of this proof.
 
 ## Prove the handoff
 
@@ -169,4 +180,4 @@ If a call straddles downtime, first read the thread after readiness. For `blocke
 
 ## Disconnect
 
-Stop the owner in A. In Infinitary open **Settings → Integrations → Anteroom crew R5 → row menu → Remove**. If using the integration channel, pass only the `id` returned by add to `inf:integrations:remove`. Remove just `anteroom_r5` from Hermes and run `/reload mcp` again. Confirm both entries are gone. Leave the original read-only guard unchanged. Keep the private directory for recovery and use a fresh directory for another run.
+Stop the owner in A. In Infinitary open **Settings → Integrations → Anteroom crew R5 → row menu → Remove**, or in B run `infinitary-axi api inf:integrations:remove "$id"` with the same `id`. Remove just `anteroom_r5` from Hermes and run the reload pipeline above again. Confirm both entries are gone. Leave the original read-only guard unchanged. Keep the private directory for recovery and use a fresh directory for another run.

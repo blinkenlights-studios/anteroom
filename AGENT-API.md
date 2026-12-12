@@ -30,6 +30,17 @@ In Settings → Integrations add an MCP server. Paste the name and Runs value in
 {"name":"Anteroom crew","runs":"/opt/anteroom/anteroom-mcp --dir /tmp/anteroom-example --binding /tmp/anteroom-example/bindings/crew"}
 ```
 
+Crews never see these tools natively. They reach them only through `infinitary-integrations-axi call NAME ACTION 'JSON' --reason 'WHY'`. Each tool is an action of the same name, and the JSON object is the tool's arguments. The [skill](skills/anteroom/SKILL.md) shows examples. A new integration's actions default to ask, so each call raises an approval card. For an unattended run the President can allow the four actions. Read the row's `id` and 64-character `runsRevision` from `infinitary-axi api inf:integrations:list --json`, then run once per action
+
+```sh
+infinitary-axi api inf:integrations:rule "$id" read_thread true "$runsRevision"
+infinitary-axi api inf:integrations:rule "$id" send_message true "$runsRevision"
+infinitary-axi api inf:integrations:rule "$id" ask_president true "$runsRevision"
+infinitary-axi api inf:integrations:rule "$id" report_done true "$runsRevision"
+```
+
+Remove the integration with `infinitary-axi api inf:integrations:remove "$id"`. The channels are `inf:integrations:rule` (`[id, action, allowed, runsRevision?]`) and `inf:integrations:remove` (`[id]`) in `src/shared/channels/signIns.ts`. The call command is in `src/core/axi/integrationCommands.ts`. Tool names become action names in `src/core/integrations/providers/mcp/mcpIntegration.ts` (`actionName`).
+
 Verified against the supplied self-source in `src/core/dispatcher.ts`, `src/shared/channels/signIns.ts`, `src/shared/integrations.ts` (integrationMcpAddSchema), and `src/core/integrations/providers/mcp/runs.ts`. Infinitary can share integrations across tasks. A row cannot attest which crew invoked it. Leave the provider's own action rules in force. Reading a thread records pickup, so the tool advertises that side effect.
 
 ## Hermes
