@@ -22,6 +22,9 @@
 .core .notice .link {margin-left:12px}
 .core .health {flex-wrap:wrap;gap:10px}
 .core .deck .heading,.core .heading .lineup {flex-wrap:wrap}
+.core .waiting {padding-top:20px}
+.core .waiting .lineup {flex-wrap:wrap}
+.core .waiting p {white-space:pre-wrap;font-size:16px}
 .core .chiefname,.core .badge,.core .detail-head .soft {overflow-wrap:anywhere;white-space:normal}
 .core .action:disabled:has(.mock) {opacity:.74}
 .core .detail .actions {margin-top:0}

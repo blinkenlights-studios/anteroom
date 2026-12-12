@@ -149,9 +149,33 @@ try {
   await wait(query('.notice')+'?.innerText.includes("rung")');
   const actions = readFileSync(dir+'/calls','utf8').trim().split('\n').map(JSON.parse).filter(a => a[1] === 'act');
   assert.deepEqual(actions,[['card','act','map','hold','--version','edition/1']]);
+  // The source retires the card. The note and the unanswered commission remain.
+  writeFileSync(dir+'/list',JSON.stringify({count:1,cards:[{id:'weather'}]}));
+  writeFileSync(dir+'/cursor','closed');
+  await click('dismiss');
+  await wait(query('.count')+'?.textContent === "0"');
+  assert.match(await evaluate(query('.app')+'.innerText'),/1 thread in progress/);
+  const waiting = await evaluate(query('.waiting')+'.innerText');
+  assert.match(waiting,/Waiting on crew/);
+  assert.match(waiting,/blocked/);
+  assert.match(waiting,/Check the footbridge/);
+  assert.match(waiting,/Which trail should we take/);
+  assert.doesNotMatch(waiting,/Waiting on (reviewer|president)/);
+  await click('layout','Stack');
+  assert.equal(await evaluate(query('.waiting')+'.innerText'),waiting);
+  await capture('waiting');
+  await click('goal','atlas');
+  assert(await evaluate('!!'+query('[data-message="bridge"]')));
+  await click('go','inbox');
+  cli('agent','--binding',dir+'/bindings/crew','send_message',JSON.stringify({
+    goalId:'atlas',id:'checked',kind:'finding',to:{agent:'mate'},replyTo:'bridge',
+    urgency:'normal',expiresAt:'2030-01-01T00:00:00Z',body:'The footbridge is open.'
+  }));
+  await wait(query('.waiting')+' === null');
+  assert.equal(await evaluate(query('.count')+'.textContent'),'0');
   await cdp('Page.navigate',{url:origin+'/mock#cockpit'});
   await wait('!!document.querySelector(".mock-page .mac [aria-current=page][data-key=cockpit]")');
-  console.log('Chrome passed. Exact presidentAnswer, pickup on poll and one versioned fake card action verified.');
+  console.log('Chrome passed. Verified trimmed review and reply, one fake card action and a waiting thread until its linked answer.');
 } finally {
   if (chrome && chrome.exitCode === null && chrome.signalCode === null) {
     chrome.kill();

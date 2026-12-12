@@ -49,6 +49,36 @@ function startLive() {
 
   const trouble = e => ['failed','blocked'].includes(e.delivery);
   const presidentAsk = a => a.key.source === 'inbox';
+
+  function waitingView() {
+    const threads = [];
+    for (const goal of data.goals) {
+      const waiting = goal.messages.filter(e => e.waiting);
+      if (!waiting.length) continue;
+      const last = goal.messages.at(-1);
+      const message = e => `<div class="stack dense">
+        <div class="cluster spread">
+          <strong>${e.waiting ? 'Waiting on '+esc(e.message.to.agent) : 'Last message from '+esc(e.message.from)}</strong>
+          <div class="cluster">${badge(esc(e.delivery),trouble(e) ? 'urgent' : 'soft')}${e.pickedUp ? badge('picked up','ok') : ''}</div>
+        </div>
+        <p>${esc(e.message.body)}</p>
+        ${e.routeError ? banner(esc(e.routeError)) : ''}
+        ${e.presidentAnswer ? hint('President’s answer')+'<p>'+esc(e.presidentAnswer)+'</p>' : ''}
+      </div>`;
+      threads.push(`<article class="box stack">
+        <div class="lineup spread"><h3>${esc(goal.goalId)}</h3>${link('goal','Goal thread '+icon('arrow'),goal.goalId)}</div>
+        ${waiting.reverse().map(message).join('')}
+        ${last.waiting ? '' : '<div class="rule"></div>'+message(last)}
+      </article>`);
+    }
+    if (!threads.length) return detailsView();
+    return `<div class="stack waiting">
+      <div class="lineup spread"><h2>Nothing for you yet</h2>
+        ${badge(threads.length+' thread'+(threads.length === 1 ? '' : 's')+' in progress','cyan')}</div>
+      ${threads.join('')}
+    </div>`;
+  }
+
   function treeView() {
     const branches = data.goals.map(g => {
       const waiting = asks.some(a => presidentAsk(a) && a.key.object === g.goalId);
@@ -184,6 +214,8 @@ function startLive() {
       ${id === 'phone' ? healthBar() : ''}
       <div class="cluster filterbar">${segment('layout',['Stack','List'],mode)}
        ${segment('kind',['Asks','Notes'],kind === 'ask' ? 'Asks' : 'Notes')}</div>`;
+    if (kind === 'ask' && !rows.length) return `<section class="page deck">
+      <div class="heading">${top}</div><div class="scroll" data-scroll="waiting">${waitingView()}</div></section>`;
     const body = `<div class="detail" data-scroll="${esc(selected)}-${!!review}">${detailsView(current)}</div>`;
     if (mode === 'Stack') return `<section class="page deck"><div class="heading">${top}</div>
       ${current ? `<div class="browsing lineup spread">
@@ -256,6 +288,17 @@ function startLive() {
       const result = await request;
       if (polling !== request) return;
       if (!result.ok) throw Error(result.error);
+      // A deadline can pass without changing the core's stored thread.
+      const now = Date.now();
+      const agents = new Set(result.ok.agents.map(a => a.id));
+      for (const goal of result.ok.goals) {
+        const members = new Set([goal.chief,...goal.members]);
+        for (const entry of goal.messages) {
+          const m = entry.message;
+          entry.waiting = entry.answered === false && agents.has(m.to.agent) && members.has(m.to.agent) &&
+            Date.parse(goal.until) > now && Date.parse(m.expiresAt) > now;
+        }
+      }
       const snapshot = JSON.stringify(result.ok);
       if (!offline && snapshot === lastView && !current?.error) return;
       lastView = snapshot;
