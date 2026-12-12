@@ -1,0 +1,90 @@
+# Anteroom desktop screen API
+
+This is a local prototype for a Mac bridge or Flutter desktop app. The core owns the store and runs both source adapters. The app reads rows, presents the exact offer and submits explicit human choices. A phone needs a separate authenticated bridge.
+
+## Launch
+
+At the repository root run `npm ci --ignore-scripts`, then `nix develop`. Keep Node on the core's PATH and keep the checkout and installed modules at the build location. SQLite is bundled. Inside the shell run
+
+```sh
+cargo build --locked -p anteroom-tracer --bins
+export PATH="$PWD/target/debug:$PATH"
+dir=$(mktemp -d)
+anteroom-core screens --dir "$dir" --fixture &
+pid=$!
+# Wait for both sockets before connecting
+while [ ! -S "$dir/decision.sock" ]; do kill -0 "$pid" || exit 1; sleep 0.1; done
+anteroom --dir "$dir" list
+anteroom --dir "$dir" show colour
+anteroom --dir "$dir" decide colour blue
+anteroom --dir "$dir" answer message --text Hello
+anteroom --dir "$dir" answer survey --action blue --pick tags=green
+kill "$pid"
+```
+
+Use `items[].askId` for the CLI row. A reviewed single selection also accepts `answer colour --pick blue` on an unanswered sample. CLI results are unwrapped JSON. An error exits nonzero. Use a fresh directory to repeat the sample.
+
+For both adapters start one foreground child with a separate private directory and operator-supplied configuration.
+
+```sh
+anteroom-core screens --dir "$dir" --axi "$absolute_axi_path" --hermes "$gateway_port"
+```
+
+- Either adapter can run alone. Reuse the same directory for restart with the same account and sources. Change directories when changing profiles. No source discovery runs.
+- Infinitary invokes the configured executable directly. Only complete, open offers with a checked JSON version can act. The adapter records command exit by operation ID. No version means open in source.
+- Hermes uses an IPv4 loopback HTTP port. A trusted bridge must already provide access to the Webapp ticket endpoint and WebSocket upgrade. The core requests a one-use ticket and subscribes to active sessions without transcripts. It has no sign-in, secrets configuration or TLS. Use a local fake for development.
+- The directory must be short enough for Unix socket paths, owned by this account and mode `0700`. The prototype trusts every process under that account. Keep it isolated. The database and mailbox contain unencrypted local content. Avoid sensitive input and logging.
+
+## Framing and reads
+
+Open Unix streams at `$dir/read.sock` and `$dir/decision.sock`. Each request and response is a four-byte unsigned big-endian **byte count**, then exactly that many UTF-8 JSON bytes, from 1 through 1,048,576. No delimiter. Buffer partial reads. Send one request at a time per connection. Reconnect after EOF or 60 seconds idle. Invalid framing closes that stream.
+
+Responses have one member, `{"ok":value}` or `{"error":"reason"}`. On the read socket send one object per frame. These examples use a fresh sample directory.
+
+```jsonl
+{"op":"snapshot"}
+{"op":"refresh","cursor":{"desktop":3}}
+{"op":"sources"}
+{"op":"detail","key":{"source":"sample","account":"account-1","object":"colour","occurrence":"colour"},"revision":1}
+```
+
+- Snapshot and refresh poll the sources and return a full [SnapshotV1](contracts/snapshot.v1.schema.json). Replace the list even when the cursor matches. Poll on foreground and after acting. No unsolicited pushes. Request `sources` for per-source health, e.g. `{"ok":{"sample":"fresh"}}`. An unread or stale source can have zero visible rows.
+- Use the full item key and revision for detail. It returns `key`, `owner`, `ask` without the private return path, `render`, `offerHash` and `claimed`. Render `ask.title`, `ask.detail` and the offered labels as inert text. For approvals show the entire supplied command. Never preselect `render.recommended`.
+- Disable actions on stale or expired rows, claimed asks, failed detail reads and `render.openInSource`. The source can retire an item later. A successful call alone does not close the row.
+
+## Decisions and reviewed answers
+
+Send `{"op":"decide","body":"..."}`, `{"op":"reply","body":"..."}` or `{"op":"form","body":"..."}` on the decision socket. **Body is a string.** Encode the inner object once, save those exact bytes with a new operation ID, then JSON-encode the outer object. Keep both until the outcome is known. The following three blocks show inner objects.
+
+For `decide` copy the current key, ask ID, revision and expiry. Choose exactly one offered ID. Hermes supports only `once` and `deny`. An Infinitary action with questions requires a form.
+
+```json
+{"version":1,"operationId":"op-colour","caller":{"kind":"screen","deviceId":"local-screen"},
+ "channel":"decision","decision":{"scope":"one-shot","choice":"blue"},
+ "target":{"key":{"source":"sample","account":"account-1","object":"colour","occurrence":"colour"},
+ "askId":"colour","revision":1,"expiresAt":"2030-01-01T00:00:00Z"}}
+```
+
+For `reply` hash the draft excluding `hash` and `reviewed` as compact UTF-8 JSON with keys sorted, Unicode unescaped and no whitespace outside strings. Use lowercase SHA-256 hex. Include `choice` before hashing for a typed selection. Edits invalidate review.
+
+```json
+{"version":1,"operationId":"op-message","draft":{"version":1,"recipient":"sample","session":"message",
+ "question":"Write a note","text":"Hello","askId":"message","occurrence":"message","revision":1,
+ "expiresAt":"2030-01-01T00:00:00Z","reviewed":true,
+ "hash":"ba11259fd70c9adc802e2cf485d6555b0405a5e4fe175b662299e91aa02220cf"}}
+```
+
+For `form` copy `offerHash` from detail and supply one array per `render.questions[].name`. Text takes one string. Checkboxes take distinct option strings or an empty array. CLI equivalents are `--action ID`, repeated `--pick name=value`, `--pick name=` for none and `--text name=value`.
+
+```json
+{"version":1,"operationId":"op-survey","action":"blue","answers":{"tags":["green"]},"reviewed":true,
+ "offerHash":"915f98aa2858cb39c5a09bc0666cf3e5f01be10dbf00a4c39845de8e3b47fecb",
+ "target":{"key":{"source":"sample","account":"account-1","object":"survey","occurrence":"survey"},
+ "askId":"survey","revision":1,"expiresAt":"2030-01-01T00:00:00Z"}}
+```
+
+## Outcomes
+
+- Read `{"op":"receipt","id":"op-colour"}` on the read socket. A receipt can report a terminal `state` or evidence, e.g. `{"ok":{"version":1,"level":"picked up","evidence":"op-colour"}}`. Infinitary command success proves only `rung`. A matching Hermes resolution proves `picked up`.
+- For `unknown` or a lost response, look up the original ID. Never create a replacement ID to retry. A byte-identical repeat returns the stored outcome. Changed bytes under the same ID are refused.
+- On `already answered`, `expired`, `superseded`, `contested` or `stale`, refresh and preserve typed text for review. On `refused`, check channel, authority and exact offer. For storage or I/O failures keep the last good view and disable sending until recovery.

@@ -57,3 +57,7 @@ The original checkout cannot create `.git/index.lock`. Use `git --git-dir=target
 ## R4. Hermes Webapp approvals (0.07 h)
 
 Verified the annotated v1.0.2 tag resolves to `750c82d8` and read the ticket, WebSocket, session and prompt implementations. `cargo test --test hermes --test decisions --test routes --locked` passed 21 with 0 failures and 0 ignored. Clippy passed. The five gateway tests exercised ticket negotiation, resume, interleaved events, a win, a competing viewer, withdrawal, loss and a mismatched prompt. Only the loopback fake was contacted. The adapter polls on reads and rechecks subscriptions before decisions. It does not perform sign-in or hold real credentials.
+
+## R5. desktop API handoff (0.02 h)
+
+`cargo test --locked --test screens --test hermes --test axi -- --skip captured_outputs` passed 10 with 0 failures, one external test filtered out. `CORE-API.md` is 90 lines. An independent Unix socket client sent the documented frames from the file to a fresh fixture owner. Four reads and twelve submission, lookup and retry checks passed with zero failures. macOS and Flutter remain untested.
